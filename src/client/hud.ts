@@ -9,6 +9,7 @@ import { RIVER, type World, type Zone } from '../shared/world.ts';
 import type { Game } from './game.ts';
 import { env } from './gfx/env.ts';
 import { ZOOMS } from './rig.ts';
+import { Hints } from './hints.ts';
 import { settings } from './settings.ts';
 import { badLine } from './link.ts';
 
@@ -94,6 +95,7 @@ export class Hud {
   private showDebug = false;
   private hitUntil = 0;
   private lowAt = 0;
+  private readonly hints = new Hints();
 
   constructor(ui: HTMLElement, g: Game) {
     this.g = g;
@@ -374,6 +376,10 @@ export class Hud {
     cells.sight!.style('opacity', rig.blend.toFixed(2));
     cells.sight!.style('visibility', rig.blend > 0 ? 'visible' : 'hidden');
     if (rig.blend > 0) this.sight();
+
+    const hint = this.hints.update(g, dt);
+    if (hint) cells.hint!.set(hint);
+    cells.hint!.flag('on', hint !== '');
 
     // Watching a teammate after a loss.
     const watching = net.remotes.get(net.focus);

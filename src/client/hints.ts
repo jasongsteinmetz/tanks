@@ -1,0 +1,89 @@
+// One short line at a time for somebody who has never played. Each line waits until it is
+// useful, goes away once the player has done what it says, and never comes back.
+
+import { Btn, Mode, SPECS } from '../shared/config.ts';
+import type { Game } from './game.ts';
+
+interface Hint {
+  id: string;
+  text: string;
+  /** Whether this is a good moment for it. */
+  when?: (g: Game) => boolean;
+  /** Whether the player is doing it right now. Without this the line only needs to be read. */
+  doing?: (g: Game) => boolean;
+  /** How many seconds of doing it are enough. */
+  enough?: number;
+}
+
+const own = (g: Game) => g.net.own!;
+const held = (g: Game, b: number): boolean => (g.input.buttons() & b) !== 0;
+
+const HINTS: Hint[] = [
+  { id: 'repair', text: 'Stop and hold  E  to repair', when: (g) => own(g).body.parts !== 0, doing: (g) => own(g).arms.repair > 0, enough: 0.4 },
+  { id: 'smoke', text: 'F  for smoke when you need to get away', when: (g) => own(g).hp < SPECS[own(g).body.cls]!.hp * 0.5 && own(g).arms.smoke > 0, doing: (g) => own(g).arms.smokeWait > 0, enough: 0 },
+  { id: 'drive', text: 'W  A  S  D  to drive', doing: (g) => Math.abs(own(g).body.v) > 1.5, enough: 1.2 },
+  { id: 'aim', text: 'The turret follows the mouse. The ring is where the gun really points', enough: 5 },
+  { id: 'sight', text: 'Hold the right mouse button for the gun sight', doing: (g) => g.rig.inSight, enough: 0.8 },
+  { id: 'fire', text: 'Left mouse button to fire', doing: (g) => own(g).arms.reload > 0.5, enough: 0 },
+  { id: 'goal', text: 'Destroy the command tanks. Red diamonds on the compass show the way', enough: 7 },
+  { id: 'mg', text: 'Hold  Space  for the machine gun, for light machines', doing: (g) => held(g, Btn.Mg), enough: 0.3 },
+  { id: 'shells', text: '1  for armour piercing,  2  for high explosive against walls and light machines', doing: (g) => held(g, Btn.He), enough: 0.2 },
+  { id: 'team', text: 'Q  marks a spot for your team,  C  for short messages', when: (g) => g.net.mode !== Mode.Solo, doing: (g) => g.pings.length > 0 || g.input.picking, enough: 0 },
+  { id: 'surge', text: 'Hold  Shift  for extra engine power', when: (g) => own(g).body.v > 4, doing: (g) => held(g, Btn.Surge), enough: 0.5 },
+];
+
+/** A line that nobody follows leaves after this long, and returns in the next match. */
+const PATIENCE = 16;
+const PAUSE = 1.6;
+const KEY = 'tanks.learned';
+
+export class Hints {
+  private readonly learned: Set<string>;
+  private readonly skipped = new Set<string>();
+  private now: Hint | null = null;
+  private did = 0;
+  private shown = 0;
+  private wait = 2.5;
+
+  constructor() {
+    let saved: unknown = [];
+    try {
+      saved = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    } catch {
+      // Without storage the lines simply appear again next time.
+    }
+    this.learned = new Set(Array.isArray(saved) ? saved.filter((s) => typeof s === 'string') : []);
+  }
+
+  /** The line to show now, or nothing. */
+  update(g: Game, dt: number): string {
+    if (!g.net.own || g.menu || g.over) return '';
+    // Whoever already does something does not need to be told.
+    for (const h of HINTS) if (h !== this.now && h.doing && !this.learned.has(h.id) && h.doing(g)) this.learn(h);
+    if (!this.now) {
+      this.wait -= dt;
+      if (this.wait > 0) return '';
+      this.now = HINTS.find((h) => !this.learned.has(h.id) && !this.skipped.has(h.id) && (h.when?.(g) ?? true)) ?? null;
+      this.did = this.shown = 0;
+      if (!this.now) return '';
+    }
+    const h = this.now;
+    this.shown += dt;
+    if (!h.doing || h.doing(g)) this.did += dt;
+    if (this.did > 0 && this.did >= (h.enough ?? 0)) this.learn(h);
+    else if (this.shown > PATIENCE) this.skipped.add(h.id);
+    else return h.text;
+    this.now = null;
+    this.wait = PAUSE;
+    return '';
+  }
+
+  private learn(h: Hint): void {
+    this.learned.add(h.id);
+    try {
+      localStorage.setItem(KEY, JSON.stringify([...this.learned]));
+    } catch {
+      // See above.
+    }
+  }
+}

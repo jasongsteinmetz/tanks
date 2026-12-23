@@ -51,7 +51,7 @@ export class Game {
   frameMs = 16;
 
   private readonly link: Link;
-  private readonly input: Input;
+  readonly input: Input;
   private readonly actors = new Map<number, Actor>();
   private readonly wrecks = new Map<number, Wreck>();
   private own: Actor | null = null;

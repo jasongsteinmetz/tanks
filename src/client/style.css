@@ -179,7 +179,8 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .hud .poor { position: absolute; left: 24px; top: 22px; color: var(--hot); font-weight: 600; }
 .hud .watch { position: absolute; left: 50%; top: 68%; transform: translateX(-50%); font-size: 24px; white-space: nowrap; }
 .hud .debug { position: absolute; left: 24px; top: 48px; margin: 0; font: 12px/1.5 Consolas, monospace; color: #b8f0b0; background: rgba(0, 0, 0, .55); padding: 8px 12px; }
-.hud .hint { position: absolute; }
+.hud .hint { position: absolute; left: 50%; bottom: 104px; transform: translateX(-50%); white-space: pre; font-size: 18px; padding: 7px 16px; background: rgba(6, 9, 13, .62); border-left: 3px solid #ffb23e; opacity: 0; transition: opacity .35s; }
+.hud .hint.on { opacity: 1; }
 .hud.dead .left, .hud.dead .mid, .hud.dead .low { visibility: hidden; }
 
 /* The gunner's sight */
@@ -204,6 +205,7 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
   .hud .mid { left: 24px; bottom: 124px; transform: none; gap: 5px; }
   .hud .says { bottom: 178px; }
   .hud .left { bottom: 16px; }
+  .hud .hint { bottom: 186px; font-size: 15px; }
   .keys { grid-template-columns: auto 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
