@@ -88,7 +88,7 @@ export class Game {
     for (const w of start.wrecks) this.wrecks.set(w.id, new Wreck(view, world, w, null, true));
     for (const c of start.smokes) if (start.tick - c.born < 14 * TICK_RATE) view.effects.smokeScreen(c);
     this.hud = new Hud(ui, this);
-    this.director = new Director(view, sound, this.rig, world, () => this.hud.flicker());
+    this.director = new Director(view, sound, this.rig, world, () => this.hud.flicker(), (x, z) => this.tankNear(x, z));
     this.net.onEvents = (list) => {
       for (const e of list) this.sort(e);
     };
@@ -123,6 +123,12 @@ export class Game {
 
   receiveState(data: ArrayBuffer): void {
     this.net.receiveState(data);
+  }
+
+  private tankNear(x: number, z: number): boolean {
+    if (this.net.own && Math.hypot(this.drawn.x - x, this.drawn.z - z) < 4) return true;
+    for (const r of this.net.remotes.values()) if (Math.hypot(r.now.x - x, r.now.z - z) < 4) return true;
+    return false;
   }
 
   /** Things that concern the player happen at once. The rest waits until the other tanks are drawn at that moment. */

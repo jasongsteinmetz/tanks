@@ -30,6 +30,8 @@ export class Director {
   private readonly rig: Rig | null;
   private readonly world: World;
   private readonly onBlast: () => void;
+  /** Tells whether a tank stands close to a place. */
+  private readonly blocked: (x: number, z: number) => boolean;
   private last: number | null = null;
   private readonly pulses: Pulse[] = [];
   private readonly later: { at: number; run: () => void }[] = [];
@@ -37,12 +39,13 @@ export class Director {
   private fleeing: Fleeing | null = null;
   private now = 0;
 
-  constructor(view: View, sound: Sound, rig: Rig | null, world: World, onBlast: () => void) {
+  constructor(view: View, sound: Sound, rig: Rig | null, world: World, onBlast: () => void, blocked: (x: number, z: number) => boolean = () => false) {
     this.view = view;
     this.sound = sound;
     this.rig = rig;
     this.world = world;
     this.onBlast = onBlast;
+    this.blocked = blocked;
     view.spectacle.clear();
     env.flash.value = 0;
   }
@@ -103,7 +106,7 @@ export class Director {
     env.gust.value = 0.5 + 0.3 * Math.sin(t * 0.31) + 0.2 * Math.sin(t * 0.83) + shock * 3;
     if (shock > 0 && this.rig) this.rig.shake(dt * 1.7 * shock);
     env.dark.value = lerp(env.dark.value, ruin, Math.min(1, dt * 0.5));
-    if (this.fleeing && !this.fleeing.update(dt)) this.fleeing = null;
+    if (this.fleeing && !this.fleeing.update(dt, this.blocked)) this.fleeing = null;
     this.view.spectacle.update();
   }
 
@@ -118,7 +121,7 @@ export class Director {
     else if (what === 'nuke') this.nuke(r, angle);
     else if (what === 'rockets') this.rockets(r, angle);
     else if (what === 'blast') this.farBlast(r, angle);
-    else if (what === 'flee') this.flee(0, r, camera);
+    else if (what === 'flee') this.flee(r.int(2), r, camera);
     else this.birds(camera);
   }
 
@@ -215,9 +218,11 @@ export class Director {
 
   private birds(camera: THREE.PerspectiveCamera): void {
     const { x, y, z } = camera.position;
-    const a = Math.random() * 6.28;
+    // They cross the part of the sky that the player looks at.
+    const e = camera.matrixWorld.elements;
+    const a = Math.atan2(-e[8]!, -e[10]!) + (Math.random() - 0.5) * 1.3;
     const d = 32 + Math.random() * 25;
-    const go = a + Math.PI + (Math.random() - 0.5) * 1.6;
+    const go = a + (Math.random() < 0.5 ? 1 : -1) * (1.7 + Math.random() * 0.6);
     this.view.spectacle.flock(x + Math.sin(a) * d, y + 5 + Math.random() * 8, z + Math.cos(a) * d, Math.sin(go) * 10, Math.cos(go) * 10, 12 + ((Math.random() * 12) | 0));
   }
 

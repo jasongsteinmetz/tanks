@@ -132,7 +132,7 @@ export class Fleeing {
   }
 
   /** Returns false when it is over. */
-  update(dt: number): boolean {
+  update(dt: number, blocked: (x: number, z: number) => boolean): boolean {
     if (this.dead) return false;
     if (this.stopped >= 0) {
       if (env.time.value - this.stopped < 26) return true;
@@ -143,6 +143,8 @@ export class Fleeing {
     this.went += this.speed * dt;
     this.move();
     const p = this.mesh.position;
+    // Nobody drives through a tank.
+    const rammed = blocked(p.x + this.beam.dx * 2, p.z + this.beam.dz * 2);
     this.nextSiren -= dt;
     if (this.police && this.nextSiren < 0) {
       this.nextSiren = 0.55;
@@ -161,8 +163,8 @@ export class Fleeing {
       this.view.effects.mg(fx, fy, fz, dx / len, -0.012 / len, dz / len, 60 + Math.random() * 30, Team.Machines, p.y);
       this.sound.mg(false, fx, fy, fz);
     }
-    if (left > 0) return true;
-    if (!this.crashes) {
+    if (left > 0 && !rammed) return true;
+    if (!this.crashes && !rammed) {
       this.end();
       return false;
     }
@@ -170,7 +172,7 @@ export class Fleeing {
     this.view.lights.beams.delete(this.beam);
     this.mesh.rotation.y += 0.5;
     this.mesh.rotation.z = this.police ? 1.3 : 0.1;
-    this.view.effects.blast(p.x, p.y + 0.8, p.z, 0.8);
+    this.view.effects.blast(p.x, p.y + 0.8, p.z, rammed ? 0.4 : 0.8);
     this.view.effects.fire(p.x, p.y + 0.6, p.z, 0.9, env.time.value + 24);
     this.sound.blast(0.9, p.x, p.y, p.z);
     return true;
