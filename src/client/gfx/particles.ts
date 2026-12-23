@@ -173,7 +173,9 @@ function particleMaterial(s: Surfaces, additive: boolean): THREE.MeshBasicNodeMa
   const fade = float(1).sub(vt).pow(1.25);
   const alpha = saturate(mix(wispy, drops, isF(Look.Water)).mul(fade).mul(rise).mul(vTint.w).mul(nearby).mul(ground));
   const ambient = vec3(0.035, 0.042, 0.055).add(env.flashColor.mul(env.flash).mul(0.55));
-  const inner = vec3(1.5, 0.5, 0.12).mul(vGlow).mul(float(1).sub(vt).pow(3)).mul(puff.x);
+  // Fire lights the underside of its smoke, and only while the smoke is young.
+  const under = saturate(float(0.62).sub(varying(turned.y).mul(0.62)));
+  const inner = vec3(1.25, 0.38, 0.08).mul(vGlow).mul(float(1).sub(vt).pow(6)).mul(puff.x).mul(under);
   const lit = vTint.xyz.mul(ambient.mul(puff.y.mul(1.5).add(0.25))).add(inner);
   // Distant smoke takes on the colour of the haze.
   const shade = mix(env.fogColor.mul(1.1), lit, thick);

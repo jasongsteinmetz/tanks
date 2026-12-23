@@ -69,7 +69,7 @@ export interface MatchStart {
 export type ServerMessage =
   | { t: 'welcome'; id: number; token: string; name: string }
   | { t: 'lobbies'; list: LobbySummary[] }
-  | { t: 'lobby'; code: string; private: boolean; mode: Mode; host: number; you: number; playing: boolean; members: LobbyMember[] }
+  | { t: 'lobby'; code: string; private: boolean; seed: number; mode: Mode; host: number; you: number; playing: boolean; members: LobbyMember[] }
   | { t: 'left'; reason: string }
   | { t: 'error'; text: string }
   | { t: 'lag'; n: number }

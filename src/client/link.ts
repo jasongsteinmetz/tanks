@@ -2,6 +2,7 @@
 // The game only knows the Link interface, so the transport can be replaced.
 
 import type { ClientMessage } from '../shared/protocol.ts';
+import type { Scene } from '../shared/scenes.ts';
 
 export interface Link {
   send(data: ArrayBuffer | ClientMessage): void;
@@ -77,9 +78,17 @@ export class SocketLink implements Link {
     this.done = true;
     this.sock.close();
   }
+
+  /** Gives up on a connection that does not answer. */
+  fail(): void {
+    if (this.done) return;
+    this.done = true;
+    this.sock.close();
+    this.onClose('No answer');
+  }
 }
 
-export type WorkerCommand = { t: 'begin'; seed: number; name: string } | { t: 'pause'; on: boolean };
+export type WorkerCommand = { t: 'begin'; seed: number; name: string } | { t: 'pause'; on: boolean } | { t: 'scene'; name: Scene };
 
 export class WorkerLink implements Link {
   onMessage: Link['onMessage'] = () => {};

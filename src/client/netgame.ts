@@ -151,6 +151,12 @@ export class NetGame {
     return this.time - this.delay;
   }
 
+  /** Call after a pause, during which this computer's clock ran on. */
+  resumed(): void {
+    this.offset = null;
+    this.lastMessageAt = performance.now();
+  }
+
   receiveEvents(events: GameEvent[]): void {
     for (const e of events) {
       switch (e.k) {

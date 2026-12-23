@@ -25,7 +25,7 @@ await Promise.all(Array.from({ length: Math.ceil(list.length / 2) }, async (_, i
   });
   page.on('pageerror', (e) => { bad = true; console.log(`[${name}] page error: ${e.stack?.slice(0, 1500)}`); });
   const t = Date.now();
-  await page.goto(`http://127.0.0.1:${server.port}/?${query}`);
+  await page.goto(`http://127.0.0.1:${server.port}/?shot&${query}`);
   const frames = Number(new URLSearchParams(query).get('frames') ?? 4);
   try {
     await page.waitForFunction((n) => (window.stats?.frames ?? 0) >= n, frames, { timeout: wait, polling: 200 });

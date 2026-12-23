@@ -1,14 +1,16 @@
 // The scene on screen: city, sky, lights and tanks. Menus and matches both use it.
 
 import * as THREE from 'three/webgpu';
-import type { TankClass, Team } from '../shared/config.ts';
+import { TankClass, Team } from '../shared/config.ts';
 import type { World } from '../shared/world.ts';
 import { City } from './gfx/city.ts';
 import { env } from './gfx/env.ts';
 import { Lights } from './gfx/lights.ts';
 import { Sky } from './gfx/sky.ts';
+import { Spectacle } from './gfx/spectacle.ts';
 import { type Quality, Stage, TIERS } from './gfx/stage.ts';
 import { Effects } from './gfx/effects.ts';
+import { Beams, markerMaterial, markerShape, Supply, supplyShapes } from './gfx/extras.ts';
 import { Rain } from './gfx/rain.ts';
 import { TankMaterials, TankModel } from './gfx/tankmodel.ts';
 import { makeSurfaces, type Surfaces } from './gfx/textures.ts';
@@ -19,6 +21,12 @@ export class View {
   readonly lights: Lights;
   readonly effects: Effects;
   readonly rain = new Rain();
+  readonly beams: Beams;
+  readonly spectacle: Spectacle;
+  supplies: Supply[] = [];
+  private readonly crates = supplyShapes();
+  private readonly column = markerShape();
+  private readonly columnMats = [markerMaterial(0xffa030), markerMaterial(0x30e090)];
   city: City | null = null;
   private readonly mats: TankMaterials;
   private readonly parked = new Map<string, TankModel[]>();
@@ -29,25 +37,73 @@ export class View {
     this.stage = new Stage(canvas, quality, forceWebGL);
     const top = TIERS[TIERS.length - 1]!;
     this.lights = new Lights(top.points, top.spots);
-    this.lights.limit(TIERS[quality]!.points, TIERS[quality]!.spots);
     this.stage.scene.add(this.lights.group);
     this.sky = new Sky(this.stage.scene, this.surfaces);
     this.mats = new TankMaterials(this.surfaces);
+    this.beams = new Beams(this.surfaces);
+    this.spectacle = new Spectacle(this.surfaces);
     this.effects = new Effects(this.surfaces, this.lights);
-    this.stage.scene.add(this.effects.group, this.rain.mesh);
+    this.stage.scene.add(this.effects.group, this.rain.mesh, this.spectacle.group);
+    this.setQuality(quality);
+  }
+
+  /** Skips drawing, for automated players. */
+  blind = false;
+
+  setQuality(q: Quality): void {
+    this.stage.setQuality(q);
+    this.lights.limit(TIERS[q]!.points, TIERS[q]!.spots);
+    this.effects.amount = [0.4, 0.7, 1, 1.25][q]!;
+    this.rain.density([0.45, 0.8, 1, 1.4][q]!);
+  }
+
+  /** Draws everything once that appears only later, so that its shaders are ready. */
+  async warm(): Promise<void> {
+    const { camera, scene } = this.stage;
+    const shown: TankModel[] = [];
+    const at = new THREE.Vector3(0, -1.4, -14).applyMatrix4(camera.matrixWorld);
+    for (const [cls, team] of [[TankClass.Stalker, Team.Machines], [TankClass.Player, Team.B], [TankClass.Drifter, Team.Machines]] as const) {
+      const t = this.tank(cls, team);
+      t.root.position.copy(at);
+      shown.push(t);
+    }
+    this.spectacle.reveal(true);
+    this.effects.splash(at.x, at.y, at.z, 0.2);
+    this.update(0.016);
+    try {
+      await this.stage.renderer.compileAsync(scene, camera);
+    } catch (err) {
+      console.warn('shaders could not be prepared', err);
+    }
+    this.render();
+    this.spectacle.reveal(false);
+    for (const t of shown) this.park(t);
   }
 
   async init(): Promise<void> {
     await this.stage.init();
   }
 
+  /** Shows a city. The same one again only needs to be made whole. */
   load(world: World): City {
+    if (this.city?.seed === world.seed) {
+      this.city.renew(world);
+      this.effects.load(world);
+      return this.city;
+    }
     this.city?.group.removeFromParent();
     this.lights.sources.clear();
     this.lights.beams.clear();
     this.city = new City(world, this.surfaces, this.lights);
     this.stage.scene.add(this.city.group);
     this.effects.load(world);
+    this.supplies = world.supplies.map((spot) => {
+      const s = new Supply(spot.type, this.crates[spot.type]!, this.mats.armour, this.columnMats[spot.type]!, this.column);
+      s.group.position.set(spot.x, world.ground(spot.x, spot.z, 2), spot.z);
+      this.city!.group.add(s.group);
+      this.lights.add(spot.x, s.group.position.y + 1.8, spot.z, spot.type ? 0x30e090 : 0xffa030, 60, 14);
+      return s;
+    });
     return this.city;
   }
 
@@ -80,7 +136,7 @@ export class View {
   }
 
   render(): void {
-    this.stage.render();
+    if (!this.blind) this.stage.render();
     this.effects.marks.sent();
   }
 }

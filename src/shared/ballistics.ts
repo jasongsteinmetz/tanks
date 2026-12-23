@@ -204,6 +204,15 @@ export function resolveHit(rng: Rng, target: Pose, hit: TankHit, shell: Pick<Pro
   return { outcome: Outcome.Pen, damage: Math.round(shell.damage * rng.range(0.88, 1.12)), parts };
 }
 
+/** Chance that a hit goes through, as 0 no, 1 perhaps, 2 yes. The sight shows this to the player. */
+export function guessHit(cls: number, hit: TankHit, type: Shell, penMul = 1): 0 | 1 | 2 {
+  const a = SPECS[cls]!.armour;
+  const plate = hit.turret ? [a.turretFront, a.turretSide, a.turretRear, a.turretRear][hit.face]! : [a.front, a.side, a.rear, a.rear][hit.face]!;
+  if (type !== Shell.He && hit.cos < 0.36) return 0;
+  const share = (SHELLS[type]!.pen * penMul) / (plate / Math.max(hit.cos, 0.2));
+  return share < 0.93 ? 0 : share > 1.07 ? 2 : 1;
+}
+
 /** Advances a shell by one tick of flight. */
 export function flyShell(p: Projectile): void {
   p.vy -= GRAVITY * SHELLS[p.type]!.drop * DT;

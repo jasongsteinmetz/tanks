@@ -32,6 +32,8 @@ export class Lights {
   readonly group = new THREE.Group();
   readonly sources = new Set<LightSource>();
   readonly beams = new Set<BeamSource>();
+  /** The player's own headlights, the only lamp that casts shadows. */
+  readonly lead = new THREE.SpotLight(0xffe8c8, 0, 95, 0.5, 0.75, 1.5);
   private readonly points: THREE.PointLight[] = [];
   private readonly spots: THREE.SpotLight[] = [];
   private readonly flashes: Flash[] = [];
@@ -42,6 +44,12 @@ export class Lights {
   constructor(points: number, spots: number) {
     this.active = points;
     this.activeSpots = spots;
+    this.lead.castShadow = true;
+    this.lead.shadow.mapSize.set(1024, 1024);
+    this.lead.shadow.camera.near = 0.5;
+    this.lead.shadow.bias = -0.0008;
+    this.lead.shadow.normalBias = 0.04;
+    this.group.add(this.lead, this.lead.target);
     for (let i = 0; i < points; i++) {
       const l = new THREE.PointLight(0xffffff, 0, 10, 1.8);
       this.points.push(l);
@@ -58,6 +66,14 @@ export class Lights {
   limit(points: number, spots: number): void {
     this.active = Math.min(points, this.points.length);
     this.activeSpots = Math.min(spots, this.spots.length);
+  }
+
+  /** Points the player's headlights. */
+  aimLead(x: number, y: number, z: number, dx: number, dy: number, dz: number, power: number): void {
+    this.lead.position.set(x, y, z);
+    this.lead.target.position.set(x + dx * 10, y + dy * 10, z + dz * 10);
+    this.lead.intensity = power;
+    this.lead.shadow.autoUpdate = power > 0;
   }
 
   add(x: number, y: number, z: number, color: number, power: number, range: number): LightSource {

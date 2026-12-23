@@ -1,0 +1,301 @@
+// Start screen, lobbies, settings, pause and the end of a match. Plain page elements over the city.
+
+import { Mode, Team } from '../shared/config.ts';
+import type { GameEvent } from '../shared/events.ts';
+import type { Quality } from './gfx/stage.ts';
+import { scoreTable, TEAM_CSS, TEAM_NAME } from './hud.ts';
+import type { Online } from './online.ts';
+import { change, settings } from './settings.ts';
+
+type Over = Extract<GameEvent, { k: 'over' }>;
+type Screen = 'start' | 'name' | 'list' | 'room' | 'pause' | 'end' | 'none';
+
+export interface Actions {
+  solo: () => void;
+  resume: () => void;
+  restart: () => void;
+  /** Back to the start screen, leaving whatever is running. */
+  quit: () => void;
+  quality: (q: Quality) => void;
+  click: (name: string) => void;
+}
+
+export const MODE_NAME = ['Single player', 'Co-op', 'Versus'] as const;
+
+type Child = Node | string | null | false | undefined;
+
+/** Builds an element. Text is always set as text, so names from other players cannot carry markup. */
+function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Record<string, unknown>> = {}, ...kids: Child[]): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v as EventListener);
+    else if (k === 'class') e.className = String(v);
+    else if (k in e && k !== 'list') (e as unknown as Record<string, unknown>)[k] = v;
+    else e.setAttribute(k, String(v));
+  }
+  for (const c of kids) if (c) e.append(c);
+  return e;
+}
+
+const CONTROLS: readonly (readonly [string, string])[] = [
+  ['W S · ↑ ↓', 'Drive'], ['A D · ← →', 'Turn the hull'], ['Mouse', 'Aim the turret'], ['Left button', 'Main gun'], ['Right button', 'Hold for the sight'], ['Wheel', 'Magnification'],
+  ['Space', 'Machine gun'], ['Shift', 'Engine surge'], ['1 · 2', 'AP or HE shells'], ['F', 'Smoke'], ['L', 'Headlights'], ['E', 'Hold still and repair'], ['Q', 'Mark a place'], ['C', 'Quick messages'], ['Tab', 'Scores'], ['Esc', 'Menu'],
+];
+
+export class Menu {
+  private readonly box = h('div', { class: 'menu' });
+  private readonly toastBox = h('div', { class: 'toasts' });
+  private readonly online: Online;
+  private readonly act: Actions;
+  private screen: Screen = 'none';
+  private sub: '' | 'settings' | 'controls' = '';
+  private code: string | null = null;
+  private over: { e: Over; mode: Mode; team: Team; score: [number, number]; you: number; time: number; destroyed: number } | null = null;
+  private pausable = true;
+  private drawnKey = '';
+  backend = '';
+
+  constructor(ui: HTMLElement, online: Online, act: Actions) {
+    this.online = online;
+    this.act = act;
+    ui.append(this.box, this.toastBox);
+    this.box.addEventListener('pointerover', (e) => {
+      if ((e.target as HTMLElement).closest('button')) act.click('hover');
+    });
+    addEventListener('keydown', (e) => {
+      if (this.sub && e.code === 'Escape') {
+        e.preventDefault();
+        this.open('');
+      } else if (this.screen === 'end' && (e.code === 'Enter' || e.code === 'KeyR') && !e.repeat && this.over?.mode === Mode.Solo) act.restart();
+    });
+  }
+
+  get showing(): Screen {
+    return this.screen;
+  }
+
+  show(screen: Screen): void {
+    this.screen = screen;
+    this.sub = '';
+    this.draw(true);
+  }
+
+  /** Follows a share link: only the name is missing. */
+  invited(code: string): void {
+    this.code = code;
+    this.show('name');
+  }
+
+  pause(solo: boolean): void {
+    this.pausable = solo;
+    this.show('pause');
+  }
+
+  end(e: Over, mode: Mode, team: Team, score: [number, number], you: number, time: number, destroyed: number): void {
+    this.over = { e, mode, team, score, you, time, destroyed };
+    this.show('end');
+  }
+
+  toast(text: string): void {
+    const t = h('div', {}, text);
+    this.toastBox.append(t);
+    setTimeout(() => t.remove(), 4500);
+  }
+
+  /** Redraws when the lobby changed. Keeps the focus and the text that is being typed. */
+  refresh(): void {
+    if (this.screen === 'list' && this.online.lobby) this.screen = 'room';
+    else if (this.screen === 'room' && !this.online.lobby) this.screen = 'list';
+    if (this.sub === '') this.draw(false);
+  }
+
+  private open(sub: typeof this.sub): void {
+    this.sub = sub;
+    this.draw(true);
+  }
+
+  private button(text: string, run: () => void, cls = '', off = false): HTMLButtonElement {
+    return h('button', { class: cls, disabled: off, type: 'button', onclick: () => {
+      this.act.click('click');
+      run();
+    } }, text);
+  }
+
+  private draw(force: boolean): void {
+    const { online } = this;
+    const key = JSON.stringify([this.screen, this.sub, online.state, online.lost, online.lobby, this.screen === 'list' ? online.lobbies : 0]);
+    if (!force && key === this.drawnKey) return;
+    this.drawnKey = key;
+    this.box.className = `menu ${this.screen}${this.sub ? ' sub' : ''}`;
+    if (this.screen === 'none') return this.box.replaceChildren();
+    const view = this.sub === 'settings' ? this.settings() : this.sub === 'controls' ? this.controls()
+      : { start: () => this.start(), name: () => this.name(), list: () => this.list(), room: () => this.room(), pause: () => this.paused(), end: () => this.ended(), none: () => h('div') }[this.screen]();
+    this.box.replaceChildren(view);
+    this.box.querySelector<HTMLElement>('[autofocus]')?.focus();
+  }
+
+  private extras(): HTMLElement {
+    return h('div', { class: 'row small' },
+      this.button('Settings', () => this.open('settings'), 'link'),
+      this.button('Controls', () => this.open('controls'), 'link'),
+      document.fullscreenEnabled && this.button('Full screen', () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()), 'link'));
+  }
+
+  private start(): HTMLElement {
+    return h('div', { class: 'title' },
+      h('h1', {}, 'TANKS'),
+      h('p', {}, 'Five command tanks hold a burning city. Hunt them down.'),
+      h('div', { class: 'stack' },
+        this.button('Single player', this.act.solo, 'big'),
+        this.button('Join a lobby', () => this.show('name'), 'big')),
+      this.extras());
+  }
+
+  private name(): HTMLElement {
+    const field = h('input', { value: settings.name, maxLength: 16, placeholder: 'Your name', autofocus: true, spellcheck: false, autocomplete: 'off', 'aria-label': 'Your name' });
+    const go = (e: Event): void => {
+      e.preventDefault();
+      const name = field.value.trim();
+      if (!name) return field.focus();
+      change({ name });
+      this.act.click('click');
+      this.online.open(name, this.code);
+      this.code = null;
+      this.show(this.online.lobby ? 'room' : 'list');
+    };
+    return h('form', { class: 'panel narrow', onsubmit: go },
+      h('h2', {}, this.code ? `Join lobby ${this.code}` : 'Who is driving?'),
+      field,
+      h('div', { class: 'row' }, this.button('Back', () => {
+        this.code = null;
+        history.replaceState(null, '', location.pathname + location.search);
+        this.show('start');
+      }), h('button', { class: 'main', type: 'submit' }, 'Continue')));
+  }
+
+  private list(): HTMLElement {
+    const { online } = this;
+    const back = this.button('Back', () => {
+      online.close();
+      this.show('start');
+    });
+    if (online.state !== 'on') {
+      const off = online.state === 'off';
+      return h('div', { class: 'panel' }, h('h2', {}, off ? 'The match server is off' : 'Connecting'),
+        h('p', {}, off ? 'It is switched on only when people play. This page keeps checking and continues by itself as soon as it answers. Single player works without it.' : 'Looking for the match server.'),
+        h('div', { class: 'pulse' }), h('div', { class: 'row' }, back, this.button('Single player', this.act.solo)));
+    }
+    const code = h('input', { class: 'code', maxLength: 4, placeholder: 'CODE', autocomplete: 'off', spellcheck: false, 'aria-label': 'Lobby code' });
+    const join = (e: Event): void => {
+      e.preventDefault();
+      if (code.value.trim()) online.send({ t: 'join', code: code.value });
+    };
+    const hidden = h('input', { type: 'checkbox', id: 'private' });
+    const make = (mode: Mode): void => online.send({ t: 'create', mode, private: hidden.checked });
+    const rows = online.lobbies.map((l) => h('button', { type: 'button', class: 'lobby', disabled: l.players >= l.max, onclick: () => online.send({ t: 'join', code: l.code }) },
+      h('b', {}, l.code), h('span', {}, MODE_NAME[l.mode]), h('span', {}, `${l.players} of ${l.max} players`), h('i', {}, l.players >= l.max ? 'Full' : l.playing ? 'Playing · join now' : 'Waiting')));
+    return h('div', { class: 'panel' }, h('h2', {}, 'Lobbies'),
+      h('div', { class: 'lobbies' }, ...(rows.length ? rows : [h('p', { class: 'dim' }, 'No open lobbies. Create one and share its link.')])),
+      h('form', { class: 'row', onsubmit: join }, code, h('button', { type: 'submit' }, 'Join with code')),
+      h('hr'),
+      h('div', { class: 'row' }, this.button('New co-op lobby', () => make(Mode.Coop), 'main'), this.button('New versus lobby', () => make(Mode.Versus), 'main'),
+        h('label', { class: 'check', htmlFor: 'private' }, hidden, 'Private')),
+      h('div', { class: 'row' }, back));
+  }
+
+  private room(): HTMLElement {
+    const { online } = this;
+    const l = online.lobby!;
+    const me = l.members.find((m) => m.id === l.you)!;
+    const host = l.host === l.you;
+    const versus = l.mode === Mode.Versus;
+    const link = `${location.origin}${location.pathname}#${l.code}`;
+    const person = (m: (typeof l.members)[number]): HTMLElement => h('li', { class: m.id === l.you ? 'you' : '' },
+      h('span', {}, m.name), m.id === l.host && h('i', {}, 'host'), h('b', { class: !m.connected ? 'gone' : m.ready || m.id === l.host ? 'yes' : '' }, !m.connected ? 'reconnecting' : m.id === l.host ? '' : m.ready ? 'ready' : 'not ready'));
+    const team = (t: Team): HTMLElement => {
+      const list = l.members.filter((m) => m.team === t);
+      const head = h('h3', {}, versus ? `${TEAM_NAME[t]} team` : 'Crew');
+      head.style.color = TEAM_CSS[t]!;
+      const places = versus ? 4 : 4;
+      return h('div', { class: 'team' }, head, h('ul', {}, ...list.map(person), ...Array.from({ length: Math.max(0, places - list.length) }, () => h('li', { class: 'empty' }, versus ? 'computer driver' : 'open place'))),
+        versus && me.team !== t && this.button('Switch to this team', () => online.send({ t: 'team', team: t }), 'link', list.length >= 4));
+    };
+    const waiting = l.members.some((m) => m.id !== l.host && m.connected && !m.ready);
+    const copy = this.button('Copy link', () => {
+      navigator.clipboard?.writeText(link).then(() => this.toast('Link copied'), () => this.toast(link));
+      if (!navigator.clipboard) this.toast(link);
+    });
+    return h('div', { class: 'panel wide' },
+      h('div', { class: 'row top' }, h('h2', {}, `Lobby ${l.code}`), h('span', { class: 'dim' }, l.private ? 'Private · only with the code or link' : 'Public'), copy),
+      online.lost && h('p', { class: 'warn' }, 'The connection broke. Trying to come back.'),
+      h('div', { class: 'modes' }, ...[Mode.Coop, Mode.Versus].map((m) => h('button', { type: 'button', class: l.mode === m ? 'on' : '', disabled: !host || l.playing, onclick: () => online.send({ t: 'mode', mode: m }) },
+        h('b', {}, MODE_NAME[m]), h('small', {}, m === Mode.Coop ? 'Destroy all five command tanks together in 12 minutes' : 'First team credited with three command tanks wins')))),
+      h('div', { class: 'teams' }, team(Team.A), versus && team(Team.B)),
+      h('div', { class: 'row' },
+        this.button('Leave', () => {
+          online.send({ t: 'leave' });
+          history.replaceState(null, '', location.pathname + location.search);
+        }),
+        l.playing ? h('span', { class: 'dim' }, 'The match is starting')
+          : host ? this.button(waiting ? 'Waiting for everyone' : 'Start the match', () => online.send({ t: 'start' }), 'main', waiting)
+          : this.button(me.ready ? 'Not ready after all' : 'Ready', () => online.send({ t: 'ready', on: !me.ready }), me.ready ? '' : 'main')),
+      this.extras());
+  }
+
+  private paused(): HTMLElement {
+    return h('div', { class: 'panel narrow' }, h('h2', {}, this.pausable ? 'Paused' : 'Menu'),
+      !this.pausable && h('p', { class: 'dim' }, 'The match goes on while this menu is open.'),
+      h('div', { class: 'stack' },
+        this.button('Continue', this.act.resume, 'main'),
+        this.pausable && this.button('Start again', this.act.restart),
+        this.button('Settings', () => this.open('settings')),
+        this.button('Controls', () => this.open('controls')),
+        this.button(this.pausable ? 'Leave' : 'Leave the match', this.act.quit)));
+  }
+
+  private ended(): HTMLElement {
+    const { e, mode, team, score, you, time, destroyed } = this.over!;
+    const won = e.winner === team;
+    const solo = mode === Mode.Solo;
+    return h('div', { class: 'panel wide end' },
+      h('h1', { class: won ? 'won' : 'lost' }, won ? 'VICTORY' : e.winner === -1 ? 'DRAW' : 'DEFEAT'),
+      h('p', {}, `${e.reason}. ${mode === Mode.Versus ? `${score[0]} to ${score[1]}` : `${destroyed} of 5 command tanks`} in ${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}.`),
+      scoreTable(e.seats, mode, score, you),
+      h('div', { class: 'row' },
+        solo ? this.button('Play again', this.act.restart, 'main big') : this.button('Back to the lobby', () => {
+          this.act.quit();
+        }, 'main big'),
+        solo && this.button('Leave', this.act.quit)));
+  }
+
+  private controls(): HTMLElement {
+    return h('div', { class: 'panel' }, h('h2', {}, 'Controls'),
+      h('dl', { class: 'keys' }, ...CONTROLS.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+      h('p', { class: 'dim' }, 'Aim for the side and the rear. Angled plates bounce shells. Turrets turn slowly, so turn the hull as well.'),
+      h('div', { class: 'row' }, this.button('Back', () => this.open(''), 'main')));
+  }
+
+  private settings(): HTMLElement {
+    const slide = (label: string, key: 'volume' | 'music' | 'sensitivity' | 'shake', max: number, step = 0.05): HTMLElement => {
+      const out = h('output', {}, `${Math.round(settings[key] * 100)}%`);
+      return h('label', {}, h('span', {}, label), h('input', { type: 'range', min: key === 'sensitivity' ? 0.1 : 0, max, step, value: String(settings[key]), oninput: (e: Event) => {
+        change({ [key]: Number((e.target as HTMLInputElement).value) });
+        out.textContent = `${Math.round(settings[key] * 100)}%`;
+      } }), out);
+    };
+    const tick = (label: string, key: 'invert' | 'calmFlashes' | 'auto'): HTMLElement => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: settings[key], onchange: (e: Event) => change({ [key]: (e.target as HTMLInputElement).checked }) }), label);
+    const quality = h('div', { class: 'choice' }, ...['Low', 'Medium', 'High', 'Ultra'].map((name, i) => this.button(name, () => {
+      change({ quality: i as Quality });
+      this.act.quality(i as Quality);
+      this.draw(true);
+    }, settings.quality === i ? 'on' : '')));
+    return h('div', { class: 'panel settings' }, h('h2', {}, 'Settings'),
+      h('label', { class: 'group' }, h('span', {}, 'Graphics'), quality),
+      h('p', { class: 'dim' }, `Low suits computers without a graphics card. Now drawing with ${this.backend}.`),
+      tick('Lower the resolution when the picture gets slow', 'auto'),
+      slide('Volume', 'volume', 1), slide('Music', 'music', 1), slide('Mouse speed', 'sensitivity', 3), slide('Camera shake', 'shake', 1.5),
+      tick('Mouse up looks down', 'invert'), tick('Reduce flashing lights', 'calmFlashes'),
+      h('div', { class: 'row' }, this.button('Back', () => this.open(''), 'main')));
+  }
+}

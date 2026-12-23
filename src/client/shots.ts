@@ -1,0 +1,39 @@
+import { TankClass, Team } from '../shared/config.ts';
+import { World } from '../shared/world.ts';
+import type { Quality } from './gfx/stage.ts';
+import { View } from './view.ts';
+
+const q = new URLSearchParams(location.search);
+const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
+const t0 = performance.now();
+const view = new View(canvas, Number(q.get('q') ?? 2) as Quality, q.has('gl'));
+await view.init();
+const t1 = performance.now();
+const world = new World(Number(q.get('seed') ?? 7));
+view.load(world);
+const t2 = performance.now();
+const num = (k: string, d: number): number => Number(q.get(k) ?? d);
+const x = num('x', -70);
+const z = num('z', 40);
+const tank = view.tank(num('cls', TankClass.Player) as TankClass, num('team', Team.A) as Team);
+tank.pose({ x: x + 2, y: world.ground(x + 2, z, 1), z, yaw: num('yaw', 0.4), pitch: 0, roll: 0, turret: num('turret', 0.5), gun: 0.03 }, 0);
+const { camera } = view.stage;
+camera.position.set(x + num('cx', 5), world.ground(x, z, 1) + num('cy', 3), z + num('cz', -9));
+camera.lookAt(x + num('lx', 0), world.ground(x, z, 1) + num('ly', 2), z + num('lz', 12));
+if (q.has('bright')) view.stage.hemisphere.intensity = num('bright', 6);
+
+view.stage.resize(innerWidth, innerHeight);
+let frames = 0;
+const w = window as unknown as Record<string, unknown>;
+w.stats = { init: t1 - t0, load: t2 - t1, backend: view.stage.backend };
+const loop = (): void => {
+  view.update(1 / 30);
+  const a = performance.now();
+  view.render();
+  frames++;
+  (w.stats as Record<string, unknown>).frames = frames;
+  (w.stats as Record<string, unknown>).last = performance.now() - a;
+  (w.stats as Record<string, unknown>).info = { calls: view.stage.renderer.info.render.drawCalls, tris: view.stage.renderer.info.render.triangles };
+  if (frames < num('frames', 4)) requestAnimationFrame(loop);
+};
+loop();

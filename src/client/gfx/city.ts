@@ -54,7 +54,7 @@ export class City {
   readonly group = new THREE.Group();
   readonly ground: Ground;
   readonly state: StateStore;
-  private readonly world: World;
+  private world: World;
   private readonly tiles: { mesh: THREE.Object3D; x: number; z: number; r: number; far: number }[] = [];
   private readonly lamps: Lamp[] = [];
   private readonly halos: Halo[] = [];
@@ -451,6 +451,22 @@ export class City {
   }
 
   // ---- changes during a match ----
+
+  /** Makes everything whole again for a new match in the same city. */
+  renew(world: World): void {
+    const old = this.world;
+    this.world = world;
+    this.ground.renew(world);
+    for (const s of world.solids) this.state.mend(s.id);
+    for (const b of world.buildings) {
+      this.state.mend(world.solids.length + b.id);
+      if (old.buildingState[b.id] === 3) this.ground.refresh(b.x, b.z, Math.max(b.hx, b.hz) + 3);
+    }
+  }
+
+  get seed(): number {
+    return this.world.seed;
+  }
 
   /** Shows a broken thing. `late` skips the motion, for players who join later. */
   breakSolid(id: number, dx: number, dz: number, speed: number, burn: number, late = false): void {

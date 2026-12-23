@@ -1,38 +1,331 @@
-import { TankClass, Team } from '../shared/config.ts';
+// Starts the page and moves between the start screen, lobbies and matches.
+
+import * as THREE from 'three/webgpu';
+import { Mode, TankClass, Team } from '../shared/config.ts';
+import { clamp } from '../shared/math.ts';
+import type { MatchStart, ServerMessage } from '../shared/protocol.ts';
 import { World } from '../shared/world.ts';
+import { Actor } from './actors.ts';
+import { Sound } from './audio.ts';
+import { debugPanel } from './debug.ts';
+import { Director } from './director.ts';
+import { Game } from './game.ts';
+import { env } from './gfx/env.ts';
 import type { Quality } from './gfx/stage.ts';
+import { Input } from './input.ts';
+import { badLine, type Link, WorkerLink } from './link.ts';
+import { Menu } from './menu.ts';
+import { Online } from './online.ts';
+import { change, firstVisit, settings } from './settings.ts';
 import { View } from './view.ts';
 
-const q = new URLSearchParams(location.search);
+const query = new URLSearchParams(location.search);
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
-const t0 = performance.now();
-const view = new View(canvas, Number(q.get('q') ?? 2) as Quality, q.has('gl'));
-await view.init();
-const t1 = performance.now();
-const world = new World(Number(q.get('seed') ?? 7));
-view.load(world);
-const t2 = performance.now();
-const num = (k: string, d: number): number => Number(q.get(k) ?? d);
-const x = num('x', -70);
-const z = num('z', 40);
-const tank = view.tank(num('cls', TankClass.Player) as TankClass, num('team', Team.A) as Team);
-tank.pose({ x: x + 2, y: world.ground(x + 2, z, 1), z, yaw: num('yaw', 0.4), pitch: 0, roll: 0, turret: num('turret', 0.5), gun: 0.03 }, 0);
-const { camera } = view.stage;
-camera.position.set(x + num('cx', 5), world.ground(x, z, 1) + num('cy', 3), z + num('cz', -9));
-camera.lookAt(x + num('lx', 0), world.ground(x, z, 1) + num('ly', 2), z + num('lz', 12));
-if (q.has('bright')) view.stage.hemisphere.intensity = num('bright', 6);
-view.stage.resize(innerWidth, innerHeight);
-let frames = 0;
-const w = window as unknown as Record<string, unknown>;
-w.stats = { init: t1 - t0, load: t2 - t1, backend: view.stage.backend };
-const loop = (): void => {
-  view.update(1 / 30);
-  const a = performance.now();
-  view.render();
-  frames++;
-  (w.stats as Record<string, unknown>).frames = frames;
-  (w.stats as Record<string, unknown>).last = performance.now() - a;
-  (w.stats as Record<string, unknown>).info = { calls: view.stage.renderer.info.render.drawCalls, tris: view.stage.renderer.info.render.triangles };
-  if (frames < num('frames', 4)) requestAnimationFrame(loop);
-};
-loop();
+const ui = document.querySelector<HTMLElement>('#ui')!;
+const testing = query.has('debug');
+
+if (query.has('shot')) await import('./shots.ts');
+else await start();
+
+async function start(): Promise<void> {
+  const loading = document.createElement('div');
+  loading.className = 'loading';
+  loading.innerHTML = '<span>Entering the city</span><div class="pulse"></div>';
+  ui.append(loading);
+  /** Lets the browser draw before long work begins. */
+  const breathe = (): Promise<void> => new Promise((done) => setTimeout(done, 30));
+
+  if (query.has('q')) settings.quality = Number(query.get('q')) as Quality;
+  badLine.delay = Number(query.get('delay') ?? 0);
+  badLine.jitter = Number(query.get('jitter') ?? 0);
+  badLine.loss = Number(query.get('loss') ?? 0) / 100;
+  await breathe();
+  const sound = new Sound();
+  const view = new View(canvas, settings.quality, query.has('gl'));
+  try {
+    await view.init();
+  } catch (err) {
+    console.error(err);
+    loading.innerHTML = '<span>This browser cannot draw the game. It needs WebGPU or WebGL 2.</span>';
+    return;
+  }
+  const input = new Input(canvas);
+  const online = new Online();
+  let game: Game | null = null;
+  let link: Link | null = null;
+  let director: Director | null = null;
+  let parked: Actor | null = null;
+  let endTimer = 0;
+  let quitting = false;
+  const pickSeed = (): number => Number(query.get('seed')) || 1 + Math.floor(Math.random() * 2 ** 30);
+  let world = new World(pickSeed());
+
+  const menu = new Menu(ui, online, {
+    solo: () => {
+      online.close();
+      void solo(world.seed);
+    },
+    resume: () => resume(),
+    restart: () => void solo(world.seed),
+    quit: () => {
+      const back = game?.net.mode !== Mode.Solo && game?.over && online.lobby;
+      leave();
+      if (back) menu.show('room');
+      else {
+        if (online.lobby) online.send({ t: 'leave' });
+        menu.show(online.state === 'closed' ? 'start' : 'list');
+      }
+    },
+    quality: (q) => {
+      view.setQuality(q);
+      resize();
+    },
+    click: (name) => sound.ui(name, 0.25),
+  });
+
+  const resize = (): void => view.stage.resize(innerWidth, innerHeight);
+  addEventListener('resize', resize);
+
+  /** Shows a city behind the menus. */
+  function showCity(): void {
+    view.load(world);
+    director?.close();
+    director = new Director(view, sound, null, world, () => {});
+    env.dark.value = 0;
+    parked?.remove();
+    parked = new Actor(view, TankClass.Player, Team.A, false);
+    parked.lights = true;
+  }
+
+  function hideCity(): void {
+    director?.close();
+    director = null;
+    parked?.remove();
+    parked = null;
+  }
+
+  function begin(msg: MatchStart, to: Link): void {
+    clearTimeout(endTimer);
+    game?.close();
+    hideCity();
+    link = to;
+    game = new Game(view, sound, input, to, msg, ui);
+    world = game.net.world;
+    game.onMenu = () => pause();
+    game.onOver = (e) => {
+      const g = game!;
+      input.enabled = false;
+      endTimer = window.setTimeout(() => {
+        if (game !== g) return;
+        input.release();
+        g.menu = true;
+        g.hud.hide(true);
+        menu.end(e, g.net.mode, g.net.team, g.net.score, g.net.start.you, g.net.time, g.net.destroyed);
+      }, g.net.mode === Mode.Solo && e.winner !== Team.A ? 1500 : 3200);
+    };
+    menu.show('none');
+    input.enabled = true;
+    input.clear();
+    canvas.focus();
+    input.grab();
+  }
+
+  function pause(): void {
+    if (!game || game.over || menu.showing === 'pause') return;
+    const alone = game.net.mode === Mode.Solo;
+    game.menu = true;
+    input.enabled = false;
+    input.release();
+    if (alone) {
+      game.paused = true;
+      (link as WorkerLink).command({ t: 'pause', on: true });
+      sound.pause(true);
+    }
+    menu.pause(alone);
+  }
+
+  function resume(): void {
+    if (!game) return;
+    game.menu = false;
+    if (game.paused) {
+      game.paused = false;
+      game.net.resumed();
+      (link as WorkerLink).command({ t: 'pause', on: false });
+      sound.pause(false);
+    }
+    menu.show('none');
+    input.enabled = true;
+    input.clear();
+    input.grab();
+  }
+
+  function leave(): void {
+    clearTimeout(endTimer);
+    if (!game) return;
+    quitting = true;
+    sound.pause(false);
+    input.enabled = false;
+    input.release();
+    game.close();
+    if (game.net.mode === Mode.Solo) link?.close();
+    game = null;
+    link = null;
+    quitting = false;
+    if (online.lobby && online.lobby.seed !== world.seed) world = new World(online.lobby.seed);
+    else world = new World(world.seed);
+    showCity();
+  }
+
+  function solo(seed: number): Promise<void> {
+    clearTimeout(endTimer);
+    if (game) {
+      sound.pause(false);
+      if (game.net.mode === Mode.Solo) link?.close();
+    }
+    return new Promise((done) => {
+      const l = new WorkerLink(seed, settings.name || 'You');
+      l.onMessage = (data) => {
+        if (typeof data !== 'string') {
+          if (link === l) game?.receiveState(data);
+          return;
+        }
+        const msg = JSON.parse(data) as ServerMessage;
+        if (msg.t === 'start') {
+          begin(msg, l);
+          done();
+        } else if (link === l) game?.receive(msg);
+      };
+      l.onClose = (reason) => {
+        if (link !== l) return;
+        leave();
+        menu.show('start');
+        menu.toast(reason);
+      };
+    });
+  }
+
+  input.onRelease = () => {
+    if (!quitting) pause();
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && game?.net.mode === Mode.Solo && !testing) pause();
+  });
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'Escape' || menu.showing !== 'pause' || input.enabled || e.repeat || e.defaultPrevented) return;
+    resume();
+  });
+  addEventListener('beforeunload', (e) => {
+    // Closing the page by accident would cost the team a tank.
+    if (game && !game.over && game.net.mode !== Mode.Solo && !testing) e.preventDefault();
+  });
+
+  online.onChange = () => {
+    menu.refresh();
+    const { lobby } = online;
+    if (lobby) history.replaceState(null, '', `${location.pathname}${location.search}#${lobby.code}`);
+    // Build the city of the next match while people get ready.
+    if (lobby && !game && lobby.seed !== world.seed) {
+      world = new World(lobby.seed);
+      setTimeout(() => {
+        if (!game && world.seed === online.lobby?.seed) showCity();
+      }, 60);
+    }
+  };
+  online.onStart = (msg, to) => begin(msg, to);
+  online.onEvents = (msg) => game?.receive(msg);
+  online.onState = (data) => game?.receiveState(data);
+  online.onError = (text) => menu.toast(text);
+  online.onGone = () => {
+    if (game && game.net.mode !== Mode.Solo) leave();
+    menu.show('list');
+    menu.toast('The connection was gone for too long. Your place went to a computer driver.');
+  };
+
+  // Prepare everything once behind the loading screen, so that nothing stutters later.
+  await breathe();
+  resize();
+  showCity();
+  menu.backend = view.stage.backend;
+  const { camera } = view.stage;
+  let drift = 0;
+
+  /** Slow flight around a parked tank on a wet avenue. */
+  function idle(dt: number): void {
+    drift += dt;
+    const x = -70.5;
+    const z = 22;
+    const y = world.ground(x, z, 2);
+    const a = 0.5 + Math.sin(drift * 0.045) * 0.55;
+    const d = 9.5 + Math.sin(drift * 0.031) * 1.5;
+    camera.position.set(x + Math.sin(a) * d, y + 1.7 + Math.sin(drift * 0.05) * 0.5, z + Math.cos(a) * d);
+    camera.lookAt(x - 3.4 * Math.cos(a), y + 2.1, z + 3.4 * Math.sin(a) - 1);
+    if (camera.fov !== 50) {
+      camera.fov = 50;
+      camera.updateProjectionMatrix();
+    }
+    const turret = Math.sin(drift * 0.11) * 0.7;
+    parked?.update(dt, { x, y, z, yaw: 0.25, pitch: 0, roll: 0, turret, gun: 0.04, v: 0, parts: 0 }, world, d);
+    view.rain.open.value = 1;
+    view.lights.aimLead(0, -50, 0, 0, -1, 0, 0);
+    view.stage.sight.value = view.stage.hurt.value = 0;
+    env.tank.value.set(x, y, z);
+    director?.update(drift, dt, camera, 0);
+    view.effects.update(dt, camera, () => false);
+    sound.menu(camera);
+    view.update(dt);
+    view.render();
+  }
+
+  idle(0.016);
+  await view.warm();
+  const code = location.hash.slice(1).toUpperCase();
+  if (/^[A-Z]{4}$/.test(code)) menu.invited(code);
+  else menu.show('start');
+  loading.classList.add('done');
+  setTimeout(() => loading.remove(), 700);
+
+  // Every frame.
+  let last = performance.now();
+  let slow = 0;
+  let seen = 0;
+  const still = query.has('norender');
+  const frame = (dt: number): void => {
+    if (game) game.frame(dt);
+    else idle(dt);
+    seen++;
+    if (settings.auto && !still) view.stage.adapt(dt * 1000);
+  };
+  const tick = (now: number): void => {
+    requestAnimationFrame(tick);
+    const dt = clamp((now - last) / 1000, 0.0005, 1);
+    last = now;
+    frame(dt);
+    // On the first visit, step the quality down until the picture is smooth.
+    if (firstVisit && !query.has('q') && seen > 40 && seen < 600) {
+      slow = dt > 0.03 ? slow + 1 : Math.max(0, slow - 0.5);
+      if (slow > 40 && settings.quality > 0) {
+        slow = 0;
+        settings.quality = (settings.quality - 1) as Quality;
+        view.setQuality(settings.quality);
+        resize();
+      }
+      if (seen === 599) change({ quality: settings.quality });
+    }
+  };
+  requestAnimationFrame(tick);
+  // Hidden pages draw nothing, but an online tank must keep answering.
+  setInterval(() => {
+    if (!document.hidden || !game || game.net.mode === Mode.Solo) return;
+    const now = performance.now();
+    if (now - last < 200) return;
+    const dt = clamp((now - last) / 1000, 0.0005, 1);
+    last = now;
+    frame(dt);
+  }, 250);
+
+  if (still) view.blind = true;
+  if (testing) {
+    if (!query.has('nopanel')) debugPanel(ui, () => (game ? { game, link } : null));
+    Object.assign(window, { tanks: { get game() { return game; }, get link() { return link; }, input, menu, online, view, sound, settings, THREE, get frames() { return seen; } } });
+  }
+}

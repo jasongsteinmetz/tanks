@@ -31,8 +31,9 @@ export const rainRipples = (p: Vec2): Vec2 => ripples(p.mul(1.7), float(0)).add(
 
 export class Ground {
   readonly group = new THREE.Group();
-  private readonly world: World;
+  private world: World;
   private readonly tiles: { mesh: THREE.Mesh; x: number; z: number }[] = [];
+  private cover = new Uint8Array(0);
 
   constructor(world: World, s: Surfaces) {
     this.world = world;
@@ -87,12 +88,38 @@ export class Ground {
     g.computeBoundingBox();
   }
 
+  renew(world: World): void {
+    this.world = world;
+  }
+
   /** Rebuilds the ground around a building that has fallen. */
   refresh(x: number, z: number, r: number): void {
     for (const t of this.tiles) {
       if (x + r < t.x || x - r > t.x + TILE || z + r < t.z || z - r > t.z + TILE) continue;
       this.shape(t.mesh.geometry);
     }
+  }
+
+  private at(x: number, z: number, channel: number): number {
+    const n = 1200;
+    const i = Math.round((x + SIZE / 2) * (n / SIZE));
+    const j = Math.round((z + SIZE / 2) * (n / SIZE));
+    return i < 0 || j < 0 || i >= n || j >= n ? 0 : this.cover[(j * n + i) * 4 + channel]! / 255;
+  }
+
+  /** 1 on streets, where tracks throw up water, down to 0 on dry rubble. */
+  wetness(x: number, z: number): number {
+    return Math.max(this.at(x, z, 0), this.at(x, z, 1) * 0.8);
+  }
+
+  /** 1 in mud, 0 on hard ground. */
+  softness(x: number, z: number): number {
+    return 1 - Math.min(1, this.at(x, z, 0) + this.at(x, z, 1) * 1.3 + this.at(x, z, 2) * 0.6);
+  }
+
+  /** 1 on loose rubble. */
+  rubble(x: number, z: number): number {
+    return this.at(x, z, 2);
   }
 
   /** Which kind of surface lies where: road, paving and rubble in three channels. */
@@ -124,6 +151,7 @@ export class Ground {
         if (a >= 0 && b >= 0 && a < n && b < n) data[(b * n + a) * 4 + 2] = 255;
       }
     }
+    this.cover = data;
     const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
     t.magFilter = THREE.LinearFilter;
     t.minFilter = THREE.LinearMipmapLinearFilter;

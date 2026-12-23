@@ -16,6 +16,8 @@ export class Rain {
   /** 0 under a roof, 1 in the open. */
   readonly open = uniform(1);
   readonly strength = uniform(1);
+  /** Drops closer than this are left out. Through the sight they would look like planks. */
+  readonly clear = uniform(0.7);
   private readonly where = Array.from({ length: NEAR }, () => new THREE.Vector4(0, -1000, 0, 1));
   private readonly tint = Array.from({ length: NEAR }, () => new THREE.Vector4());
   private readonly geometry = new THREE.InstancedBufferGeometry();
@@ -51,7 +53,7 @@ export class Rain {
       });
       return sum;
     });
-    const fade = saturate(dist.sub(0.7)).mul(saturate(float(BOX[0] / 2).sub(dist).mul(0.25)));
+    const fade = saturate(dist.sub(this.clear)).mul(saturate(float(BOX[0] / 2).sub(dist).mul(0.25)));
     const across01 = varying(p.x);
     const along01 = varying(p.y.add(0.5));
     const shape = float(1).sub(across01.mul(across01)).mul(along01.mul(float(1).sub(along01)).mul(4));

@@ -61,8 +61,11 @@ export class StateStore {
     this.dirty = true;
   }
 
+  /** Makes a thing whole again. */
   mend(i: number): void {
-    this.data[i * 8] = NEVER;
+    const o = i * 8;
+    this.data[o] = NEVER;
+    this.data[o + 6] = this.data[o + 7] = this.data[o + 5] === Move.Module ? NEVER : 0;
     this.dirty = true;
   }
 

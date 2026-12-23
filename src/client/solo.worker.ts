@@ -3,6 +3,7 @@
 import { DT, Mode, Team } from '../shared/config.ts';
 import type { Seat } from '../shared/match.ts';
 import { type ClientMessage, decodeInput } from '../shared/protocol.ts';
+import { applyScene } from '../shared/scenes.ts';
 import { Session } from '../shared/session.ts';
 import type { WorkerCommand } from './link.ts';
 
@@ -31,6 +32,9 @@ self.onmessage = (e: MessageEvent<ArrayBuffer | ClientMessage | WorkerCommand>) 
     case 'pause':
       paused = msg.on;
       due = performance.now();
+      break;
+    case 'scene':
+      if (session && seat) applyScene(session.match, seat, msg.name);
       break;
     case 'lag':
       post(JSON.stringify({ t: 'lag', n: msg.n }));

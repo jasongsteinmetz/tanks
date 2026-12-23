@@ -337,7 +337,7 @@ export class Match {
     this.events.push(e);
   }
 
-  private after(seconds: number, run: () => void): void {
+  after(seconds: number, run: () => void): void {
     this.timers.push({ at: this.tick + Math.round(seconds * TICK_RATE), run });
   }
 

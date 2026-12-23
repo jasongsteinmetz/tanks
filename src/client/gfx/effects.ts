@@ -321,12 +321,42 @@ export class Effects {
     for (let i = this.count(40, d); i > 0; i--) this.marks.chunk(b.x + spread(b.hx), b.y + rand(1, b.h * 0.7), b.z + spread(b.hz), spread(9), rand(-2, 4), spread(9), rand(0.2, 0.9), b.y, 0);
   }
 
+  /** Dust and water swept past the camera by a far-off blast. */
+  shockFront(cx: number, cz: number, dx: number, dz: number): void {
+    for (let i = 0; i < 150 * this.amount; i++) {
+      const x = cx - dx * rand(10, 60) + spread(38);
+      const z = cz - dz * rand(10, 60) + spread(38);
+      const y = this.world?.terrain(x, z) ?? 0;
+      const v = rand(22, 38);
+      this.particles.add({ x, y: y + rand(0.2, 3), z, vx: dx * v, vy: rand(0, 2.4), vz: dz * v, drag: 0.45, life: rand(1.6, 3.4), size: rand(0.5, 1.4), grow: rand(2.6, 5.5), look: i % 3 ? Look.Dust : Look.Water, color: i % 3 ? DUST : [1.1, 1.15, 1.25], alpha: 0.3, floor: y - 0.5, wait: rand(0, 1.5) });
+    }
+  }
+
   // ---- lasting things ----
 
   /** Starts a fire. Ends at `until` in effect time. */
   fire(x: number, y: number, z: number, size: number, until: number): void {
     const light = this.lights.add(x, y + 1.2 * size, z, 0xff7a2c, 0, 26 + 8 * size);
     this.fires.add({ x, y, z, size, until, light, owed: 0, phase: Math.random() * 100 });
+  }
+
+  nearestFire(x: number, y: number, z: number): { x: number; y: number; z: number; d: number } | null {
+    let best = null;
+    let d = 70;
+    for (const f of this.fires) {
+      const e = Math.hypot(f.x - x, f.y - y, f.z - z) / Math.sqrt(f.size);
+      if (e < d) {
+        d = e;
+        best = f;
+      }
+    }
+    return best && { x: best.x, y: best.y, z: best.z, d };
+  }
+
+  /** One lick of flame, for engines on fire. */
+  flames(x: number, y: number, z: number, s: number): void {
+    this.particles.add({ x: x + spread(0.4 * s), y, z: z + spread(0.4 * s), vx: spread(0.4), vy: rand(1.1, 2.4), vz: spread(0.4), fall: -1.2, drag: 0.7, life: rand(0.35, 0.8), size: 0.5 * s, grow: 0.15 * s, look: Look.Fire, color: [1.25, 1, 0.9] });
+    if (Math.random() < 0.5) this.particles.add({ x, y: y + 0.6, z, vx: spread(0.6), vy: rand(1.2, 2.6), vz: spread(0.6), fall: -0.2, drag: 0.4, life: rand(1.6, 3.2), size: 0.4 * s, grow: 2 * s, look: Look.Smoke, color: DARK_SMOKE, alpha: 0.5, glow: 0.7 });
   }
 
   /** Puts out fires near a point, for example when a wreck is removed. */

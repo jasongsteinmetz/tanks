@@ -383,10 +383,11 @@ function armourMaterial(s: Surfaces, cloaked: boolean): THREE.MeshStandardNodeMa
   mat.roughnessNode = mix(mix(surf.x.mul(0.74).add(fine.a.mul(0.18)), 0.32, chips.mul(0.5)), 0.12, wet.mul(0.75)).add(mud.mul(0.18)).clamp(0.05, 1);
   mat.metalnessNode = mix(surf.y, 0.8, chips.mul(0.4)).mul(float(1).sub(mud.mul(0.9))).mul(float(1).sub(burnt.mul(0.6)));
   mat.normalNode = normalMap(texture(s.armour, flat.mul(0.9)), vec2(0.5));
-  const ember = smoothstep(0.62, 0.8, tone.g.mul(0.6).add(fine.g.mul(0.5))).mul(heat);
+  // A little heat shows only in a few places, a burning wreck glows all over.
+  const ember = smoothstep(float(0.94).sub(heat.mul(0.24)), float(1.02).sub(heat.mul(0.2)), tone.g.mul(0.6).add(fine.g.mul(0.5))).mul(saturate(heat.mul(3)));
   // A faint edge of sky light keeps dark hulls readable against dark streets.
   const rim = pow(float(1).sub(saturate(normalWorld.dot(cameraPosition.sub(positionWorld).normalize()))), 3).mul(normalWorld.y.mul(0.5).add(0.6)).mul(float(1).sub(burnt.mul(0.7)));
-  mat.emissiveNode = base.mul(surf.z).mul(float(1).sub(burnt)).mul(3).add(vec3(1.6, 0.32, 0.05).mul(ember)).add(vec3(0.02, 0.028, 0.04).mul(rim)).add(env.flashColor.mul(env.flash).mul(rim).mul(0.12));
+  mat.emissiveNode = base.mul(surf.z).mul(float(1).sub(burnt)).mul(3).add(vec3(1.1, 0.2, 0.025).mul(ember)).add(vec3(0.02, 0.028, 0.04).mul(rim)).add(env.flashColor.mul(env.flash).mul(rim).mul(0.12));
   return mat;
 }
 

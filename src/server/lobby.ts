@@ -36,6 +36,8 @@ interface Room {
   private: boolean;
   host: Client;
   members: Client[];
+  /** City of the next match. Browsers build it while everybody gets ready. */
+  seed: number;
   session: Session | null;
 }
 
@@ -127,8 +129,13 @@ export class Hub {
     if (room.session!.match.over) this.endMatch(room);
   }
 
+  private newSeed(): number {
+    return this.opt.seed ?? randomInt(1, 2 ** 31);
+  }
+
   private endMatch(room: Room): void {
     room.session = null;
+    room.seed = this.newSeed();
     for (const c of room.members) {
       c.seat = null;
       c.ready = false;
@@ -257,7 +264,7 @@ export class Hub {
         if (room) return;
         if (!c.creates.take() || this.rooms.size >= MAX_ROOMS) return this.tell(c, { t: 'error', text: 'Too many lobbies right now. Try again in a moment.' });
         const mode = msg.mode === Mode.Versus ? Mode.Versus : Mode.Coop;
-        const made: Room = { code: this.newCode(), mode, private: msg.private === true, host: c, members: [], session: null };
+        const made: Room = { code: this.newCode(), mode, private: msg.private === true, host: c, members: [], seed: this.newSeed(), session: null };
         this.rooms.set(made.code, made);
         return this.enter(c, made);
       }
@@ -335,7 +342,7 @@ export class Hub {
   }
 
   private begin(room: Room): void {
-    const session = new Session({ seed: this.opt.seed ?? randomInt(1, 2 ** 31), mode: room.mode, seconds: this.opt.matchSeconds });
+    const session = new Session({ seed: room.seed, mode: room.mode, seconds: this.opt.matchSeconds });
     room.session = session;
     // Everybody needs a seat before the first update, so that all of them see the same teams.
     for (const c of room.members) c.seat = session.match.addSeat(c.id, c.name, c.team, true);
@@ -379,7 +386,7 @@ export class Hub {
   private announce(room: Room): void {
     const members = room.members.map((m) => ({ id: m.id, name: m.name, team: m.team, ready: m.ready, connected: m.sock !== null }));
     for (const c of room.members) {
-      this.tell(c, { t: 'lobby', code: room.code, private: room.private, mode: room.mode, host: room.host.id, you: c.id, playing: room.session !== null, members });
+      this.tell(c, { t: 'lobby', code: room.code, private: room.private, seed: room.seed, mode: room.mode, host: room.host.id, you: c.id, playing: room.session !== null, members });
     }
     this.listAll();
   }
