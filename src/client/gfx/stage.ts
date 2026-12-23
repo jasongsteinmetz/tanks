@@ -9,7 +9,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import {
-  convertToTexture, dot, float, Fn, fract, int, max, metalness, min, mix, mrt, normalView, output, pass, renderOutput, packNormalToRGB, roughness, sample, saturate, screenUV, sin, smoothstep, uniform, unpackRGBToNormal, vec2, vec3, vec4, velocity,
+  convertToTexture, dot, float, Fn, fract, int, metalness, min, mix, mrt, normalView, output, pass, renderOutput, packNormalToRGB, roughness, sample, saturate, select, screenUV, sin, smoothstep, uniform, unpackRGBToNormal, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { env } from './env.ts';
 import { setExtraTargets } from './overlay.ts';
@@ -20,18 +20,18 @@ interface Tier {
   /** Upper limit for the resolution, as a share of the window's own pixels. */
   scale: number;
   shadow: number;
-  points: number;
-  spots: number;
+  /** How many lamps may light one place at once. */
+  lights: number;
   ao: boolean;
   ssr: boolean;
   blur: boolean;
 }
 
 export const TIERS: readonly Tier[] = [
-  { scale: 0.75, shadow: 0, points: 14, spots: 4, ao: false, ssr: false, blur: false },
-  { scale: 1, shadow: 1024, points: 28, spots: 6, ao: false, ssr: false, blur: false },
-  { scale: 1, shadow: 2048, points: 48, spots: 10, ao: true, ssr: true, blur: true },
-  { scale: 1.5, shadow: 4096, points: 64, spots: 14, ao: true, ssr: true, blur: true },
+  { scale: 0.75, shadow: 0, lights: 4, ao: false, ssr: false, blur: false },
+  { scale: 1, shadow: 1024, lights: 6, ao: false, ssr: false, blur: false },
+  { scale: 1, shadow: 2048, lights: 8, ao: true, ssr: true, blur: true },
+  { scale: 1.5, shadow: 4096, lights: 12, ao: true, ssr: true, blur: true },
 ];
 
 export class Stage {
@@ -54,6 +54,8 @@ export class Stage {
   private hold = 0;
   private width = 1;
   private height = 1;
+
+  private resized = true;
 
   constructor(canvas: HTMLCanvasElement, quality: Quality, forceWebGL: boolean) {
     this.quality = quality;
@@ -108,17 +110,23 @@ export class Stage {
     const scenePass = pass(this.scene, camera);
     const rich = t.ao || t.ssr || t.blur;
     setExtraTargets(rich);
-    if (rich) {
-      const targets = mrt({ output, normal: packNormalToRGB(normalView), info: vec4(roughness, metalness, 0, 1), velocity });
+    // A mirror-like puddle can reflect a flash with endless brightness. One such pixel would
+    // spread through the bloom and black out the picture, so every surface is limited before
+    // smoke or rain is blended over it. The comparison also turns invalid numbers into black.
+    const sane = (c: THREE.Node<'vec3'>): THREE.Node<'vec3'> => {
+      const one = (v: THREE.Node<'float'>): THREE.Node<'float'> => select(v.greaterThan(0), min(v, 48), 0) as unknown as THREE.Node<'float'>;
+      return vec3(one(c.r), one(c.g), one(c.b));
+    };
+    const limited = vec4(sane(output.rgb), saturate(output.a));
+    if (!rich) scenePass.setMRT(mrt({ output: limited }));
+    else {
+      const targets = mrt({ output: limited, normal: packNormalToRGB(normalView), info: vec4(roughness, metalness, 0, 1), velocity });
       // Smoke and rain must leave the values of the surface behind them alone.
       for (const name of ['normal', 'info', 'velocity']) targets.setBlendMode(name, new THREE.BlendMode(THREE.NormalBlending));
       scenePass.setMRT(targets);
       for (const name of ['normal', 'info']) scenePass.getTexture(name).type = THREE.UnsignedByteType;
     }
     const beauty = scenePass.getTextureNode('output');
-    // A mirror-like puddle can reflect a flash with endless brightness. One such pixel would
-    // spread through the bloom and black out the picture.
-    const sane = (c: THREE.Node<'vec3'>): THREE.Node<'vec3'> => min(max(c, vec3(0)), vec3(48)) as THREE.Node<'vec3'>;
     let color: THREE.Node<'vec4'> = vec4(sane(beauty.rgb), 1);
     if (rich) {
       const depth = scenePass.getTextureNode('depth');
@@ -177,11 +185,17 @@ export class Stage {
   resize(width: number, height: number): void {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
+    this.camera.aspect = this.width / this.height;
+    this.camera.updateProjectionMatrix();
+    this.resized = true;
+  }
+
+  /** A new size wipes the picture, so it only takes effect right before the next one is drawn. */
+  private fit(): void {
+    this.resized = false;
     const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
     this.renderer.setPixelRatio(Math.min(ratio, TIERS[this.quality]!.scale * Math.max(1, ratio)) * (this.quality === 0 ? TIERS[0]!.scale : 1) * this.auto);
     this.renderer.setSize(this.width, this.height, false);
-    this.camera.aspect = this.width / this.height;
-    this.camera.updateProjectionMatrix();
   }
 
   /** Lowers the resolution when frames take too long, and raises it again when there is room. */
@@ -210,6 +224,7 @@ export class Stage {
   }
 
   render(): void {
+    if (this.resized) this.fit();
     this.pipeline!.render();
   }
 }

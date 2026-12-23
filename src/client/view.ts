@@ -5,6 +5,7 @@ import { TankClass, Team } from '../shared/config.ts';
 import type { World } from '../shared/world.ts';
 import { City } from './gfx/city.ts';
 import { env } from './gfx/env.ts';
+import { GridLighting } from './gfx/lightgrid.ts';
 import { Lights } from './gfx/lights.ts';
 import { Sky } from './gfx/sky.ts';
 import { Signs } from './gfx/signs.ts';
@@ -37,8 +38,8 @@ export class View {
 
   constructor(canvas: HTMLCanvasElement, quality: Quality, forceWebGL = false) {
     this.stage = new Stage(canvas, quality, forceWebGL);
-    const top = TIERS[TIERS.length - 1]!;
-    this.lights = new Lights(top.points, top.spots);
+    this.lights = new Lights();
+    this.stage.renderer.lighting = new GridLighting(this.lights.grid);
     this.stage.scene.add(this.lights.group);
     this.sky = new Sky(this.stage.scene, this.surfaces);
     this.mats = new TankMaterials(this.surfaces);
@@ -54,7 +55,8 @@ export class View {
 
   setQuality(q: Quality): void {
     this.stage.setQuality(q);
-    this.lights.limit(TIERS[q]!.points, TIERS[q]!.spots);
+    this.lights.grid.perCell = TIERS[q]!.lights;
+    this.lights.lead.castShadow = q > 0;
     this.effects.amount = [0.4, 0.7, 1, 1.25][q]!;
     this.rain.density([0.45, 0.8, 1, 1.4][q]!);
   }
