@@ -4,7 +4,7 @@
 import { Cause } from './events.ts';
 import { Shell, SPECS, TankClass, Team } from './config.ts';
 import type { Match, Seat, Tank } from './match.ts';
-import { Kind } from './world.ts';
+import { Kind, type Solid } from './world.ts';
 
 export const SCENES = ['street', 'firefight', 'sight', 'machines', 'building', 'tanker', 'rack', 'hill', 'interior', 'wall', 'hurt', 'win', 'lose'] as const;
 export type Scene = (typeof SCENES)[number];
@@ -76,8 +76,10 @@ export function applyScene(m: Match, seat: Seat, name: Scene): void {
       break;
     }
     case 'wall': {
-      const s = world.solids.find((o) => o.kind === Kind.Brick && !world.state[o.id] && Math.abs(o.sin) < 0.1)!;
-      put(m, me, s.x, s.z - 12, 0);
+      const open = (o: Solid): boolean => [6, 9, 12, 15, 18].every((d) => !world.solids.some((p) => !world.state[p.id] && Math.abs(p.x - o.x) < p.hx + p.hz + 2 && Math.abs(p.z - o.z + d) < p.hx + p.hz + 1));
+      const s = world.solids.filter((o) => o.kind === Kind.Brick && !world.state[o.id] && Math.abs(o.sin) < 0.1 && o.hx > 1.5).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).find(open)!;
+      put(m, me, s.x, s.z - 14, 0);
+      me.protect = 60;
       break;
     }
     case 'hurt':

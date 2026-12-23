@@ -5,6 +5,7 @@ import {
   cameraPosition, exp, float, fog, Fn, length, max, mix, normalize, positionLocal, positionWorld, pow, saturate, smoothstep, texture, vec2, vec3,
 } from 'three/tsl';
 import { Rng } from '../../shared/math.ts';
+import { HALF } from '../../shared/world.ts';
 import { env } from './env.ts';
 import type { Surfaces } from './textures.ts';
 
@@ -74,7 +75,8 @@ export class Sky {
     };
     for (let i = 0; i < 240; i++) {
       const a = (i / 240) * Math.PI * 2 + rng.range(-0.02, 0.02);
-      const r = rng.range(410, 720);
+      // The map is a square, so its corners reach further out than its sides.
+      const r = Math.max(rng.range(410, 720), (HALF + 55 + rng.range(0, 120)) / Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a))));
       const tall = rng.chance(0.16);
       const h = tall ? rng.range(80, 170) : rng.range(18, 70);
       box(Math.sin(a) * r, Math.cos(a) * r, rng.range(7, 19), rng.range(7, 19), h, h * (rng.chance(0.4) ? 0.45 : 0.06));
