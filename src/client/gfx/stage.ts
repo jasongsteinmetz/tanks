@@ -1,7 +1,6 @@
 // Renderer, shadows, screen effects and automatic quality.
 
 import * as THREE from 'three/webgpu';
-import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
@@ -9,7 +8,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import {
-  convertToTexture, dot, float, Fn, fract, int, metalness, min, mix, mrt, normalView, output, pass, renderOutput, packNormalToRGB, roughness, sample, saturate, select, screenUV, sin, smoothstep, uniform, unpackRGBToNormal, vec2, vec3, vec4, velocity,
+  convertToTexture, dot, float, floor, Fn, fract, If, int, length, metalness, min, mix, mrt, normalView, output, pass, renderOutput, packNormalToRGB, roughness, sample, saturate, select, screenUV, sin, smoothstep, step, uniform, unpackRGBToNormal, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { env } from './env.ts';
 import { setExtraTargets } from './overlay.ts';
@@ -46,6 +45,9 @@ export class Stage {
   auto = 1;
   /** 0 outside, 1 in the gunner's sight. */
   readonly sight = uniform(0);
+  /** Hot air on the screen: middle, reach in screen heights, and strength. */
+  readonly heat = Array.from({ length: 4 }, () => uniform(new THREE.Vector4(0, 0, 1, 0)));
+  private readonly aspect = uniform(1.78);
   readonly focusDistance = uniform(60);
   readonly hurt = uniform(0);
   readonly grain = uniform(1);
@@ -60,7 +62,6 @@ export class Stage {
   constructor(canvas: HTMLCanvasElement, quality: Quality, forceWebGL: boolean) {
     this.quality = quality;
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL, powerPreference: 'high-performance' });
-    this.renderer.lighting = new ClusteredLighting(128, 32, 24, 32);
     this.renderer.toneMapping = THREE.AgXToneMapping;
     this.renderer.toneMappingExposure = 1.9;
     this.renderer.shadowMap.enabled = true;
@@ -157,9 +158,46 @@ export class Stage {
     const glow = bloom(color, 0.42, 0.55, 0.85);
     glow.setResolutionScale(this.quality === 0 ? 0.25 : 0.5);
     const mapped = renderOutput(vec4(color.rgb.add(glow.rgb), 1));
-    pipe.outputNode = this.grade(fxaa(mapped) as unknown as THREE.Node<'vec4'>);
+    pipe.outputNode = this.grade(convertToTexture(fxaa(mapped)).sample(screenUV.add(this.warp())) as unknown as THREE.Node<'vec4'>);
     pipe.outputColorTransform = false;
     return pipe;
+  }
+
+  /** Bends the picture through raindrops on the sight glass and through the hot air over fires. */
+  private warp(): THREE.Node<'vec2'> {
+    const { sight, heat, aspect } = this;
+    return Fn(() => {
+      const shift = vec2(0).toVar();
+      const wide = vec2(aspect, 1);
+      const p = screenUV.sub(0.5).mul(wide).toVar();
+      If(sight.greaterThan(0.01), () => {
+        const layer = (count: number, seed: number, rate: number): void => {
+          const g = p.mul(count).add(seed).toVar();
+          const cell = floor(g).toVar();
+          const rnd = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9)))).mul(43758.5453)).toVar();
+          const age = fract(env.time.mul(rnd.z.mul(0.7).add(0.5)).mul(rate).add(rnd.x.mul(7)));
+          // A drop lands, holds, then runs down the glass.
+          const run = smoothstep(0.55, 1, age).mul(0.55);
+          const d = fract(g).sub(0.5).sub(rnd.xy.sub(0.5).mul(0.55)).sub(vec2(0, run)).toVar();
+          const size = mix(float(0.07), float(0.24), rnd.z.mul(rnd.z)).mul(smoothstep(0, 0.04, age)).mul(smoothstep(1, 0.8, age));
+          const inside = smoothstep(size, size.mul(0.55), length(d.mul(vec2(1, mix(float(1), float(0.6), run))))).mul(step(0.42, rnd.y));
+          shift.subAssign(d.mul(inside).mul(3.4 / count).div(wide).mul(sight));
+        };
+        layer(7, 3.1, 0.16);
+        layer(15, 17.7, 0.11);
+      });
+      for (const h of heat) {
+        If(h.w.greaterThan(0.001), () => {
+          const d = p.sub(h.xy).div(h.z).toVar();
+          // A column that is wider at the bottom and drifts upwards.
+          const reach = saturate(float(1).sub(length(d.mul(vec2(1.5, 0.75))))).mul(h.w);
+          const t = env.time.mul(5);
+          const wave = vec2(sin(d.y.mul(17).add(t)).add(sin(d.y.mul(31).add(d.x.mul(9)).add(t.mul(1.7)))), sin(d.x.mul(23).add(d.y.mul(13)).add(t.mul(1.3))));
+          shift.addAssign(wave.mul(reach).mul(h.z).mul(0.011));
+        });
+      }
+      return shift;
+    })() as unknown as THREE.Node<'vec2'>;
   }
 
   /** Cold shadows, warm highlights, grain and a soft dark frame. */
@@ -185,7 +223,7 @@ export class Stage {
   resize(width: number, height: number): void {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
-    this.camera.aspect = this.width / this.height;
+    this.camera.aspect = this.aspect.value = this.width / this.height;
     this.camera.updateProjectionMatrix();
     this.resized = true;
   }

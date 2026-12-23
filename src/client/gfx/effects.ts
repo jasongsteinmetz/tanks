@@ -49,6 +49,9 @@ interface Fire {
   light: LightSource;
   owed: number;
   phase: number;
+  /** Whether the camera has a clear view of it, and when that was last checked. */
+  open: boolean;
+  checked: number;
 }
 
 export class Effects {
@@ -62,6 +65,7 @@ export class Effects {
   private readonly fires = new Set<Fire>();
   private readonly spare: THREE.Mesh[] = [];
   private readonly tracer: THREE.BufferGeometry;
+  private readonly point = new THREE.Vector3();
   private world: World | null = null;
   private readonly eye = new THREE.Vector3();
   private readonly tint = new THREE.Color();
@@ -345,7 +349,7 @@ export class Effects {
   /** Starts a fire. Ends at `until` in effect time. */
   fire(x: number, y: number, z: number, size: number, until: number): void {
     const light = this.lights.add(x, y + 1.2 * size, z, 0xff7a2c, 0, 26 + 8 * size);
-    this.fires.add({ x, y, z, size, until, light, owed: 0, phase: Math.random() * 100 });
+    this.fires.add({ x, y, z, size, until, light, owed: 0, phase: Math.random() * 100, open: false, checked: -Math.random() });
   }
 
   nearestFire(x: number, y: number, z: number): { x: number; y: number; z: number; d: number } | null {
@@ -359,6 +363,35 @@ export class Effects {
       }
     }
     return best && { x: best.x, y: best.y, z: best.z, d };
+  }
+
+  /** Tells the screen where the air shimmers: over the nearest fires that the camera can see. */
+  shimmer(camera: THREE.PerspectiveCamera, slots: readonly { value: THREE.Vector4 }[]): void {
+    const eye = camera.position;
+    const now = env.time.value;
+    const near: { f: Fire; d: number }[] = [];
+    for (const f of this.fires) {
+      const d = Math.hypot(f.x - eye.x, f.y - eye.y, f.z - eye.z);
+      if (d < 60 && d > 2) near.push({ f, d });
+    }
+    near.sort((a, b) => a.d - b.d);
+    const half = Math.tan((camera.fov * Math.PI) / 360);
+    slots.forEach((slot, i) => {
+      const v = slot.value;
+      v.w = 0;
+      const n = near[i];
+      if (!n) return;
+      const { f, d } = n;
+      if (now - f.checked > 0.4) {
+        f.checked = now;
+        f.open = this.world!.clear(eye.x, eye.y, eye.z, f.x, f.y + 1.6 * f.size, f.z);
+      }
+      if (!f.open) return;
+      const s = this.point.set(f.x, f.y + 2.1 * f.size, f.z).project(camera);
+      if (s.z > 1 || Math.abs(s.x) > 1.5 || Math.abs(s.y) > 1.5) return;
+      const reach = (3 * f.size) / (d * half * 2);
+      v.set(s.x * 0.5 * camera.aspect, -s.y * 0.5, reach, Math.min(1, f.light.power / 60) * Math.min(1, reach * 14));
+    });
   }
 
   /** One lick of flame, for engines on fire. */

@@ -286,7 +286,7 @@ function build(cls: TankClass, team: Team): TankParts {
       const right = new THREE.Vector3(0, 0, -s);
       stencil(m, team === Team.A ? '27' : '64', new THREE.Vector3(s * (thx * 0.9 + 0.02), (waist + roof) / 2, -thz * 0.12), right, up, 0.13, { color: 0xc9c4b4, rough: 0.8, metal: 0, glow: 0.015 });
     }
-    stencil(m, team === Team.A ? '27' : '64', new THREE.Vector3(0, y0 + 0.24, -thz - 0.4), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), 0.1, { color: 0xc9c4b4, rough: 0.8, metal: 0, glow: 0.015 });
+    stencil(m, team === Team.A ? '27' : '64', new THREE.Vector3(0, y0 + 0.2, -thz - 0.4), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), 0.1, { color: 0xc9c4b4, rough: 0.8, metal: 0, glow: 0.015 });
   }
   const turret = m.build();
 

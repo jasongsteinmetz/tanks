@@ -150,6 +150,7 @@ export class View {
     this.city?.update(camera);
     this.signs?.update();
     this.survivors?.update(dt, camera);
+    this.effects.shimmer(camera, this.stage.heat);
     this.lights.update(camera, dt);
     this.rain.update(camera, this.lights.sources);
     this.stage.aimSun(camera.position.x, camera.position.y, camera.position.z, this.moon);
