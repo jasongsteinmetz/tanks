@@ -1,6 +1,6 @@
 // Shell flight and what happens when a shell meets armour.
 
-import { DT, GRAVITY, Part, SHELLS, Shell, SPECS } from './config.ts';
+import { DT, GRAVITY, Part, SHELLS, Shell, SPECS, type Team } from './config.ts';
 import type { Rng } from './math.ts';
 import { type Body, hullToWorld } from './tank.ts';
 
@@ -15,7 +15,7 @@ export interface Projectile {
   vz: number;
   /** Tank that fired it. */
   owner: number;
-  team: number;
+  team: Team;
   damage: number;
   pen: number;
   /** Ticks to look back when testing targets, which makes up for the shooter's delay. */
