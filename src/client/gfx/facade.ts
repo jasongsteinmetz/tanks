@@ -17,6 +17,8 @@ type Vec3 = THREE.Node<'vec3'>;
 
 // Window spacing, floor height, and half the size of a window.
 const GRID = [[1.9, 3.6, 0.86, 1.5], [3, 3.1, 0.62, 0.82], [2.8, 3.4, 0.8, 0.9], [4, 5, 1.4, 0.5], [5, 3.2, 2.3, 0.7], [3, 2.8, 0.55, 0.65], [2.4, 3.5, 0.98, 1], [3, 3.4, 0.8, 0.9]];
+/** Seeds are multiples of one part in this many. */
+export const SEEDS = 64;
 export const FLOOR = GRID.map((g) => g[1]!);
 export const BAY = GRID.map((g) => g[0]!);
 // Wall colour, and how much of it is brick.
@@ -36,7 +38,9 @@ export function facadeMaterial(s: Surfaces, store: StateStore | null): THREE.Mes
   const grid = rows(GRID).element(style);
   const paint = rows(PAINT).element(style);
   const life = rows(LIFE).element(style);
-  const seed = w.w;
+  // The same number at every corner still differs by a hair from pixel to pixel, which would
+  // give each pixel of a window its own idea of what is behind it.
+  const seed = floor(w.w.mul(SEEDS).add(0.5)).div(SEEDS);
   const upright = step(abs(N.y), 0.5);
   const windowed = step(kind, 7.5).mul(upright);
 
@@ -182,7 +186,7 @@ export class FaceBins {
     for (const i of [0, 1, 2, 0, 2, 3]) {
       b.position.push(p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!);
       b.normal.push(n[0] * 127, n[1] * 127, n[2] * 127, 0);
-      b.wall.push(uv[i * 2]!, uv[i * 2 + 1]!, kind, seed);
+      b.wall.push(uv[i * 2]!, uv[i * 2 + 1]!, kind, Math.round(seed * SEEDS) / SEEDS);
       if (this.pieces) {
         b.surf.push(0, 0, 0, this.rnd * 255);
         b.piv.push(...this.pivot, this.id);

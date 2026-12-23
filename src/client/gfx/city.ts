@@ -336,7 +336,14 @@ export class City {
       c.set(h.color);
       place.set([h.x, h.y, h.z, h.size], i * 4);
       tint.set([c.r, c.g, c.b, h.power], i * 4);
-      info.set([h.code, h.rnd, h.id, 0], i * 4);
+      // A cone that reached into a wall would end there in a hard line.
+      let free = h.cone * 0.62;
+      for (const b of this.world.buildings) {
+        if (b.y + b.h < h.y - h.cone) continue;
+        const d = Math.hypot(Math.max(0, Math.abs(h.x - b.x) - b.hx), Math.max(0, Math.abs(h.z - b.z) - b.hz));
+        free = Math.min(free, Math.max(d * 0.94, 0.5));
+      }
+      info.set([h.code, h.rnd, h.id, free], i * 4);
     });
     g.setAttribute('place', new THREE.InstancedBufferAttribute(place, 4));
     g.setAttribute('tint', new THREE.InstancedBufferAttribute(tint, 4));
@@ -392,7 +399,7 @@ export class City {
     const p = attribute<'vec4'>('place', 'vec4');
     const i = attribute<'vec4'>('info', 'vec4');
     mat.positionNode = Fn(() => {
-      const at = positionLocal.mul(vec3(p.w.mul(0.62), p.w, p.w.mul(0.62))).mul(this.standing(i.z as Float)).add(p.xyz);
+      const at = positionLocal.mul(vec3(i.w, p.w, i.w)).mul(this.standing(i.z as Float)).add(p.xyz);
       return at;
     })();
     const down = varying(positionLocal.y.negate());

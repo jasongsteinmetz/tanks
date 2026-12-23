@@ -2,7 +2,7 @@
 
 import * as THREE from 'three/webgpu';
 import {
-  cameraPosition, exp, float, fog, Fn, length, max, mix, normalize, positionLocal, positionWorld, pow, saturate, smoothstep, texture, vec2, vec3,
+  abs, attribute, cameraPosition, dot, exp, float, floor, fog, fract, Fn, length, max, mix, normalize, positionLocal, positionWorld, pow, saturate, sin, smoothstep, step, texture, varying, vec2, vec3,
 } from 'three/tsl';
 import { Rng } from '../../shared/math.ts';
 import { HALF } from '../../shared/world.ts';
@@ -58,38 +58,72 @@ export class Sky {
   private skyline(): THREE.Mesh {
     const rng = new Rng(4242);
     const pos: number[] = [];
-    const box = (x: number, z: number, w: number, d: number, h: number, cut: number): void => {
-      const x0 = x - w;
-      const x1 = x + w;
-      const z0 = z - d;
-      const z1 = z + d;
-      // Broken roof lines: every corner ends at another height.
-      const t = [h, h - cut * rng.next(), h - cut * rng.next(), h - cut * rng.next()];
-      const c: [number, number, number][] = [[x0, z0, t[0]!], [x1, z0, t[1]!], [x1, z1, t[2]!], [x0, z1, t[3]!]];
+    // Metres along the wall and up, and a number for each tower. Roofs have a negative one.
+    const face: number[] = [];
+    const box = (x: number, z: number, w: number, d: number, y0: number, y1: number, tower: number): void => {
+      const c: [number, number][] = [[x - w, z - d], [x + w, z - d], [x + w, z + d], [x - w, z + d]];
       for (let i = 0; i < 4; i++) {
-        const p = c[i]!;
-        const q = c[(i + 1) % 4]!;
-        pos.push(p[0], -8, p[1], q[0], -8, q[1], q[0], q[2], q[1], p[0], -8, p[1], q[0], q[2], q[1], p[0], p[2], p[1]);
+        const [px, pz] = c[i]!;
+        const [qx, qz] = c[(i + 1) % 4]!;
+        const long = i % 2 ? d * 2 : w * 2;
+        pos.push(px, y0, pz, qx, y0, qz, qx, y1, qz, px, y0, pz, qx, y1, qz, px, y1, pz);
+        face.push(0, y0, tower + i, long, y0, tower + i, long, y1, tower + i, 0, y0, tower + i, long, y1, tower + i, 0, y1, tower + i);
       }
-      pos.push(c[0]![0], t[0]!, c[0]![1], c[1]![0], t[1]!, c[1]![1], c[2]![0], t[2]!, c[2]![1], c[0]![0], t[0]!, c[0]![1], c[2]![0], t[2]!, c[2]![1], c[3]![0], t[3]!, c[3]![1]);
+      for (const i of [0, 1, 2, 0, 2, 3]) {
+        pos.push(c[i]![0], y1, c[i]![1]);
+        face.push(0, 0, -1);
+      }
     };
     for (let i = 0; i < 240; i++) {
       const a = (i / 240) * Math.PI * 2 + rng.range(-0.02, 0.02);
       // The map is a square, so its corners reach further out than its sides.
       const r = Math.max(rng.range(410, 720), (HALF + 55 + rng.range(0, 120)) / Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a))));
-      const tall = rng.chance(0.16);
-      const h = tall ? rng.range(80, 170) : rng.range(18, 70);
-      box(Math.sin(a) * r, Math.cos(a) * r, rng.range(7, 19), rng.range(7, 19), h, h * (rng.chance(0.4) ? 0.45 : 0.06));
+      const h = rng.chance(0.16) ? rng.range(80, 170) : rng.range(18, 70);
+      const x = Math.sin(a) * r;
+      const z = Math.cos(a) * r;
+      const w = rng.range(7, 19);
+      const d = rng.range(7, 19);
+      const id = 10 + i * 8;
+      if (rng.chance(0.42)) {
+        // Torn open by the war: every part of the block ends at another height.
+        const cut = rng.range(0.25, 0.6);
+        const lean = rng.range(-1, 1);
+        for (let k = 0; k < 4; k++) {
+          const part = (k + 0.5) / 4;
+          const top = h * (1 - cut * Math.min(1, Math.max(0, 0.5 + (part - 0.5) * lean * 1.6 + rng.range(-0.3, 0.3))));
+          box(x - w + part * 2 * w, z, w / 4, d, -8, top, id);
+          if (rng.chance(0.6)) box(x - w + part * 2 * w + rng.range(-1, 1), z + rng.range(-d, d) * 0.7, w / 9, d / 6, top, top + rng.range(2, 8), id);
+        }
+      } else {
+        const step = h > 50 ? rng.range(0.55, 0.85) : 1;
+        box(x, z, w, d, -8, h * step, id);
+        if (step < 1) box(x + rng.range(-1, 1), z, w * rng.range(0.55, 0.8), d * rng.range(0.55, 0.8), h * step, h, id);
+        box(x + rng.range(-0.4, 0.4) * w, z + rng.range(-0.4, 0.4) * d, w * 0.22, d * 0.22, h, h + rng.range(2, 5), id);
+        if (h > 75) box(x, z, 0.5, 0.5, h, h + rng.range(12, 30), -1);
+      }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.computeVertexNormals();
+    g.setAttribute('face', new THREE.Float32BufferAttribute(face, 3));
     const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false });
     const dir = normalize(positionWorld.sub(cameraPosition)) as Vec3;
     // Distance hides the walls in haze, but they stay darker than the sky.
-    const haze = smoothstep(250, 900, length(positionWorld.sub(cameraPosition)));
+    const dist = length(positionWorld.sub(cameraPosition));
+    const haze = smoothstep(250, 900, dist);
     // Their feet stand in the same mist as the ruins in front of them.
-    mat.colorNode = airLight(dir).mul(mix(float(0.86), haze.mul(0.45).add(0.24), smoothstep(4, 85, positionWorld.y)));
+    const wall = airLight(dir).mul(mix(float(0.95), haze.mul(0.3).add(0.46), smoothstep(6, 95, positionWorld.y)));
+    // Here and there somebody still has light. Some windows burn.
+    const f = varying(attribute<'vec3'>('face', 'vec3'));
+    const tower = floor(f.z.add(0.5));
+    const cell = floor(f.xy.div(vec2(3.4, 3.6)));
+    const h = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9))).add(tower.mul(7.3))).mul(43758.5453));
+    const inside = abs(fract(f.xy.div(vec2(3.4, 3.6))).sub(0.5));
+    const pane = step(inside.x, 0.3).mul(step(inside.y, 0.28));
+    const lived = fract(sin(tower.mul(12.9898)).mul(43758.5453));
+    const lit = step(h.x, lived.mul(lived).mul(0.085)).mul(step(0, f.z)).mul(mix(float(1), float(0.15), env.dark));
+    const burning = step(0.93, lived).mul(step(h.y, 0.3)).mul(smoothstep(0.5, 0.9, h.z)).mul(sin(env.time.mul(h.z.mul(5).add(4)).add(h.x.mul(40))).mul(0.3).add(0.7));
+    const lamp = mix(vec3(1, 0.62, 0.3), vec3(0.6, 0.8, 1), step(0.8, h.y)).mul(lit).add(vec3(1.3, 0.42, 0.1).mul(burning).mul(step(0, f.z)));
+    mat.colorNode = wall.add(lamp.mul(pane).mul(exp(dist.mul(-0.0021))).mul(0.85));
     const mesh = new THREE.Mesh(g, mat);
     mesh.frustumCulled = false;
     return mesh;
