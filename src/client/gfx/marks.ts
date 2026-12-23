@@ -61,7 +61,7 @@ export class Marks {
     this.spots = new Ring(260, quad, ['place', 'face', 'info']);
     this.tracks = new Ring(1400, quad, ['place', 'face', 'info']);
     const rock = new THREE.IcosahedronGeometry(0.5, 0);
-    this.chunks = new Ring(500, rock, ['place', 'move', 'info']);
+    this.chunks = new Ring(500, rock, ['place', 'motion', 'info']);
     for (const r of [this.tracks, this.spots]) {
       const mesh = new THREE.Mesh(r.geometry, markMaterial(s));
       mesh.frustumCulled = false;
@@ -139,7 +139,7 @@ function markMaterial(s: Surfaces): THREE.MeshStandardNodeMaterial {
 function chunkMaterial(): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ flatShading: true });
   const place = attribute<'vec4'>('place', 'vec4');
-  const move = attribute<'vec4'>('move', 'vec4');
+  const move = attribute<'vec4'>('motion', 'vec4');
   const info = attribute<'vec4'>('info', 'vec4');
   const age = max(env.time.sub(place.w), 0);
   mat.positionNode = Fn(() => {

@@ -38,7 +38,7 @@ export interface Puff {
   glow?: number;
 }
 
-const FIELDS = ['born', 'move', 'shape', 'tint', 'info'] as const;
+const FIELDS = ['born', 'motion', 'shape', 'tint', 'info'] as const;
 
 class Pool {
   readonly mesh: THREE.Mesh;
@@ -103,7 +103,7 @@ function particleMaterial(s: Surfaces, additive: boolean): THREE.MeshBasicNodeMa
   mat.blendDstAlpha = THREE.OneFactor;
 
   const born = attribute<'vec4'>('born', 'vec4');
-  const move = attribute<'vec4'>('move', 'vec4');
+  const move = attribute<'vec4'>('motion', 'vec4');
   const shape = attribute<'vec4'>('shape', 'vec4');
   const tint = attribute<'vec4'>('tint', 'vec4');
   const info = attribute<'vec4'>('info', 'vec4');

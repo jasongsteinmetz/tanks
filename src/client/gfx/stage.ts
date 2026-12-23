@@ -152,7 +152,11 @@ export class Stage {
         const r = mirror.getTextureNode();
         color = vec4(color.rgb.add(sane(r.rgb).mul(fresnel).mul(wet).mul(1.5)), 1);
       }
-      if (t.blur) color = motionBlur(convertToTexture(color), scenePass.getTextureNode('velocity').xy.mul(0.45), int(6));
+      if (t.blur) {
+        // Kept short, so that nothing smears when the picture is slow.
+        const v = scenePass.getTextureNode('velocity').xy.mul(0.45);
+        color = motionBlur(convertToTexture(color), v.mul(min(float(1), float(0.018).div(length(v).max(0.0001)))), int(6));
+      }
     }
     if (this.quality >= 2) color = mix(color, dof(color, scenePass.getViewZNode(), this.focusDistance, float(90), float(1.6)) as unknown as THREE.Node<'vec4'>, this.sight) as THREE.Node<'vec4'>;
     const glow = bloom(color, 0.42, 0.55, 0.85);

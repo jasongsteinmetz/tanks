@@ -46,11 +46,11 @@ export class Spectacle {
     const quad = new THREE.PlaneGeometry(2, 2);
     this.glows = slots(GLOWS, ['place', 'tint', 'info'], quad);
     this.group.add(this.mesh(this.glows.g, this.glowMaterial(), 14));
-    this.streaks = slots(STREAKS, ['from', 'path', 'info'], quad);
+    this.streaks = slots(STREAKS, ['start', 'path', 'info'], quad);
     this.group.add(this.mesh(this.streaks.g, this.streakMaterial(), 15));
     const wing = new THREE.BufferGeometry();
     wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.18, 0, 0, -0.16, 0.5, 0, -0.1, 0, 0, 0.18, -0.5, 0, -0.1, 0, 0, -0.16, 0.03, 0, 0.24, -0.03, 0, 0.24, 0, 0, -0.3], 3));
-    this.birds = slots(BIRDS, ['place', 'move', 'info'], wing);
+    this.birds = slots(BIRDS, ['place', 'motion', 'info'], wing);
     this.group.add(this.mesh(this.birds.g, this.birdMaterial(), 0));
 
     const bm = overlay(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
@@ -107,7 +107,7 @@ export class Spectacle {
 
   private streakMaterial(): THREE.MeshBasicNodeMaterial {
     const mat = overlay(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
-    const from = attribute<'vec4'>('from', 'vec4');
+    const from = attribute<'vec4'>('start', 'vec4');
     const path = attribute<'vec4'>('path', 'vec4');
     const info = attribute<'vec4'>('info', 'vec4');
     const age = env.time.sub(from.w);
@@ -131,7 +131,7 @@ export class Spectacle {
   private birdMaterial(): THREE.MeshBasicNodeMaterial {
     const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
     const place = attribute<'vec4'>('place', 'vec4');
-    const move = attribute<'vec4'>('move', 'vec4');
+    const move = attribute<'vec4'>('motion', 'vec4');
     const info = attribute<'vec4'>('info', 'vec4');
     const age = env.time.sub(place.w);
     const on = step(0, age).mul(step(age, move.w));
