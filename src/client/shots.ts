@@ -17,6 +17,7 @@ const x = num('x', -70);
 const z = num('z', 40);
 const tank = view.tank(num('cls', TankClass.Player) as TankClass, num('team', Team.A) as Team);
 tank.pose({ x: x + 2, y: world.ground(x + 2, z, 1), z, yaw: num('yaw', 0.4), pitch: 0, roll: 0, turret: num('turret', 0.5), gun: 0.03 }, 0);
+tank.look(0, 0, num('cloak', 0));
 // One of each machine side by side, starting left of the tank.
 if (q.has('all')) {
   tank.root.visible = false;
