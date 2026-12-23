@@ -34,6 +34,8 @@ export class Sound {
   private readonly waves = new Map<string, Wave>();
   private readonly buffers = new Map<string, AudioBuffer>();
   private master!: GainNode;
+  /** The last step before the speakers. */
+  out!: AudioNode;
   /** Sounds from outside, which the hull muffles while the player looks through the sight. */
   private world!: GainNode;
   private hull!: BiquadFilterNode;
@@ -95,7 +97,20 @@ export class Sound {
     this.world.connect(this.hull).connect(this.master);
     this.inside.connect(this.master);
     this.score.connect(this.master);
-    this.master.connect(press).connect(c.destination);
+    // Loud moments bend towards a ceiling. Without it they would be cut off and crackle.
+    const half = c.createGain();
+    half.gain.value = 0.5;
+    const ceiling = c.createWaveShaper();
+    const curve = new Float32Array(2049);
+    for (let i = 0; i < curve.length; i++) {
+      const x = (i / 1024 - 1) * 2;
+      const over = Math.max(0, Math.abs(x) - 0.6);
+      curve[i] = Math.sign(x) * (Math.min(Math.abs(x), 0.6) + 0.36 * Math.tanh(over / 0.36));
+    }
+    ceiling.curve = curve;
+    ceiling.oversample = '2x';
+    this.master.connect(press).connect(half).connect(ceiling).connect(c.destination);
+    this.out = ceiling;
     this.volumes();
   }
 
