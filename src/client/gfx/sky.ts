@@ -105,13 +105,14 @@ export class Sky {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('face', new THREE.Float32BufferAttribute(face, 3));
+    // The pass that darkens corners reads these. Without them it turns the towers black.
+    g.computeVertexNormals();
     const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false });
     const dir = normalize(positionWorld.sub(cameraPosition)) as Vec3;
-    // Distance hides the walls in haze, but they stay darker than the sky.
+    // The same haze as in the city, or a far tower would look closer than the house in front of it.
     const dist = length(positionWorld.sub(cameraPosition));
-    const haze = smoothstep(250, 900, dist);
-    // Their feet stand in the same mist as the ruins in front of them.
-    const wall = airLight(dir).mul(mix(float(0.95), haze.mul(0.3).add(0.46), smoothstep(6, 95, positionWorld.y)));
+    const low = exp(max(positionWorld.y, 0).mul(-0.028));
+    const wall = airLight(dir).mul(float(1).sub(exp(dist.mul(env.fogDensity).mul(low.mul(0.8).add(0.2)).mul(-0.62)).mul(0.95)));
     // Here and there somebody still has light. Some windows burn.
     const f = varying(attribute<'vec3'>('face', 'vec3'));
     const tower = floor(f.z.add(0.5));
