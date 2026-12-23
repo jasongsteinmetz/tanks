@@ -1,0 +1,210 @@
+// Renderer, shadows, screen effects and automatic quality.
+
+import * as THREE from 'three/webgpu';
+import { ClusteredLighting } from 'three/addons/lighting/ClusteredLighting.js';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
+import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+import { ao } from 'three/addons/tsl/display/GTAONode.js';
+import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
+import { ssr } from 'three/addons/tsl/display/SSRNode.js';
+import {
+  colorToDirection, directionToColor, dot, float, Fn, fract, int, metalness, mix, mrt, normalView, output, pass, renderOutput, roughness, sample, saturate, screenUV, sin, smoothstep, uniform, vec2, vec3, vec4, velocity,
+} from 'three/tsl';
+import { env } from './env.ts';
+
+export type Quality = 0 | 1 | 2 | 3;
+
+interface Tier {
+  /** Upper limit for the resolution, as a share of the window's own pixels. */
+  scale: number;
+  shadow: number;
+  points: number;
+  spots: number;
+  ao: boolean;
+  ssr: boolean;
+  blur: boolean;
+}
+
+export const TIERS: readonly Tier[] = [
+  { scale: 0.75, shadow: 0, points: 14, spots: 4, ao: false, ssr: false, blur: false },
+  { scale: 1, shadow: 1024, points: 28, spots: 6, ao: false, ssr: false, blur: false },
+  { scale: 1, shadow: 2048, points: 48, spots: 10, ao: true, ssr: true, blur: true },
+  { scale: 1.5, shadow: 4096, points: 64, spots: 14, ao: true, ssr: true, blur: true },
+];
+
+export class Stage {
+  readonly renderer: THREE.WebGPURenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(62, 1, 0.12, 1800);
+  /** Moonlight normally, and the sky's flashes during storms and blasts. */
+  readonly sun = new THREE.DirectionalLight(0x9db4d8, 0.35);
+  readonly hemisphere = new THREE.HemisphereLight(0x3c4a63, 0x15110d, 0.42);
+  quality: Quality;
+  /** Resolution chosen by the automatic scaler, from 0.5 to 1. */
+  auto = 1;
+  /** 0 outside, 1 in the gunner's sight. */
+  readonly sight = uniform(0);
+  readonly focusDistance = uniform(60);
+  readonly hurt = uniform(0);
+  readonly grain = uniform(1);
+  private pipeline: THREE.RenderPipeline | null = null;
+  private frameAvg = 16;
+  private hold = 0;
+  private width = 1;
+  private height = 1;
+
+  constructor(canvas: HTMLCanvasElement, quality: Quality, forceWebGL: boolean) {
+    this.quality = quality;
+    this.renderer = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL, powerPreference: 'high-performance' });
+    this.renderer.lighting = new ClusteredLighting(128, 32, 24, 32);
+    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMappingExposure = 1.9;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.scene.add(this.sun, this.sun.target, this.hemisphere);
+    const c = this.sun.shadow.camera;
+    c.left = c.bottom = -70;
+    c.right = c.top = 70;
+    c.near = 1;
+    c.far = 320;
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 0.05;
+  }
+
+  get backend(): string {
+    return (this.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
+  }
+
+  async init(): Promise<void> {
+    await this.renderer.init();
+    this.apply();
+  }
+
+  setQuality(q: Quality): void {
+    if (q === this.quality) return;
+    this.quality = q;
+    this.auto = 1;
+    this.apply();
+  }
+
+  private apply(): void {
+    const t = TIERS[this.quality]!;
+    this.sun.castShadow = t.shadow > 0;
+    if (t.shadow > 0 && this.sun.shadow.mapSize.x !== t.shadow) {
+      this.sun.shadow.mapSize.set(t.shadow, t.shadow);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+    this.pipeline?.dispose();
+    this.pipeline = this.compose(t);
+    this.resize(this.width, this.height);
+  }
+
+  private compose(t: Tier): THREE.RenderPipeline {
+    const pipe = new THREE.RenderPipeline(this.renderer);
+    const { camera } = this;
+    const scenePass = pass(this.scene, camera);
+    const rich = t.ao || t.ssr || t.blur;
+    if (rich) {
+      const targets = mrt({ output, normal: directionToColor(normalView), info: vec4(roughness, metalness, 0, 1), velocity });
+      // Smoke and rain must leave the values of the surface behind them alone.
+      for (const name of ['normal', 'info', 'velocity']) targets.setBlendMode(name, new THREE.BlendMode(THREE.NormalBlending));
+      scenePass.setMRT(targets);
+      for (const name of ['normal', 'info']) scenePass.getTexture(name).type = THREE.UnsignedByteType;
+    }
+    const beauty = scenePass.getTextureNode('output');
+    let color: THREE.Node<'vec4'> = beauty;
+    if (rich) {
+      const depth = scenePass.getTextureNode('depth');
+      const packed = scenePass.getTextureNode('normal');
+      const normal = sample((uv) => colorToDirection(packed.sample(uv)));
+      const info = scenePass.getTextureNode('info');
+      if (t.ao) {
+        const shade = ao(depth, normal, camera);
+        shade.resolutionScale = 0.5;
+        shade.radius.value = 0.9;
+        color = vec4(color.rgb.mul(mix(float(1), shade.getTextureNode().r, 0.85)), 1);
+      }
+      if (t.ssr) {
+        const mirror = ssr(beauty, depth, normal, { metalnessNode: info.g, roughnessNode: info.r, reflectNonMetals: true, camera });
+        mirror.resolutionScale = 0.5;
+        mirror.maxDistance.value = 45;
+        mirror.thickness.value = 0.35;
+        // Grazing views of wet ground reflect the most.
+        const view = normal.sample(screenUV).z;
+        const fresnel = float(0.04).add(float(0.96).mul(saturate(float(1).sub(view)).pow(5)));
+        const wet = smoothstep(0.55, 0.05, info.r);
+        const r = mirror.getTextureNode();
+        color = vec4(color.rgb.add(r.rgb.mul(fresnel).mul(wet).mul(1.5)), 1);
+      }
+      if (t.blur) color = motionBlur(color, scenePass.getTextureNode('velocity').xy.mul(0.45), int(6));
+    }
+    if (this.quality >= 2) color = mix(color, dof(color, scenePass.getViewZNode(), this.focusDistance, float(90), float(1.6)) as unknown as THREE.Node<'vec4'>, this.sight) as THREE.Node<'vec4'>;
+    const glow = bloom(color, 0.42, 0.55, 0.85);
+    glow.setResolutionScale(this.quality === 0 ? 0.25 : 0.5);
+    const mapped = renderOutput(vec4(color.rgb.add(glow.rgb), 1));
+    pipe.outputNode = this.grade(fxaa(mapped) as unknown as THREE.Node<'vec4'>);
+    pipe.outputColorTransform = false;
+    return pipe;
+  }
+
+  /** Cold shadows, warm highlights, grain and a soft dark frame. */
+  private grade(input: THREE.Node<'vec4'>): THREE.Node<'vec4'> {
+    const { hurt, grain, sight } = this;
+    return Fn(() => {
+      const c = input.rgb.toVar();
+      const l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      c.assign(mix(vec3(l), c, 1.12));
+      c.mulAssign(mix(vec3(0.9, 1.0, 1.1), vec3(1.07, 1.0, 0.91), smoothstep(0.05, 0.6, l)));
+      c.assign(mix(c, c.mul(c).mul(float(3).sub(c.mul(2))), 0.32));
+      const p = screenUV.sub(0.5);
+      const edge = dot(p, p);
+      c.mulAssign(smoothstep(0.86, 0.12, edge.mul(mix(float(1.05), float(1.5), sight))));
+      c.assign(mix(c, vec3(l.mul(0.8).add(0.12), l.mul(0.18), l.mul(0.12)), hurt.mul(smoothstep(0.1, 0.5, edge)).mul(0.75)));
+      const seed = dot(screenUV.add(fract(env.time.mul(7.13))), vec2(12.9898, 78.233));
+      const noise = fract(sin(seed).mul(43758.5453)).sub(0.5);
+      c.addAssign(noise.mul(0.035).mul(grain).mul(float(1).sub(l.mul(0.6))));
+      return vec4(saturate(c), 1);
+    })();
+  }
+
+  resize(width: number, height: number): void {
+    this.width = Math.max(1, width);
+    this.height = Math.max(1, height);
+    const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
+    this.renderer.setPixelRatio(Math.min(ratio, TIERS[this.quality]!.scale * Math.max(1, ratio)) * (this.quality === 0 ? TIERS[0]!.scale : 1) * this.auto);
+    this.renderer.setSize(this.width, this.height, false);
+    this.camera.aspect = this.width / this.height;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Lowers the resolution when frames take too long, and raises it again when there is room. */
+  adapt(frameMs: number): void {
+    if (frameMs > 400) return;
+    this.frameAvg += (frameMs - this.frameAvg) * 0.05;
+    if (--this.hold > 0) return;
+    const target = this.quality === 0 ? 30 : 17.5;
+    let next = this.auto;
+    if (this.frameAvg > target * 1.12) next = Math.max(0.5, this.auto - 0.08);
+    else if (this.frameAvg < target * 0.97 && this.auto < 1) next = Math.min(1, this.auto + 0.04);
+    if (next === this.auto) return;
+    this.auto = next;
+    this.hold = 70;
+    this.resize(this.width, this.height);
+  }
+
+  /** Keeps the shadowed area around the player. */
+  aimSun(x: number, y: number, z: number, dir: THREE.Vector3): void {
+    // Whole steps stop shadow edges from crawling.
+    const snap = 140 / Math.max(1, this.sun.shadow.mapSize.x) * 4;
+    const sx = Math.round(x / snap) * snap;
+    const sz = Math.round(z / snap) * snap;
+    this.sun.target.position.set(sx, y, sz);
+    this.sun.position.set(sx + dir.x * 150, y + dir.y * 150, sz + dir.z * 150);
+  }
+
+  render(): void {
+    this.pipeline!.render();
+  }
+}

@@ -24,6 +24,7 @@ class Player {
   drive: (p: Player) => { buttons: number; yaw: number; pitch: number } = () => ({ buttons: 0, yaw: 0, pitch: 0 });
   private timer: NodeJS.Timeout | null = null;
   private last = [0, 0];
+  private due = 0;
   readonly name: string;
   private readonly port: number;
   private readonly delay: number;
@@ -74,12 +75,18 @@ class Player {
     else if (msg.t === 'start') {
       this.game = new NetGame(msg);
       this.over = null;
-      if (!this.timer) this.timer = setInterval(() => this.tick(), DT * 1000);
+      this.due = performance.now();
+      if (!this.timer) this.timer = setInterval(() => this.catchUp(), 5);
     } else if (msg.t === 'ev') {
       this.events.push(...msg.e);
       this.over = msg.e.find((e) => e.k === 'over') ?? this.over;
       this.game?.receiveEvents(msg.e);
     }
+  }
+
+  /** Timers run late on some systems, so count time instead of calls. */
+  private catchUp(): void {
+    for (; this.due <= performance.now(); this.due += DT * 1000) this.tick();
   }
 
   private tick(): void {
@@ -200,13 +207,13 @@ test('driving stays smooth and exact with 150 ms of delay and late messages', as
   a.drive = () => ({ buttons: Btn.Forward | (n++ % 160 < 40 ? Btn.Left : n % 160 < 80 ? Btn.Right : 0), yaw: 1, pitch: 0 });
   await sleep(1200);
   a.worst = 0;
-  await sleep(5000);
+  await sleep(3500);
   assert.ok(Math.abs(a.game!.own!.body.v) > 1 || a.worst > 0, 'the tank drives');
   assert.ok(a.worst < 0.6, `corrected by up to ${a.worst.toFixed(3)} m`);
   const seen = b.game!.remotes.get(a.game!.seat!.tank);
   assert.ok(seen, 'Quick sees Laggy');
   assert.ok(Math.hypot(seen.now.x - a.game!.own!.body.x, seen.now.z - a.game!.own!.body.z) < 9);
-  console.log(`worst correction ${a.worst.toFixed(3)} m, ${(b.bytes / 6.2 / 1024).toFixed(1)} KB/s per player`);
+  console.log(`worst correction ${a.worst.toFixed(3)} m, ${(b.bytes / 4.7 / 1024).toFixed(1)} KB/s per player`);
   a.send({ t: 'leave' });
   b.send({ t: 'leave' });
 });

@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { NetGame } from '../src/client/netgame.ts';
+import { Btn, DT, Mode, Team } from '../src/shared/config.ts';
+import { Rng } from '../src/shared/math.ts';
+import { decodeInput, type ServerMessage } from '../src/shared/protocol.ts';
+import { Session } from '../src/shared/session.ts';
+
+// Runs both ends of a connection on a made-up clock, so results never depend on this computer.
+let clock = 0;
+performance.now = () => clock;
+
+interface Result {
+  worst: number;
+  /** Share of updates that moved the tank by more than 20 cm. */
+  rough: number;
+  notes: string[];
+  travelled: number;
+}
+
+function drive(seed: number, delay: number, loss: number, seconds: number): Result {
+  const rng = new Rng(seed);
+  const session = new Session({ seed, mode: Mode.Coop });
+  const m = session.match;
+  const seat = m.addSeat(1, 'Lag', Team.A, true);
+  const pipes: { at: number; run: () => void }[][] = [[], []];
+  const pass = (way: 0 | 1, run: () => void): void => {
+    const lost = rng.chance(loss) ? 150 : 0;
+    const last = pipes[way]!.at(-1)?.at ?? 0;
+    pipes[way]!.push({ at: Math.max(last, clock + delay / 2 + rng.range(0, 15) + lost), run });
+  };
+  let game: NetGame | null = null;
+  const out: Result = { worst: 0, rough: 0, notes: [], travelled: 0 };
+  let updates = 0;
+  session.watch(seat, (data) =>
+    pass(0, () => {
+      if (typeof data !== 'string') {
+        const before = game!.own ? { ...game!.own.body } : null;
+        game!.receiveState(data);
+        if (!before || !game!.own || clock < 1500) return;
+        updates++;
+        const c = game!.correction;
+        if (c > 0.2) out.rough++;
+        if (c > 0.5) {
+          const b = game!.own.body;
+          out.notes.push(`t ${(clock / 1000).toFixed(2)} moved ${c.toFixed(2)} at ${b.x.toFixed(1)},${b.z.toFixed(1)} v ${before.v.toFixed(2)}>${b.v.toFixed(2)} press ${before.press.toFixed(2)}>${b.press.toFixed(2)} y ${before.y.toFixed(2)}>${b.y.toFixed(2)} waiting ${(game as unknown as { pending: unknown[] }).pending.length}`);
+        }
+        out.worst = Math.max(out.worst, c);
+        return;
+      }
+      const msg = JSON.parse(data) as ServerMessage;
+      if (msg.t === 'start') game = new NetGame(msg);
+      else if (msg.t === 'ev') game!.receiveEvents(msg.e);
+    }),
+  );
+  const flush = (): void => {
+    for (const p of pipes) while (p.length && p[0]!.at <= clock) p.shift()!.run();
+  };
+  let held = 0;
+  let buttons = 0;
+  for (let i = 0; i < seconds / DT; i++) {
+    clock += DT * 1000;
+    flush();
+    if (--held <= 0) {
+      held = 10 + rng.int(60);
+      buttons = (rng.chance(0.85) ? Btn.Forward : Btn.Back) | [0, 0, Btn.Left, Btn.Right][rng.int(4)]! | (rng.chance(0.2) ? Btn.Surge : 0) | (rng.chance(0.3) ? Btn.Fire : 0);
+    }
+    if (game) {
+      (game as NetGame).updateRemotes();
+      const f = (game as NetGame).tick(buttons, i * 0.003, 0);
+      if (f) pass(1, () => session.input(seat, decodeInput(f)!));
+      out.travelled += Math.abs((game as NetGame).own?.body.v ?? 0) * DT;
+    }
+    session.step();
+  }
+  out.rough /= updates;
+  return out;
+}
+
+test('the player keeps exact control at 150 ms with late messages', () => {
+  clock = 0;
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    clock = 0;
+    const r = drive(seed, 150, 0.02, 60);
+    console.log(`seed ${seed}: worst ${r.worst.toFixed(2)} m, ${(r.rough * 100).toFixed(2)}% rough, drove ${r.travelled.toFixed(0)} m`);
+    for (const n of r.notes.slice(0, 6)) console.log(`   ${n}`);
+    assert.ok(r.travelled > 60, 'the tank drives');
+    assert.ok(r.rough < 0.02, `${(r.rough * 100).toFixed(1)}% of updates were rough`);
+  }
+});
+
+test('nothing needs correcting on a perfect connection', () => {
+  clock = 0;
+  const r = drive(3, 0, 0, 40);
+  assert.ok(r.worst < 0.25, `${r.worst} ${r.notes.join('\n')}`);
+});

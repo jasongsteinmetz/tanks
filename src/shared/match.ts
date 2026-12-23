@@ -394,7 +394,7 @@ export class Match {
       return;
     }
     // Late messages may catch up, but a browser can never act more often than real time allows.
-    seat.credit = Math.min(seat.credit + 1, 10);
+    seat.credit = Math.min(seat.credit + 1, 18);
     let ran = 0;
     while (seat.queue.length && seat.credit >= 1 && (ran === 0 || seat.queue.length > 2)) {
       const f = seat.queue.shift()!;
@@ -407,7 +407,7 @@ export class Match {
       seat.tank.input = f;
       this.act(seat.tank, f);
     }
-    if (!ran && ++seat.starve > 10 && seat.tank) {
+    if (!ran && ++seat.starve > 18 && seat.tank) {
       seat.tank.input = { ...seat.tank.input, buttons: seat.tank.input.buttons & (Btn.Lights | Btn.He) };
       this.act(seat.tank, seat.tank.input);
     }
