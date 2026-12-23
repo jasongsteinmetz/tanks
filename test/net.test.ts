@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, describe, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { WebSocket } from 'ws';
+import { Pipe } from '../src/client/link.ts';
 import { NetGame } from '../src/client/netgame.ts';
 import { Btn, DT, Mode, Team, TICK_RATE } from '../src/shared/config.ts';
 import type { GameEvent } from '../src/shared/events.ts';
@@ -20,26 +21,24 @@ class Player {
   events: GameEvent[] = [];
   over: Extract<GameEvent, { k: 'over' }> | null = null;
   worst = 0;
+  notes: string[] = [];
   bytes = 0;
   drive: (p: Player) => { buttons: number; yaw: number; pitch: number } = () => ({ buttons: 0, yaw: 0, pitch: 0 });
   private timer: NodeJS.Timeout | null = null;
-  private last = [0, 0];
+  private readonly pipes: Pipe[];
   private due = 0;
   readonly name: string;
   private readonly port: number;
-  private readonly delay: number;
 
   constructor(name: string, port: number, delay = 0) {
     this.name = name;
     this.port = port;
-    this.delay = delay;
+    const how = { delay, jitter: delay ? 15 : 0, loss: delay ? 0.02 : 0 };
+    this.pipes = [new Pipe(how), new Pipe(how)];
   }
 
   private pass(way: 0 | 1, run: () => void): void {
-    if (!this.delay) return run();
-    const now = performance.now();
-    this.last[way] = Math.max(this.last[way]!, now + this.delay / 2 + Math.random() * 15 + (Math.random() < 0.02 ? 150 : 0));
-    setTimeout(run, this.last[way]! - now);
+    this.pipes[way]!.pass(run);
   }
 
   async connect(): Promise<this> {
@@ -60,9 +59,16 @@ class Player {
     if (typeof data !== 'string') {
       this.bytes += data.byteLength;
       if (!this.game) return;
-      const had = this.game.own !== null;
+      const had = this.game.own ? { ...this.game.own.body } : null;
       this.game.receiveState(data);
-      if (had && this.game.own) this.worst = Math.max(this.worst, this.game.correction);
+      if (!had || !this.game.own) return;
+      const c = this.game.correction;
+      if (c > 0.3) {
+        const b = this.game.own.body;
+        const near = [...this.game.remotes.values()].map((r) => Math.hypot(r.now.x - b.x, r.now.z - b.z)).sort((p, q) => p - q)[0];
+        this.notes.push(`moved ${c.toFixed(2)} at ${b.x.toFixed(1)},${b.z.toFixed(1)} v ${had.v.toFixed(2)}>${b.v.toFixed(2)} press ${had.press.toFixed(2)}>${b.press.toFixed(2)} parts ${had.parts}>${b.parts} nearest tank ${near?.toFixed(1)}`);
+      }
+      this.worst = Math.max(this.worst, c);
       return;
     }
     this.bytes += data.length;
@@ -207,13 +213,14 @@ test('driving stays smooth and exact with 150 ms of delay and late messages', as
   a.drive = () => ({ buttons: Btn.Forward | (n++ % 160 < 40 ? Btn.Left : n % 160 < 80 ? Btn.Right : 0), yaw: 1, pitch: 0 });
   await sleep(1200);
   a.worst = 0;
+  a.notes.length = 0;
   await sleep(3500);
   assert.ok(Math.abs(a.game!.own!.body.v) > 1 || a.worst > 0, 'the tank drives');
-  assert.ok(a.worst < 0.6, `corrected by up to ${a.worst.toFixed(3)} m`);
+  assert.ok(a.worst < 0.6, `corrected by up to ${a.worst.toFixed(3)} m\n${a.notes.slice(0, 12).join('\n')}`);
   const seen = b.game!.remotes.get(a.game!.seat!.tank);
   assert.ok(seen, 'Quick sees Laggy');
   assert.ok(Math.hypot(seen.now.x - a.game!.own!.body.x, seen.now.z - a.game!.own!.body.z) < 9);
-  console.log(`worst correction ${a.worst.toFixed(3)} m, ${(b.bytes / 4.7 / 1024).toFixed(1)} KB/s per player`);
+  console.log(`worst correction ${a.worst.toFixed(3)} m, ${(b.bytes / 4.7 / 1024).toFixed(1)} KB/s per player\n${a.notes.join("\n")}`);
   a.send({ t: 'leave' });
   b.send({ t: 'leave' });
 });

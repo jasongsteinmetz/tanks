@@ -21,16 +21,29 @@ export interface BadLine {
 
 export const badLine: BadLine = { delay: 0, jitter: 0, loss: 0 };
 
-/** Delivers messages in order after the simulated delay. */
-class Pipe {
-  private last = 0;
+/** Delivers messages after the simulated delay, always in the order they were sent, as a WebSocket does. */
+export class Pipe {
+  private readonly line: { at: number; run: () => void }[] = [];
+  private readonly how: BadLine;
+
+  constructor(how: BadLine = badLine) {
+    this.how = how;
+  }
 
   pass(run: () => void): void {
-    if (!badLine.delay && !badLine.jitter && !badLine.loss) return run();
-    const now = performance.now();
-    const lost = Math.random() < badLine.loss ? 120 + badLine.delay : 0;
-    this.last = Math.max(this.last, now + badLine.delay / 2 + Math.random() * badLine.jitter + lost);
-    setTimeout(run, this.last - now);
+    const { delay, jitter, loss } = this.how;
+    if (!delay && !jitter && !loss && !this.line.length) return run();
+    const lost = Math.random() < loss ? 120 + delay : 0;
+    const at = Math.max(this.line.at(-1)?.at ?? 0, performance.now() + delay / 2 + Math.random() * jitter + lost);
+    this.line.push({ at, run });
+    if (this.line.length === 1) this.wait();
+  }
+
+  private wait(): void {
+    setTimeout(() => {
+      while (this.line.length && this.line[0]!.at <= performance.now()) this.line.shift()!.run();
+      if (this.line.length) this.wait();
+    }, this.line[0]!.at - performance.now());
   }
 }
 
