@@ -13,7 +13,8 @@ npm run dev
 ```
 
 Open the address it prints. Others on the same network can join with the second address.
-A good desktop browser is Chrome or Edge. Firefox and Safari use the simpler WebGL 2 path.
+The game draws with WebGPU where the browser offers it, and with WebGL 2 otherwise. It has been
+tested in Chrome only.
 
 | | |
 | --- | --- |
@@ -74,6 +75,9 @@ Lobbies and matches live in memory only. There is no database and there are no a
 | `npm test` | Rules, movement, armour, network and shader names |
 | `npm run typecheck` | Types |
 | `node tools/match.mjs --players=8 --mode=versus` | A real match and rematch in eight browser pages, then compares what each one saw. Also `--late`, `--drop`, `--win` and `"--query=delay=75&jitter=10&loss=1"` |
+| `node tools/ticks.mjs versus 8` | How long each step of a match takes, and the data each player gets |
+| `node tools/soak.mjs` | Many matches in a row, to see that the server's memory stays level |
+| `node tools/balance.mjs solo 20 1` | Lets the computer play many matches, to compare difficulty |
 | `node tools/solo.mjs` | Single player from start to victory, defeat and restart, without a server |
 | `node tools/play.mjs name "gl&q=1" "solo; scene firefight; frames 2; shot a"` | Plays steps and saves pictures in `shots/` |
 
@@ -83,9 +87,30 @@ times and imitates a bad connection. `q=0` to `q=3` sets the graphics, `gl` forc
 `src/shared` holds the rules that the server, the solo game and the browser's prediction all
 run. `src/server` holds lobbies and connections, `src/client` everything on screen.
 
+## Measured
+
+On an ordinary desktop processor. The small server's processor will be slower, but there is
+a lot of room.
+
+| Match | One step (25 ms available) | Processor | Data to each player |
+| --- | --- | --- | --- |
+| Co-op, 4 players | 0.23 ms | 0.9 % of a core | 3.9 KB/s |
+| Versus, 8 players | 0.34 ms | 1.4 % of a core | 4.1 KB/s |
+
+- With eight real connections, the busiest second used 18 % of a core. That includes
+  starting the match and sending the page to all eight.
+- Memory: 75 to 85 MB with one match, and level at about 135 MB after 90 matches in a row.
+  The service may use up to 600 MB before it is restarted.
+- Eight browsers finished a versus match and a rematch with 150 ms of delay there and back,
+  10 ms of jitter and 1 % loss. All eight ended with the same score, wrecks and broken things.
+
 ## Known gaps
 
-- Frame rates on real graphics cards are not measured yet. See the notes below.
+- Frame rates are **not confirmed**. The computer it was built on has no graphics card, so the
+  goals of 60 frames per second on a mid-range card and 30 on built-in graphics still have
+  to be checked. `?debug` shows the frame time. The game lowers its resolution by itself when
+  frames take too long, and quality can be changed in the settings.
+- The scripts that set up and update a server have not run on a real machine yet.
 - All sounds are computed, not recorded. `CREDITS.md` lists the substitutions.
 - There is no touch or gamepad control.
 - Lobbies and matches end when the server restarts.
