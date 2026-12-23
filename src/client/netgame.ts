@@ -76,6 +76,8 @@ export class NetGame {
   private delay = 0.1;
   private readonly smoothing = { x: 0, y: 0, z: 0, yaw: 0, turret: 0 };
   private readonly guessed = new Map<number, number>();
+  /** True once the match is over and nothing moves any more. */
+  private ended = false;
   private readonly blockers: Obstacle[] = [];
   private readonly ray: GunRay = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0 };
 
@@ -191,12 +193,18 @@ export class NetGame {
           break;
         case 'over':
           this.seats = e.seats;
+          this.ended = true;
           break;
       }
     }
     // Walls that this browser already showed as broken must not break twice.
     const fresh = events.filter((e) => !(e.k === 'break' && this.guessed.delete(e.id)));
     if (fresh.length) this.onEvents(fresh);
+    // The match stands still now, so what it has not confirmed never happened.
+    if (this.ended) {
+      this.pending.length = 0;
+      for (const id of [...this.guessed.keys()]) this.unguess(id);
+    }
   }
 
   // ---- own tank ----
@@ -285,19 +293,27 @@ export class NetGame {
     if (live && acts & Act.Smoke) this.onLocal({ k: 'smoke' });
   }
 
+  private unguess(id: number): void {
+    this.guessed.delete(id);
+    this.world.state[id] = 0;
+    this.onLocal({ k: 'unbreak', id });
+  }
+
   /** Runs one tick of the player's controls and returns the message to send. */
   tick(buttons: number, aimYaw: number, aimPitch: number): ArrayBuffer | null {
     const now = performance.now();
     for (const [id, at] of this.guessed) {
       // The match never confirmed it, so the wall still stands.
       if (now - at < 1500 + this.ping) continue;
-      this.guessed.delete(id);
-      this.world.state[id] = 0;
-      this.onLocal({ k: 'unbreak', id });
+      this.unguess(id);
     }
     const horizon = this.latest - 16 * TICK_RATE;
     while (this.smokes.length && this.smokes[0]!.born < horizon) this.smokes.shift();
     if (!this.own) return null;
+    if (this.ended) {
+      copyBody(this.own.body, this.previous);
+      return null;
+    }
     const f = roundAim({ seq: ++this.seq, seen: Math.max(0, Math.round(this.viewTime * TICK_RATE)), buttons, aimYaw, aimPitch });
     copyBody(this.own.body, this.previous);
     this.simulate(f, true);

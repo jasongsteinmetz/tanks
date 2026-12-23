@@ -20,7 +20,7 @@ interface Result {
   apart: string[];
 }
 
-function drive(seed: number, delay: number, loss: number, seconds: number, jolts = false): Result {
+function drive(seed: number, delay: number, loss: number, seconds: number, jolts = false, endAt = Infinity): Result {
   const rng = new Rng(seed);
   const session = new Session({ seed, mode: Mode.Coop });
   const m = session.match;
@@ -61,7 +61,7 @@ function drive(seed: number, delay: number, loss: number, seconds: number, jolts
   let held = 0;
   let buttons = 0;
   const calm = 4;
-  for (let i = 0; i < (seconds + calm) / DT; i++) {
+  for (let i = 0; i < Math.min(seconds + calm, endAt + 0.7) / DT; i++) {
     clock += DT * 1000;
     flush();
     if (--held <= 0) {
@@ -80,6 +80,7 @@ function drive(seed: number, delay: number, loss: number, seconds: number, jolts
       seat.tank.body.v += rng.range(-5, 9);
       seat.tank.body.yaw += rng.range(-0.5, 0.5);
     }
+    if (i * DT >= endAt && !m.over) (m as unknown as { finish(team: Team, why: string): void }).finish(Team.A, 'The test is over');
     session.step();
   }
   out.rough /= updates;
@@ -104,6 +105,14 @@ test('after unforeseen pushes both sides still agree on what is broken', () => {
   for (let seed = 1; seed <= 10; seed++) {
     clock = 0;
     assert.deepEqual(drive(seed, 250, 0.02, 40, true).apart, [], `seed ${seed}`);
+  }
+});
+
+test('nothing breaks for one player alone when the match ends in the middle of a drive', () => {
+  for (let seed = 1; seed <= 24; seed++) {
+    clock = 0;
+    // The browser hears of the end late, and is compared soon after.
+    assert.deepEqual(drive(seed, 250, 0.02, 12, seed % 2 === 0, 8 + seed * 0.13).apart, [], `seed ${seed}`);
   }
 });
 
