@@ -65,8 +65,13 @@ export class Spectacle {
     const gm = overlay(new THREE.MeshBasicNodeMaterial({ transparent: true, fog: false, depthWrite: false }));
     const mist = texture(s.noise, positionWorld.xy.mul(0.004)).r;
     gm.colorNode = vec3(0.006, 0.008, 0.011);
-    gm.opacityNode = saturate(env.flash.mul(1.6).sub(0.12)).mul(smoothstep(-10, 90, positionWorld.y)).mul(mist.mul(0.35).add(0.7));
-    this.giant = this.mesh(giantShape(), gm, 12);
+    gm.opacityNode = saturate(env.flash.mul(1.6).sub(0.12)).mul(smoothstep(0, 75, positionWorld.y)).mul(mist.mul(0.35).add(0.7));
+    const shape = giantShape();
+    this.giant = this.mesh(shape, gm, 12);
+    // Its depth is drawn first, so that limbs do not shine through each other.
+    const solid = new THREE.MeshBasicNodeMaterial({ colorWrite: false, fog: false });
+    solid.transparent = true;
+    this.giant.add(this.mesh(shape, solid, 11.5));
     this.giant.visible = false;
     this.group.add(this.giant);
 
@@ -229,15 +234,15 @@ export class Spectacle {
   }
 
   showGiant(x: number, z: number, yaw: number, seconds: number): void {
-    this.giant.position.set(x, -20, z);
-    this.giant.scale.setScalar(1.25);
+    this.giant.position.set(x, -14, z);
+    this.giant.scale.setScalar(0.78);
     this.giant.rotation.y = yaw;
     this.giantUntil = env.time.value + seconds;
   }
 
   mushroom(x: number, z: number): void {
-    this.cloud.position.set(x, 245, z);
-    this.cloud.scale.set(300, 260, 1);
+    this.cloud.position.set(x, 152, z);
+    this.cloud.scale.set(215, 170, 1);
     this.cloudBorn.value = env.time.value;
   }
 

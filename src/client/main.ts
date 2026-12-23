@@ -13,11 +13,12 @@ import { Game } from './game.ts';
 import { env } from './gfx/env.ts';
 import type { Quality } from './gfx/stage.ts';
 import { Input } from './input.ts';
-import { badLine, type Link, WorkerLink } from './link.ts';
+import { badLine, type Link } from './link.ts';
 import { Menu } from './menu.ts';
 import { Online } from './online.ts';
 import { change, firstVisit, settings } from './settings.ts';
 import { View } from './view.ts';
+import { WorkerLink } from './workerlink.ts';
 
 const query = new URLSearchParams(location.search);
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
@@ -291,9 +292,11 @@ async function start(): Promise<void> {
   let last = performance.now();
   let slow = 0;
   let seen = 0;
+  /** Slow motion for the test page. */
+  let speed = 1;
   const frame = (dt: number): void => {
-    if (game) game.frame(dt);
-    else idle(dt);
+    if (game) game.frame(dt * speed);
+    else idle(dt * speed);
     seen++;
     if (settings.auto && !still) view.stage.adapt(dt * 1000);
   };
@@ -340,6 +343,6 @@ async function start(): Promise<void> {
   }
   if (testing) {
     if (!query.has('nopanel')) debugPanel(ui, () => (game ? { game, link } : null));
-    Object.assign(window, { tanks: { get game() { return game; }, get link() { return link; }, input, menu, online, view, sound, settings, THREE, get frames() { return seen; } } });
+    Object.assign(window, { tanks: { get game() { return game; }, get link() { return link; }, input, menu, online, view, sound, settings, THREE, get frames() { return seen; }, get speed() { return speed; }, set speed(v: number) { speed = v; }, env } });
   }
 }

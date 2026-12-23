@@ -16,9 +16,11 @@ interface Result {
   rough: number;
   notes: string[];
   travelled: number;
+  /** Things that stand in one city and lie broken in the other after everything has arrived. */
+  apart: string[];
 }
 
-function drive(seed: number, delay: number, loss: number, seconds: number): Result {
+function drive(seed: number, delay: number, loss: number, seconds: number, jolts = false): Result {
   const rng = new Rng(seed);
   const session = new Session({ seed, mode: Mode.Coop });
   const m = session.match;
@@ -30,7 +32,7 @@ function drive(seed: number, delay: number, loss: number, seconds: number): Resu
     pipes[way]!.push({ at: Math.max(last, clock + delay / 2 + rng.range(0, 15) + lost), run });
   };
   let game: NetGame | null = null;
-  const out: Result = { worst: 0, rough: 0, notes: [], travelled: 0 };
+  const out: Result = { worst: 0, rough: 0, notes: [], travelled: 0, apart: [] };
   let updates = 0;
   session.watch(seat, (data) =>
     pass(0, () => {
@@ -58,22 +60,30 @@ function drive(seed: number, delay: number, loss: number, seconds: number): Resu
   };
   let held = 0;
   let buttons = 0;
-  for (let i = 0; i < seconds / DT; i++) {
+  const calm = 4;
+  for (let i = 0; i < (seconds + calm) / DT; i++) {
     clock += DT * 1000;
     flush();
     if (--held <= 0) {
       held = 10 + rng.int(60);
       buttons = (rng.chance(0.85) ? Btn.Forward : Btn.Back) | [0, 0, Btn.Left, Btn.Right][rng.int(4)]! | (rng.chance(0.2) ? Btn.Surge : 0) | (rng.chance(0.3) ? Btn.Fire : 0);
     }
+    if (i > seconds / DT) buttons = 0;
     if (game) {
       (game as NetGame).updateRemotes();
       const f = (game as NetGame).tick(buttons, i * 0.003, 0);
       if (f) pass(1, () => session.input(seat, decodeInput(f)!));
       out.travelled += Math.abs((game as NetGame).own?.body.v ?? 0) * DT;
     }
+    // A push that the browser could not foresee, as when another player rams the tank.
+    if (jolts && i % 37 === 0 && i < seconds / DT && seat.tank) {
+      seat.tank.body.v += rng.range(-5, 9);
+      seat.tank.body.yaw += rng.range(-0.5, 0.5);
+    }
     session.step();
   }
   out.rough /= updates;
+  for (const s of m.world.solids) if (m.world.state[s.id] !== game!.world.state[s.id]) out.apart.push(`${s.id} of kind ${s.kind}: ${m.world.state[s.id]} on the server`);
   return out;
 }
 
@@ -85,7 +95,15 @@ test('the player keeps exact control at 150 ms with late messages', () => {
     console.log(`seed ${seed}: worst ${r.worst.toFixed(2)} m, ${(r.rough * 100).toFixed(2)}% rough, drove ${r.travelled.toFixed(0)} m`);
     for (const n of r.notes.slice(0, 6)) console.log(`   ${n}`);
     assert.ok(r.travelled > 60, 'the tank drives');
+    assert.deepEqual(r.apart, [], 'the same things are broken for everyone');
     assert.ok(r.rough < 0.02, `${(r.rough * 100).toFixed(1)}% of updates were rough`);
+  }
+});
+
+test('after unforeseen pushes both sides still agree on what is broken', () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    clock = 0;
+    assert.deepEqual(drive(seed, 250, 0.02, 40, true).apart, [], `seed ${seed}`);
   }
 });
 

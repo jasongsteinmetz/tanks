@@ -86,7 +86,8 @@ export class Sky {
     const dir = normalize(positionWorld.sub(cameraPosition)) as Vec3;
     // Distance hides the walls in haze, but they stay darker than the sky.
     const haze = smoothstep(250, 900, length(positionWorld.sub(cameraPosition)));
-    mat.colorNode = airLight(dir).mul(haze.mul(0.45).add(0.22));
+    // Their feet stand in the same mist as the ruins in front of them.
+    mat.colorNode = airLight(dir).mul(mix(float(0.86), haze.mul(0.45).add(0.24), smoothstep(4, 85, positionWorld.y)));
     const mesh = new THREE.Mesh(g, mat);
     mesh.frustumCulled = false;
     return mesh;

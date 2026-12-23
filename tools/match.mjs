@@ -1,5 +1,5 @@
 // Plays an online match in several real Chrome pages, driven automatically, and compares what they saw.
-// Usage: node tools/match.mjs [--players=8] [--mode=versus|coop] [--seconds=60] [--rounds=1] [--query=delay=75&jitter=10&loss=1] [--late] [--drop] [--draw=0]
+// Usage: node tools/match.mjs [--players=8] [--mode=versus|coop] [--seconds=60] [--rounds=1] [--query=delay=75&jitter=10&loss=1] [--late] [--drop] [--win] [--draw=0]
 import { mkdirSync } from 'node:fs';
 import { rmSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -16,6 +16,7 @@ const extra = flag('query', '');
 const draw = Number(flag('draw', 0));
 const late = args.includes('--late');
 const drop = args.includes('--drop');
+const win = args.includes('--win');
 mkdirSync('shots', { recursive: true });
 
 const logs = [];
@@ -110,6 +111,20 @@ try {
       await pages[2].getByRole('button', { name: 'Continue' }).click();
       await pages[2].waitForFunction(() => window.tanks.game?.net.seat, null, { timeout: 20000 });
       console.log(`player 2 reloaded the page and came back after ${took()}`);
+    }
+    if (win) {
+      // Bring the match to its end the way skilled players would.
+      const { match } = [...server.hub.rooms.values()][0].session;
+      const team = mode === 'coop' ? 0 : 1;
+      const by = match.seats.find((s) => s.team === team && s.human);
+      (async () => {
+        await new Promise((done) => setTimeout(done, 9000));
+        for (const boss of match.tanks.filter((t) => t.site >= 0)) {
+          if (match.over) break;
+          match.hurt(boss, 99999, by.tank, team, true);
+          await new Promise((done) => setTimeout(done, 900));
+        }
+      })();
     }
     const until = Date.now() + (seconds + 30) * 1000;
     let peak = 0;

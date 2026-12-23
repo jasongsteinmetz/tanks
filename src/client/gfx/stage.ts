@@ -9,7 +9,7 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import {
-  convertToTexture, dot, float, Fn, fract, int, metalness, mix, mrt, normalView, output, pass, renderOutput, packNormalToRGB, roughness, sample, saturate, screenUV, sin, smoothstep, uniform, unpackRGBToNormal, vec2, vec3, vec4, velocity,
+  convertToTexture, dot, float, Fn, fract, int, max, metalness, min, mix, mrt, normalView, output, pass, renderOutput, packNormalToRGB, roughness, sample, saturate, screenUV, sin, smoothstep, uniform, unpackRGBToNormal, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { env } from './env.ts';
 import { setExtraTargets } from './overlay.ts';
@@ -116,7 +116,10 @@ export class Stage {
       for (const name of ['normal', 'info']) scenePass.getTexture(name).type = THREE.UnsignedByteType;
     }
     const beauty = scenePass.getTextureNode('output');
-    let color: THREE.Node<'vec4'> = beauty;
+    // A mirror-like puddle can reflect a flash with endless brightness. One such pixel would
+    // spread through the bloom and black out the picture.
+    const sane = (c: THREE.Node<'vec3'>): THREE.Node<'vec3'> => min(max(c, vec3(0)), vec3(48)) as THREE.Node<'vec3'>;
+    let color: THREE.Node<'vec4'> = vec4(sane(beauty.rgb), 1);
     if (rich) {
       const depth = scenePass.getTextureNode('depth');
       const packed = scenePass.getTextureNode('normal');
@@ -138,7 +141,7 @@ export class Stage {
         const fresnel = float(0.04).add(float(0.96).mul(saturate(float(1).sub(view)).pow(5)));
         const wet = smoothstep(0.55, 0.05, info.r);
         const r = mirror.getTextureNode();
-        color = vec4(color.rgb.add(r.rgb.mul(fresnel).mul(wet).mul(1.5)), 1);
+        color = vec4(color.rgb.add(sane(r.rgb).mul(fresnel).mul(wet).mul(1.5)), 1);
       }
       if (t.blur) color = motionBlur(convertToTexture(color), scenePass.getTextureNode('velocity').xy.mul(0.45), int(6));
     }

@@ -88,6 +88,7 @@ export function applyScene(m: Match, seat: Seat, name: Scene): void {
       for (const t of [...m.tanks]) if (t.site >= 0) m.hurt(t, 99999, me, me.team, false);
       break;
     case 'lose':
+      me.protect = 0;
       m.hurt(me, 99999, null, Team.Machines, false);
       break;
   }

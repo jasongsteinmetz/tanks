@@ -4,7 +4,8 @@
 import { SCENES, type Scene } from '../shared/scenes.ts';
 import type { Show } from './director.ts';
 import type { Game } from './game.ts';
-import { badLine, WorkerLink } from './link.ts';
+import { badLine } from './link.ts';
+import { WorkerLink } from './workerlink.ts';
 
 const SHOWS: readonly Show[] = ['lightning', 'giant', 'nuke', 'rockets', 'blast', 'flee', 'birds'];
 

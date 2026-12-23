@@ -5,7 +5,7 @@ import type { Seat } from '../shared/match.ts';
 import { type ClientMessage, decodeInput } from '../shared/protocol.ts';
 import { applyScene } from '../shared/scenes.ts';
 import { Session } from '../shared/session.ts';
-import type { WorkerCommand } from './link.ts';
+import type { WorkerCommand } from './workerlink.ts';
 
 const post = (data: string | ArrayBuffer): void => (self as unknown as { postMessage: (d: unknown) => void }).postMessage(data);
 

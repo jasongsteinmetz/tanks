@@ -43,9 +43,9 @@ function letters(): THREE.CanvasTexture {
     g.translate(x, y);
     g.scale(squeeze, 1);
     g.shadowColor = '#fff';
-    g.shadowBlur = 22;
+    g.shadowBlur = 14;
     g.strokeStyle = '#6a6a6a';
-    g.lineWidth = 9;
+    g.lineWidth = 7;
     g.strokeText(text, 0, 0);
     g.shadowBlur = 6;
     g.strokeStyle = '#fff';
@@ -182,7 +182,7 @@ export class Signs {
   }
 
   update(): void {
-    for (const s of this.list) s.light.power = s.broken ? 0 : 42 * blinkValue(Blink.Neon, s.rnd);
+    for (const s of this.list) s.light.power = s.broken ? 0 : 30 * blinkValue(Blink.Neon, s.rnd);
   }
 }
 
@@ -219,7 +219,7 @@ function material(s: Surfaces): THREE.MeshStandardNodeMaterial {
   mat.metalnessNode = float(0.5);
   mat.normalNode = normalMap(texture(s.armour, uv.mul(8)), vec2(0.25));
   const core = smoothstep(0.62, 1, glass);
-  mat.emissiveNode = mix(color, vec3(1), core.mul(0.55)).mul(glass.mul(glass).mul(5.5).add(glass.mul(0.25))).mul(life).add(color.mul(0.012).mul(life).mul(back));
+  mat.emissiveNode = mix(color, vec3(1), core.mul(0.55)).mul(core.mul(4.2).add(glass.mul(0.42))).mul(life).add(color.mul(0.012).mul(life).mul(back));
   return mat;
 }
 

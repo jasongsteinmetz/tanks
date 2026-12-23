@@ -270,7 +270,8 @@ export class NetGame {
     const b = own.body;
     stepTank(this.world, b, f, this.obstacles(b), (s, speed) => {
       this.world.state[s.id] = 1;
-      if (!live || this.guessed.has(s.id)) return;
+      // Repeated moves can run into something new after a correction. That is a guess like any other.
+      if (this.guessed.has(s.id)) return;
       this.guessed.set(s.id, performance.now());
       const sign = Math.sign(b.v || 1);
       this.onLocal({ k: 'break', id: s.id, dx: Math.sin(b.yaw) * sign, dz: Math.cos(b.yaw) * sign, speed });
