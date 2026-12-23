@@ -170,6 +170,7 @@ export class Game {
         this.ray.dy = e.vy / speed;
         this.ray.dz = e.vz / speed;
         effects.muzzle(this.ray, cls, world.ground(e.x, e.z, e.y));
+        this.view.survivors?.scare(e.x, e.z);
         effects.shell(e.id, false, this.teamOf(e.owner), e.type, e.x, e.y, e.z, e.vx, e.vy, e.vz);
         sound.gun(cls, e.x, e.y, e.z);
         rig.shake(0.35 / (1 + this.dist(e.x, e.y, e.z) / 14));
@@ -352,6 +353,8 @@ export class Game {
         const type = this.net.own!.arms.type;
         const v = SHELLS[type]!.speed;
         effects.muzzle(r, b.cls, this.net.world.ground(r.x, r.z, r.y));
+        this.view.survivors?.scare(r.x, r.z);
+        this.director.startle(r.x, r.y, r.z);
         effects.shell(this.shotSeq--, true, this.net.team, type, r.x, r.y, r.z, r.dx * v, r.dy * v, r.dz * v);
         this.own?.model.kick();
         this.rig.recoil();

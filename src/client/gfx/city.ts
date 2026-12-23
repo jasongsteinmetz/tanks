@@ -29,6 +29,8 @@ const BOXES = [0x6a2f1c, 0x22445c, 0x3d5236, 0x6b5a20, 0x4b4e52];
 /** A lamp with its real light, tied to the thing that carries it. */
 interface Lamp {
   solid: number;
+  /** Building that it hangs in, or -1. */
+  building: number;
   source: LightSource;
   code: number;
   rnd: number;
@@ -87,6 +89,7 @@ export class City {
     this.decks(still);
     this.rubble(pieces);
     this.solids(still, pieces, lights);
+    this.indoors(pieces, lights);
     const add = (list: THREE.Mesh[], far: number): void => {
       for (const mesh of list) {
         const c = mesh.geometry.boundingSphere!;
@@ -267,6 +270,35 @@ export class City {
     }
   }
 
+  /** Lamps in the buildings that tanks can drive through, so nobody fights in the pitch dark. */
+  private indoors(pieces: PieceBins, lights: Lights): void {
+    const bulb = models.hanging(false);
+    const tube = models.hanging(true);
+    const m = new THREE.Matrix4();
+    for (const b of this.world.buildings) {
+      if (!b.hollow) continue;
+      const r = new Rng(hashInt(b.seed, 909));
+      const home = b.style === Style.House;
+      const alongX = b.hx > b.hz;
+      const long = Math.max(b.hx, b.hz);
+      const n = home ? 1 : Math.max(1, Math.round(long / 9));
+      const y = b.y + (home ? 2.7 : Math.min(b.h - 1.7, 5.2));
+      const entry = this.world.solids.length + b.id;
+      for (let i = 0; i < n; i++) {
+        const at = n > 1 ? (((i + 0.5) / n) * 2 - 1) * long : 0;
+        const x = b.x + (alongX ? at : 0);
+        const z = b.z + (alongX ? 0 : at);
+        // Every third one or so has failed.
+        const rnd = r.next();
+        m.makeRotationY(alongX ? 0 : Math.PI / 2).setPosition(x, y, z);
+        pieces.place(home ? bulb : tube, m, entry, 0, rnd);
+        const color = home ? 0xffb468 : 0xcfe4ff;
+        const source = lights.add(x, y - 0.3, z, color, 0, home ? 13 : 19);
+        this.lamps.push({ solid: 0, building: b.id, source, code: Blink.Neon, rnd, power: home ? 24 : 60 });
+      }
+    }
+  }
+
   private wallPanel(s: Solid, pieces: PieceBins, get: (key: string, make: () => Template) => Template, m: THREE.Matrix4, rnd: number): void {
     const b = this.world.buildings[s.building];
     const alongX = s.hx > s.hz;
@@ -285,7 +317,7 @@ export class City {
 
   private lamp(lights: Lights, s: Solid, x: number, y: number, z: number, color: number, power: number, range: number, code: number, rnd: number, halo: number, cone = 0): void {
     const source = lights.add(x, y - 0.25, z, color, 0, range);
-    this.lamps.push({ solid: s.id, source, code, rnd, power });
+    this.lamps.push({ solid: s.id, building: -1, source, code, rnd, power });
     if (halo > 0) this.halos.push({ x, y, z, size: halo, color, power: 1, code, rnd, id: s.id, cone });
   }
 
@@ -494,7 +526,7 @@ export class City {
   update(camera: THREE.Camera): void {
     const { x, z } = camera.position;
     for (const t of this.tiles) t.mesh.visible = Math.hypot(t.x - x, t.z - z) - t.r < t.far;
-    for (const l of this.lamps) l.source.power = this.world.state[l.solid] ? 0 : l.power * blinkValue(l.code, l.rnd);
+    for (const l of this.lamps) l.source.power = (l.building >= 0 ? this.world.buildingState[l.building]! > 2 : this.world.state[l.solid]) ? 0 : l.power * blinkValue(l.code, l.rnd);
     this.state.flush();
   }
 }

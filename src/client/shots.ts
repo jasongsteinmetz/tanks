@@ -28,6 +28,15 @@ if (q.has('all')) {
 const { camera } = view.stage;
 camera.position.set(x + num('cx', 5), world.ground(x, z, 1) + num('cy', 3), z + num('cz', -9));
 camera.lookAt(x + num('lx', 0), world.ground(x, z, 1) + num('ly', 2), z + num('lz', 12));
+// Looks up at one of the people on the roofs.
+if (q.has('person')) {
+  const p = view.survivors!.group.children[num('person', 0)]!;
+  p.updateMatrixWorld(true);
+  const away = num('away', 26);
+  const a = Math.round(p.rotation.y / (Math.PI / 2)) * (Math.PI / 2) + num('side', 0.5);
+  camera.position.set(p.position.x + Math.sin(a) * away, Math.max(p.position.y + num('above', -9), 2), p.position.z + Math.cos(a) * away);
+  camera.lookAt(p.position.x, p.position.y + 0.5, p.position.z);
+}
 if (q.has('bright')) view.stage.hemisphere.intensity = num('bright', 6);
 
 view.stage.resize(innerWidth, innerHeight);

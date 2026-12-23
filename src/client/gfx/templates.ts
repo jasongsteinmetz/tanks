@@ -130,6 +130,21 @@ export function lamp(dead: boolean): Template {
   return finish(m);
 }
 
+/** Lamp on a cord for the inside of buildings. The bulb hangs at the origin. */
+export function hanging(tube: boolean): Template {
+  const m = new ModelBuilder(true);
+  if (tube) {
+    for (const s of [-1, 1]) m.cyl([0, 0.75, s * 0.6], 0.012, 0.012, 1.4, 'y', DARK, 5);
+    m.box([0, 0.07, 0], [0.26, 0.07, 1.7], STEEL, undefined, 0);
+    m.box([0, 0.02, 0], [0.18, 0.035, 1.6], { color: 0xd8ecff, rough: 0.3, metal: 0, glow: 7, blink: Blink.Neon }, undefined, 0);
+  } else {
+    m.cyl([0, 0.8, 0], 0.014, 0.014, 1.3, 'y', DARK, 5);
+    m.cyl([0, 0.1, 0], 0.3, 0.08, 0.16, 'y', DARK, 14);
+    m.cyl([0, 0, 0], 0.07, 0.07, 0.09, 'y', { color: 0xffc070, rough: 0.3, metal: 0, glow: 8, blink: Blink.Neon }, 8);
+  }
+  return finish(m);
+}
+
 export function signal(): Template {
   const m = new ModelBuilder(true);
   m.cyl([0, 2.7, 0], 0.1, 0.08, 5.4, 'y', STEEL, 8);

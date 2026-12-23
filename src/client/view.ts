@@ -9,6 +9,7 @@ import { GridLighting } from './gfx/lightgrid.ts';
 import { Lights } from './gfx/lights.ts';
 import { Sky } from './gfx/sky.ts';
 import { Signs } from './gfx/signs.ts';
+import { Survivors } from './gfx/survivors.ts';
 import { Spectacle } from './gfx/spectacle.ts';
 import { type Quality, Stage, TIERS } from './gfx/stage.ts';
 import { Effects } from './gfx/effects.ts';
@@ -31,6 +32,7 @@ export class View {
   private readonly columnMats = [markerMaterial(0xffa030), markerMaterial(0x30e090)];
   city: City | null = null;
   signs: Signs | null = null;
+  survivors: Survivors | null = null;
   private readonly mats: TankMaterials;
   private readonly parked = new Map<string, TankModel[]>();
   /** Tank models in the scene. */
@@ -106,6 +108,8 @@ export class View {
     this.stage.scene.add(this.city.group);
     this.signs = new Signs(world, this.surfaces, this.lights);
     this.city.group.add(this.signs.mesh);
+    this.survivors = new Survivors(world, this.mats.armour, this.beams, this.lights);
+    this.city.group.add(this.survivors.group);
     this.effects.load(world);
     this.supplies = world.supplies.map((spot) => {
       const s = new Supply(spot.type, this.crates[spot.type]!, this.mats.armour, this.columnMats[spot.type]!, this.column);
@@ -145,6 +149,7 @@ export class View {
     this.sky.update(camera);
     this.city?.update(camera);
     this.signs?.update();
+    this.survivors?.update(dt, camera);
     this.lights.update(camera, dt);
     this.rain.update(camera, this.lights.sources);
     this.stage.aimSun(camera.position.x, camera.position.y, camera.position.z, this.moon);

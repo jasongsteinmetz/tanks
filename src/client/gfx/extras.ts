@@ -26,13 +26,13 @@ export class Beams {
     const toEye = positionView.negate().normalize();
     const world = varying(positionWorld);
     const mist = texture(s.noise, vec2(world.x.add(world.z).mul(0.06).add(env.time.mul(0.05)), world.y.mul(0.09).sub(env.time.mul(0.12)))).r;
-    const streaks = texture(s.noise, vec2(world.x.sub(world.z).mul(0.9), world.y.mul(0.06).add(env.time.mul(1.3)))).g;
+    const streaks = texture(s.noise, vec2(world.x.sub(world.z).mul(0.21), world.y.mul(0.05).add(env.time.mul(0.9)))).g;
     const face = abs(normalView.dot(toEye));
     const dist = length(positionView);
     const warm = own('warm');
     mat.colorNode = vec3(1, 0.88, 0.7).mul(float(1).sub(warm)).add(vec3(1, 0.5, 0.2).mul(warm))
       .mul(pow(face, 2.4)).mul(pow(saturate(float(1).sub(along)), 1.8))
-      .mul(mist.mul(0.7).add(0.3)).mul(streaks.mul(0.8).add(0.55))
+      .mul(mist.mul(0.7).add(0.3)).mul(streaks.mul(0.4).add(0.7))
       .mul(own('power')).mul(0.2)
       .mul(dist.mul(env.fogDensity).mul(-0.8).exp()).mul(smoothstep(1, 5, dist));
     this.material = mat;
