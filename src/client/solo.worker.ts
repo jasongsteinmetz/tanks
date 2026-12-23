@@ -23,7 +23,7 @@ self.onmessage = (e: MessageEvent<ArrayBuffer | ClientMessage | WorkerCommand>) 
   }
   switch (msg.t) {
     case 'begin':
-      session = new Session({ seed: msg.seed, mode: Mode.Solo });
+      session = new Session({ seed: msg.seed, mode: Mode.Solo, level: msg.level });
       seat = session.match.addSeat(1, msg.name, Team.A, true);
       session.watch(seat, post);
       due = performance.now();

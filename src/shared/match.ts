@@ -5,7 +5,7 @@ import { Act, type Arms, newArms, resupply, stepArms } from './arms.ts';
 import { type Brain, newBrain, runBrain } from './ai.ts';
 import { flyShell, Outcome, type Pose, type Projectile, rayTank, resolveHit } from './ballistics.ts';
 import {
-  Btn, COMMAND_TANKS, DT, MATCH_SECONDS, MAX_REWIND_TICKS, Mode, overtimeOf, Part, PROTECT_SECONDS, RECONNECT_SECONDS,
+  Btn, COMMAND_TANKS, DT, Level, LEVELS, MATCH_SECONDS, MAX_REWIND_TICKS, Mode, ONLINE, overtimeOf, Part, PROTECT_SECONDS, RECONNECT_SECONDS,
   RESPAWN_SECONDS, Shell, SHELLS, SPECS, TankClass, Team, TICK_RATE, VERSUS_TARGET,
 } from './config.ts';
 import { Cause, type GameEvent, Met, type SeatInfo, type SmokeInfo, type WreckInfo } from './events.ts';
@@ -94,6 +94,8 @@ export interface MatchOptions {
   mode: Mode;
   /** Shortens matches in tests. */
   seconds?: number;
+  /** Difficulty of single player. */
+  level?: Level;
 }
 
 export class Match {
@@ -103,6 +105,7 @@ export class Match {
   readonly mode: Mode;
   readonly seed: number;
   readonly limit: number;
+  readonly level: (typeof LEVELS)[number] | typeof ONLINE;
   tick = 0;
   tanks: Tank[] = [];
   seats: Seat[] = [];
@@ -129,6 +132,7 @@ export class Match {
     this.seed = opt.seed >>> 0;
     this.mode = opt.mode;
     this.limit = opt.mode === Mode.Solo ? Infinity : (opt.seconds ?? MATCH_SECONDS);
+    this.level = opt.mode === Mode.Solo ? LEVELS[opt.level ?? Level.Normal]! : ONLINE;
     this.world = new World(this.seed);
     this.nav = new Nav(this.world);
     this.rng = new Rng(hashInt(this.seed, 501));
@@ -213,7 +217,9 @@ export class Match {
   private population(): number {
     let n = 0;
     for (const s of this.seats) n += s.human ? 1 : 0.4;
-    return Math.min(26, Math.round(8 + n * 2.2 + this.destroyed * 1.4));
+    // Two teams have each other to fight, so fewer machines get in the way.
+    const base = this.mode === Mode.Versus ? 6 + n * 0.6 : 8 + n * 2.2;
+    return Math.min(26, Math.round(base + this.level.crowd + this.destroyed * 1.4));
   }
 
   private placeMachines(): void {
@@ -221,7 +227,7 @@ export class Match {
       const p = this.nav.snap(site.x, site.z);
       const boss = this.addMachine(TankClass.Command, p.x, p.z, site.yaw);
       boss.site = i;
-      for (let e = 0; e < 2; e++) {
+      for (let e = 0; e < this.level.guards; e++) {
         const q = this.nav.snap(p.x + (e ? 13 : -13), p.z + (e ? -7 : 7));
         const guard = this.addMachine(TankClass.Drifter, q.x, q.z, site.yaw);
         guard.brain!.leader = boss.id;
@@ -451,7 +457,7 @@ export class Match {
     if (acts & Act.Repaired) {
       b.parts = 0;
       t.burn = 0;
-      t.hp = Math.min(spec.hp, t.hp + spec.hp * 0.18);
+      t.hp = Math.min(spec.hp, t.hp + spec.hp * (t.seat ? this.level.mend : 0.18));
       this.emit({ k: 'repaired', id: t.id });
     }
   }
@@ -466,7 +472,7 @@ export class Match {
     const b = t.body;
     if (b.parts & Part.Fire) {
       t.burn += DT;
-      t.hp -= SPECS[b.cls]!.hp * 0.013 * DT;
+      t.hp -= SPECS[b.cls]!.hp * 0.013 * DT * (t.seat ? Math.min(1, this.level.harm * 1.4) : 1);
       if (t.burn > 11) {
         t.burn = 0;
         b.parts &= ~Part.Fire;
@@ -603,6 +609,9 @@ export class Match {
     const by = this.tankById(p.owner) ?? null;
     const friendly = p.team === target.team;
     const r = resolveHit(this.rng, target.body, hit, p);
+    const share = this.harm(target, p.team);
+    // With a single life, one unlucky hit in the ammunition must not end everything.
+    r.damage = Math.round(r.outcome === Outcome.Rack && this.mode === Mode.Solo && target.seat ? SPECS[target.body.cls]!.hp * (0.15 + share * 0.6) : r.damage * share);
     if (by?.seat && !friendly) by.seat.hits++;
     if (friendly || target.protect > 0) return;
     const before = target.hp;
@@ -611,6 +620,19 @@ export class Match {
     // A hit rocks the target even when it does no harm.
     target.body.pitchV += clamp(-(ux * Math.sin(target.body.yaw) + uz * Math.cos(target.body.yaw)), -1, 1) * 0.35;
     this.hurt(target, r.damage, by, p.team, r.outcome === Outcome.Rack);
+  }
+
+  /** Share of its damage that a hit by this team does, which makes up for few players. */
+  private harm(t: Tank, team: Team): number {
+    if (t.site >= 0) {
+      // Two teams should have time to meet at a command tank. Two friends need it a little softer.
+      if (this.mode === Mode.Versus) return 0.5;
+      return this.mode === Mode.Coop ? clamp(1.9 - this.seats.length * 0.22, 1, 1.5) : this.level.boss;
+    }
+    if (team !== Team.Machines || !t.seat) return 1;
+    if (this.mode === Mode.Solo) return this.level.harm * (1 + this.anger * 0.3);
+    if (this.mode === Mode.Versus) return 0.7;
+    return Math.min(0.85, 0.45 + this.seats.length * 0.1);
   }
 
   hurt(t: Tank, damage: number, by: Tank | null, team: Team, rack: boolean): void {
@@ -646,7 +668,7 @@ export class Match {
       const d = Math.max(0, Math.hypot(t.body.x - x, t.body.y + 1 - y, t.body.z - z) - spec.hx);
       if (d > radius) continue;
       const k = 1 - d / radius;
-      const amount = Math.round(damage * k * clamp(55 / spec.armour.side, 0.3, 1.2));
+      const amount = Math.round(damage * k * clamp(55 / spec.armour.side, 0.3, 1.2) * this.harm(t, team));
       if (amount < 3) continue;
       const len = Math.hypot(x - t.body.x, z - t.body.z) || 1;
       this.emit({ k: 'hit', target: t.id, by: by?.id ?? -1, outcome: Outcome.Splash, damage: amount, parts: 0, x, y, z, fx: (x - t.body.x) / len, fz: (z - t.body.z) / len });

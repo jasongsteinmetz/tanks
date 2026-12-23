@@ -37,6 +37,25 @@ export const BTN_MASK = 4095;
 export const Mode = { Solo: 0, Coop: 1, Versus: 2 } as const;
 export type Mode = (typeof Mode)[keyof typeof Mode];
 
+/** How hard single player is. */
+export const Level = { Easy: 0, Normal: 1, Hard: 2 } as const;
+export type Level = (typeof Level)[keyof typeof Level];
+
+/**
+ * What each level changes. Alone there is only one life, so machines do less harm than online.
+ * harm: share of a hit's damage. crowd: machines more or fewer. wait: seconds added before a
+ * first shot. gap: least seconds between two shots at one player. pack: how many machines
+ * follow the noise of one player. guards: tanks beside each command tank. boss: damage that
+ * command tanks take. mend: share of the hull that a repair gives back.
+ */
+export const LEVELS = [
+  { harm: 0.1, crowd: -6, wait: 1.4, gap: 5.5, pack: 1, guards: 1, boss: 3, mend: 0.6 },
+  { harm: 0.22, crowd: -5, wait: 0.9, gap: 4, pack: 1, guards: 1, boss: 2.1, mend: 0.45 },
+  { harm: 0.42, crowd: -2, wait: 0.3, gap: 2.7, pack: 2, guards: 2, boss: 1.5, mend: 0.3 },
+] as const;
+/** Online the harm depends on the mode and the number of players. */
+export const ONLINE = { harm: 1, crowd: 0, wait: 0, gap: 1.7, pack: 5, guards: 2, boss: 1, mend: 0.18 } as const;
+
 /** Teams. Machines fight everybody else. */
 export const Team = { A: 0, B: 1, Machines: 2 } as const;
 export type Team = (typeof Team)[keyof typeof Team];

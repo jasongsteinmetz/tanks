@@ -83,6 +83,9 @@ function drive(seed: number, delay: number, loss: number, seconds: number, jolts
     if (i * DT >= endAt && !m.over) (m as unknown as { finish(team: Team, why: string): void }).finish(Team.A, 'The test is over');
     session.step();
   }
+  // What the server sent last is still on its way.
+  clock += 1000;
+  flush();
   out.rough /= updates;
   for (const s of m.world.solids) if (m.world.state[s.id] !== game!.world.state[s.id]) out.apart.push(`${s.id} of kind ${s.kind}: ${m.world.state[s.id]} on the server`);
   return out;

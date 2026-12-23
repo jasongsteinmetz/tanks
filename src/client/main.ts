@@ -187,7 +187,7 @@ async function start(): Promise<void> {
       if (game.net.mode === Mode.Solo) link?.close();
     }
     return new Promise((done) => {
-      const l = new WorkerLink(seed, settings.name || 'You');
+      const l = new WorkerLink(seed, settings.name || 'You', settings.level);
       l.onMessage = (data) => {
         if (typeof data !== 'string') {
           if (link === l) game?.receiveState(data);

@@ -1,6 +1,6 @@
 // Start screen, lobbies, settings, pause and the end of a match. Plain page elements over the city.
 
-import { Mode, Team } from '../shared/config.ts';
+import { type Level, Mode, Team } from '../shared/config.ts';
 import type { GameEvent } from '../shared/events.ts';
 import type { Quality } from './gfx/stage.ts';
 import { scoreTable, TEAM_CSS, TEAM_NAME } from './hud.ts';
@@ -147,7 +147,7 @@ export class Menu {
       h('h1', {}, 'TANKS'),
       h('p', {}, 'Five command tanks hold a burning city. Hunt them down.'),
       h('div', { class: 'stack' },
-        this.button('Single player', this.act.solo, 'big'),
+        this.button('Single player', this.act.solo, 'big'), this.levels(),
         this.button('Join a lobby', () => this.show('name'), 'big')),
       this.extras());
   }
@@ -262,11 +262,20 @@ export class Menu {
       h('h1', { class: won ? 'won' : 'lost' }, won ? 'VICTORY' : e.winner === -1 ? 'DRAW' : 'DEFEAT'),
       h('p', {}, `${e.reason}. ${mode === Mode.Versus ? `${score[0]} to ${score[1]}` : `${destroyed} of 5 command tanks`} in ${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}.`),
       scoreTable(e.seats, mode, score, you),
+      solo && this.levels(),
       h('div', { class: 'row' },
         solo ? this.button('Play again', this.act.restart, 'main big') : this.button('Back to the lobby', () => {
           this.act.quit();
         }, 'main big'),
         solo && this.button('Leave', this.act.quit)));
+  }
+
+  /** Difficulty of the next single-player match. */
+  private levels(): HTMLElement {
+    return h('div', { class: 'choice levels', role: 'group', 'aria-label': 'Difficulty of single player' }, ...['Easy', 'Normal', 'Hard'].map((name, i) => this.button(name, () => {
+      change({ level: i as Level });
+      this.draw(true);
+    }, settings.level === i ? 'on' : '')));
   }
 
   private controls(): HTMLElement {

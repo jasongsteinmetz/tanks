@@ -17,7 +17,7 @@ A good desktop browser is Chrome or Edge. Firefox and Safari use the simpler Web
 
 | | |
 | --- | --- |
-| **Single player** | Starts at once, can be paused, and runs without the match server. Destroy all five command tanks. |
+| **Single player** | Starts at once, can be paused, and runs without the match server. Destroy all five command tanks with a single life, on easy, normal or hard. |
 | **Co-op** | 2 to 4 players destroy all five command tanks within 12 minutes. |
 | **Versus** | Two teams of up to four. The team that did the most damage gets the command tank. First to three wins. Computer drivers fill empty places and hand over when someone joins. |
 

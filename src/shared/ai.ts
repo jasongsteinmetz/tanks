@@ -2,7 +2,7 @@
 // their connection. They press the same buttons as a person and obey the same limits.
 
 import { solveElevation } from './ballistics.ts';
-import { Btn, DT, SHELLS, Shell, SPECS, TankClass, Team, TICK_RATE } from './config.ts';
+import { Btn, DT, Mode, Part, SHELLS, Shell, SPECS, TankClass, Team, TICK_RATE } from './config.ts';
 import type { Match, Tank } from './match.ts';
 import { clamp, type Rng, wrapAngle } from './math.ts';
 import type { Point } from './nav.ts';
@@ -116,7 +116,7 @@ function perceive(m: Match, t: Tank, b: Brain): void {
     if (d > range && d > 12) continue;
     if (!m.sees(me, o.body)) continue;
     // Bots care about the objective, machines about whoever is closest.
-    const score = d * (o.id === b.target ? 0.7 : 1) * (o.id === b.hurtBy ? 0.75 : 1);
+    const score = d * (o.id === b.target ? 0.7 : 1) * (o.id === b.hurtBy ? 0.75 : 1) * (t.seat && o.seat ? 0.55 : 1);
     if (score < bestScore) {
       bestScore = score;
       best = o;
@@ -141,7 +141,8 @@ function perceive(m: Match, t: Tank, b: Brain): void {
       const blur = heardScore * 0.12;
       b.lastX = heard.body.x + m.rng.range(-blur, blur);
       b.lastZ = heard.body.z + m.rng.range(-blur, blur);
-      if (b.mood === 'patrol' || b.mood === 'search') {
+      if ((b.mood === 'patrol' || b.mood === 'search') && (t.seat || hunters(m, t, heard) < m.level.pack + m.destroyed * 0.5)) {
+        b.target = heard.id;
         setMood(m, b, 'investigate');
         b.moodAt = m.tick;
       }
@@ -159,6 +160,13 @@ function perceive(m: Match, t: Tank, b: Brain): void {
   }
 }
 
+/** How many other machines are already after a tank. */
+function hunters(m: Match, me: Tank, prey: Tank): number {
+  let n = 0;
+  for (const t of m.tanks) if (t !== me && t.team === Team.Machines && t.brain!.target === prey.id && t.brain!.mood !== 'patrol' && !t.dormant) n++;
+  return n;
+}
+
 /** Finds a nearby spot that the target cannot see. */
 function coverFrom(m: Match, t: Tank, target: Tank): Point | null {
   const start = m.rng.range(0, 6.28);
@@ -172,6 +180,36 @@ function coverFrom(m: Match, t: Tank, target: Tank): Point | null {
     if (!m.world.clear(target.body.x, target.body.y + 2.4, target.body.z, x, y + 1.6, z)) return { x, z };
   }
   return null;
+}
+
+/** Leaves for a place some way off that the target cannot see. */
+function retreat(m: Match, t: Tank, b: Brain, target: Tank | undefined): void {
+  let far: Point | null = null;
+  for (let n = 0; n < 12 && !far; n++) {
+    const a = m.rng.range(0, 6.28);
+    const r = m.rng.range(55, 105);
+    const p = m.nav.snap(t.body.x + Math.sin(a) * r, t.body.z + Math.cos(a) * r);
+    if (!target || (Math.hypot(p.x - target.body.x, p.z - target.body.z) > 60 && !m.world.clear(target.body.x, target.body.y + 2.5, target.body.z, p.x, m.world.terrain(p.x, p.z) + 2, p.z))) far = p;
+  }
+  if (!far) return;
+  setMood(m, b, 'withdraw');
+  go(m, t, far.x, far.z);
+}
+
+/** The command tank that is about as far from one team's start as from the other's. */
+function contested(m: Match): Tank | null {
+  const [a, z] = [m.world.spawns[0][0]!, m.world.spawns[1][0]!];
+  let best: Tank | null = null;
+  let least = Infinity;
+  for (const o of m.tanks) {
+    if (o.site < 0) continue;
+    const d = Math.abs(Math.hypot(o.body.x - a.x, o.body.z - a.z) - Math.hypot(o.body.x - z.x, o.body.z - z.z));
+    if (d < least) {
+      least = d;
+      best = o;
+    }
+  }
+  return best;
 }
 
 function wander(m: Match, t: Tank, b: Brain): void {
@@ -214,6 +252,8 @@ function objective(m: Match, t: Tank, b: Brain): void {
       boss = o;
     }
   }
+  // In versus half of each team fights over the same one.
+  if (m.mode === Mode.Versus && (t.seat?.id ?? 0) % 8 < 6) boss = contested(m);
   if (!boss) return wander(m, t, b);
   const p = m.nav.snap(boss.body.x + m.rng.range(-35, 35), boss.body.z + m.rng.range(-35, 35));
   go(m, t, p.x, p.z);
@@ -236,18 +276,15 @@ function think(m: Match, t: Tank, b: Brain): void {
   if (cls === TankClass.Command && b.mood !== 'withdraw' && t.hp < b.hpMark - SPECS[cls]!.hp * 0.2) {
     // Wounded command tanks move instead of trading shots.
     b.hpMark = t.hp;
-    let far: Point | null = null;
-    for (let n = 0; n < 12 && !far; n++) {
-      const a = m.rng.range(0, 6.28);
-      const r = m.rng.range(55, 105);
-      const p = m.nav.snap(me.x + Math.sin(a) * r, me.z + Math.cos(a) * r);
-      if (!target || (Math.hypot(p.x - target.body.x, p.z - target.body.z) > 60 && !m.world.clear(target.body.x, target.body.y + 2.5, target.body.z, p.x, m.world.terrain(p.x, p.z) + 2, p.z))) far = p;
-    }
-    if (far) {
-      setMood(m, b, 'withdraw');
-      go(m, t, far.x, far.z);
-    }
+    retreat(m, t, b, target);
   }
+  if (t.seat && b.visible && b.mood !== 'withdraw' && t.hp < b.hpMark - SPECS[cls]!.hp * 0.35) {
+    // So do careful drivers, behind smoke. They mend the damage before they come back.
+    b.hpMark = t.hp;
+    b.buttons = Btn.Smoke;
+    retreat(m, t, b, target);
+  }
+  if (t.hp > b.hpMark) b.hpMark = t.hp;
 
   switch (b.mood) {
     case 'fight': {
@@ -276,6 +313,16 @@ function think(m: Match, t: Tank, b: Brain): void {
       }
       // Fire, slip into cover while reloading, then come back out.
       const loaded = t.arms.reload < 1.2;
+      if (loaded && b.watched > 5 && t.sinceFire > 6) {
+        // The gun cannot reach the target from here, so try another place.
+        if (b.step >= b.path.length) {
+          const a = m.rng.range(0, 6.28);
+          const r = m.rng.range(12, 32);
+          const p = m.nav.snap(target.body.x + Math.sin(a) * r, target.body.z + Math.cos(a) * r);
+          go(m, t, p.x, p.z);
+        }
+        return;
+      }
       if (!loaded && t.arms.reload > 2.5 && b.step >= b.path.length && m.rng.chance(t.seat ? 0.5 : 0.22 + m.anger * 0.2)) {
         const c = coverFrom(m, t, target);
         if (c) return go(m, t, c.x, c.z);
@@ -380,7 +427,7 @@ function steer(m: Match, t: Tank, b: Brain): number {
   }
   if (b.reverse > 0) {
     b.reverse -= DT;
-    return Btn.Back | (b.reverseTurn > 0 ? Btn.Left : Btn.Right);
+    return (b.reverseTurn > 1 || b.reverseTurn < -1 ? Btn.Forward : Btn.Back) | (b.reverseTurn > 0 ? Btn.Left : Btn.Right);
   }
   if (b.step >= b.path.length) return 0;
   const p = b.path[b.step]!;
@@ -407,12 +454,13 @@ function steer(m: Match, t: Tank, b: Brain): number {
   if ((b.mood === 'charge' || (me.cls === TankClass.Hound && b.mood === 'fight')) && Math.abs(err) < 0.3) out |= Btn.Surge;
 
   // Back out when pushing gets nowhere.
-  if (out & Btn.Forward && Math.abs(me.v) < 0.5) b.stuck += DT;
+  if (out && Math.abs(me.v) < 0.5 && (out & Btn.Forward || Math.abs(me.w) < 0.06)) b.stuck += DT;
   else b.stuck = Math.max(0, b.stuck - DT * 2);
   if (b.stuck > 1.3) {
     b.stuck = 0;
     b.reverse = m.rng.range(1.1, 2);
-    b.reverseTurn = m.rng.chance(0.5) ? 1 : -1;
+    // Mostly back, now and then forward, in case something stands behind.
+    b.reverseTurn = (m.rng.chance(0.5) ? 1 : -1) * (m.rng.chance(0.3) ? 2 : 1);
     b.goal = null;
     b.step = b.path.length;
     if (m.rng.chance(0.3)) b.path = [];
@@ -464,14 +512,14 @@ export function runBrain(m: Match, t: Tank): void {
 
     const off = Math.abs(wrapAngle(aimYaw - Math.atan2(ray.dx, ray.dz)));
     const offPitch = Math.abs(aimPitch - Math.asin(clamp(ray.dy, -1, 1)));
-    const patience = t.seat ? 0.7 : 1.5 - m.anger * 0.6;
+    const patience = t.seat ? 0.7 : 1.5 - m.anger * 0.6 + m.level.wait;
     const wide = Math.atan2(1.2, dist);
     if (t.arms.reload === 0 && b.watched > patience && off < wide && offPitch < wide * 0.8 && b.mood !== 'freeze' && b.mood !== 'creep' && t.blind < 2) {
       const machine = t.team === Team.Machines;
       if ((!machine || target.mercy === 0) && clearShot(m, t, target)) {
         buttons |= Btn.Fire;
         // Machines take turns, so that nobody dies to a volley they could not see coming.
-        if (machine) target.mercy = 1.7 - m.anger * 0.8;
+        if (machine) target.mercy = m.level.gap * (1 - m.anger * 0.45);
         const spread = t.seat ? 0.018 : 0.03;
         b.errYaw = m.rng.range(-spread, spread);
         b.errPitch = m.rng.range(-0.008, 0.01);
@@ -485,7 +533,12 @@ export function runBrain(m: Match, t: Tank): void {
     if (m.rng.chance(0.006)) b.glance = m.rng.range(-1.3, 1.3);
     aimYaw = me.yaw + b.glance;
   }
-  if (t.seat && t.body.parts && !b.visible && t.arms.repairWait === 0) buttons = (buttons & Btn.Lights) | Btn.Repair;
+  // Broken tracks have to be mended even under fire, everything else can wait for a quiet moment.
+  const lame = (t.body.parts & (Part.TrackL | Part.TrackR)) !== 0 && m.tick - b.hurtAt > TICK_RATE * 2 && t.arms.reload > 1;
+  if (t.seat && t.arms.repairWait === 0 && (lame || t.arms.repair > 0)) buttons = (buttons & Btn.Lights) | Btn.Repair;
+  if (t.seat && (t.body.parts || t.hp < spec.hp * 0.75) && !b.visible && m.tick - b.lastSeen > TICK_RATE * 2.5 && t.arms.repairWait === 0) buttons = (buttons & Btn.Lights) | Btn.Repair;
+  buttons |= b.buttons;
+  b.buttons = 0;
   t.input = { buttons, aimYaw: wrapAngle(aimYaw), aimPitch: clamp(aimPitch, -0.3, 0.5) };
 }
 
