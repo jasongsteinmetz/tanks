@@ -6,12 +6,12 @@ import { dof } from 'three/addons/tsl/display/DepthOfFieldNode.js';
 import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
-import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import {
   convertToTexture, dot, float, floor, Fn, fract, If, int, length, metalness, min, mix, mrt, normalView, output, pass, renderOutput, packNormalToRGB, roughness, sample, saturate, select, screenUV, sin, smoothstep, step, uniform, unpackRGBToNormal, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { env } from './env.ts';
 import { setExtraTargets } from './overlay.ts';
+import { Reflections } from './reflect.ts';
 
 export type Quality = 0 | 1 | 2 | 3;
 
@@ -52,6 +52,7 @@ export class Stage {
   readonly hurt = uniform(0);
   readonly grain = uniform(1);
   private pipeline: THREE.RenderPipeline | null = null;
+  private mirror: Reflections | null = null;
   private frameAvg = 16;
   private hold = 0;
   private width = 1;
@@ -101,6 +102,8 @@ export class Stage {
       this.sun.shadow.map = null;
     }
     this.pipeline?.dispose();
+    this.mirror?.dispose();
+    this.mirror = null;
     this.pipeline = this.compose(t);
     this.resize(this.width, this.height);
   }
@@ -141,16 +144,12 @@ export class Stage {
         color = vec4(color.rgb.mul(mix(float(1), shade.getTextureNode().r, 0.85)), 1);
       }
       if (t.ssr) {
-        const mirror = ssr(beauty, depth, normal, { metalnessNode: info.g, roughnessNode: info.r, reflectNonMetals: true, camera });
-        mirror.resolutionScale = 0.5;
-        mirror.maxDistance.value = 45;
-        mirror.thickness.value = 0.35;
+        this.mirror = new Reflections(beauty as never, depth as never, normal as never, info as never);
         // Grazing views of wet ground reflect the most.
         const view = normal.sample(screenUV).z;
         const fresnel = float(0.04).add(float(0.96).mul(saturate(float(1).sub(view)).pow(5)));
         const wet = smoothstep(0.55, 0.05, info.r);
-        const r = mirror.getTextureNode();
-        color = vec4(color.rgb.add(sane(r.rgb).mul(fresnel).mul(wet).mul(1.5)), 1);
+        color = vec4(color.rgb.add(sane(this.mirror.node().rgb).mul(fresnel).mul(wet).mul(1.5)), 1);
       }
       if (t.blur) {
         // Kept short, so that nothing smears when the picture is slow.
@@ -267,6 +266,7 @@ export class Stage {
 
   render(): void {
     if (this.resized) this.fit();
+    this.mirror?.update(this.camera, this.renderer.domElement.width, this.renderer.domElement.height);
     this.pipeline!.render();
   }
 }
