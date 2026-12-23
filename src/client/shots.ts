@@ -17,6 +17,14 @@ const x = num('x', -70);
 const z = num('z', 40);
 const tank = view.tank(num('cls', TankClass.Player) as TankClass, num('team', Team.A) as Team);
 tank.pose({ x: x + 2, y: world.ground(x + 2, z, 1), z, yaw: num('yaw', 0.4), pitch: 0, roll: 0, turret: num('turret', 0.5), gun: 0.03 }, 0);
+// One of each machine side by side, starting left of the tank.
+if (q.has('all')) {
+  tank.root.visible = false;
+  Object.values(TankClass).filter((c): c is TankClass => typeof c === 'number' && c !== TankClass.Player).forEach((c, i) => {
+    const tx = x + 11 - i * 5.5;
+    view.tank(c, Team.Machines).pose({ x: tx, y: world.ground(tx, z, 1), z, yaw: num('yaw', 0.4), pitch: 0, roll: 0, turret: num('turret', 0.5), gun: 0.03 }, 0);
+  });
+}
 const { camera } = view.stage;
 camera.position.set(x + num('cx', 5), world.ground(x, z, 1) + num('cy', 3), z + num('cz', -9));
 camera.lookAt(x + num('lx', 0), world.ground(x, z, 1) + num('ly', 2), z + num('lz', 12));

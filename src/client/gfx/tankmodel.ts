@@ -70,6 +70,23 @@ export function tankParts(cls: TankClass, team: Team): TankParts {
   return p;
 }
 
+/** Bars of the digits 0 to 9: top, upper right, lower right, bottom, lower left, upper left, middle. */
+const DIGITS = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
+const BARS: readonly (readonly [number, number, boolean])[] = [[0, 1, false], [0.5, 0.5, true], [0.5, -0.5, true], [0, -1, false], [-0.5, -0.5, true], [-0.5, 0.5, true], [0, 0, false]];
+
+/** Stencilled number on a plate. `right` and `up` span the plate, `h` is half the height of a digit. */
+function stencil(m: ModelBuilder, value: string, at: THREE.Vector3, right: THREE.Vector3, up: THREE.Vector3, h: number, style: { color: number; rough: number; metal: number; glow: number }): void {
+  const turn = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, right.clone().cross(up)), 'YXZ');
+  [...value].forEach((d, k) => {
+    const x0 = (k - (value.length - 1) / 2) * h * 1.6;
+    BARS.forEach(([x, y, tall], i) => {
+      if (!(DIGITS[Number(d)]! & (1 << i))) return;
+      const p = at.clone().addScaledVector(right, x0 + x * h).addScaledVector(up, y * h);
+      m.box([p.x, p.y, p.z], tall ? [h * 0.24, h * 0.84, 0.01] : [h * 0.8, h * 0.24, 0.01], style, [turn.x, turn.y, turn.z], 0);
+    });
+  });
+}
+
 function build(cls: TankClass, team: Team): TankParts {
   const spec = SPECS[cls]!;
   const look = LOOKS[cls]!;
@@ -123,7 +140,7 @@ function build(cls: TankClass, team: Team): TankParts {
     for (const k of [-0.15, 0.15]) m.tube([[lx + k, ly - 0.12, hz * 0.9 + 0.02], [lx + k, ly + 0.05, hz * 0.9 + 0.15], [lx + k, ly + 0.14, hz * 0.9 - 0.04]], 0.013, steel);
     lamps.push(new THREE.Vector3(lx, ly, hz * 0.9 + 0.12));
     // Tail lamps carry the team colour, so friends are easy to recognise from behind.
-    m.box([s * (hx * 0.8), deck + 0.12, -hz - 0.03], [0.16, 0.07, 0.04], { color: mark, rough: 0.3, metal: 0, glow: machine ? 0.6 : 2.4 }, undefined, 0.01);
+    m.box([s * (hx * 0.8), deck + 0.12, -hz - 0.03], [0.16, 0.07, 0.04], { color: mark, rough: 0.3, metal: 0, glow: machine ? 0.6 : 1.1 }, undefined, 0.01);
     m.box([s * (hx * 0.6), deck + 0.1, -hz - 0.03], [0.1, 0.1, 0.05], steel);
 
     // Boxes, tools and a tow cable on the fenders.
@@ -152,8 +169,36 @@ function build(cls: TankClass, team: Team): TankParts {
   if (cls !== TankClass.Stalker) for (let i = 0; i < 4; i++) m.box([-hx * 0.45 + i * 0.34, (hullH + deck) / 2 - 0.02, hz * 0.86], [0.29, 0.06, 0.18], { color: 0x3a302a, rough: 0.75, metal: 0.7 }, [slope, 0, 0]);
   // Team stripe across the nose and rear deck.
   if (!machine) {
-    m.box([0, hullH + 0.012, -hz * 0.28], [hx * 1.5, 0.02, 0.16], { color: mark, rough: 0.6, metal: 0, glow: 0.25 }, undefined, 0.004);
-    m.box([-hx * 0.62, (hullH + deck) / 2 + 0.05, hz * 0.7], [0.16, 0.05, hz * 0.4], { color: mark, rough: 0.6, metal: 0, glow: 0.25 }, [slope, 0, 0], 0.004);
+    m.box([0, hullH + 0.012, -hz * 0.28], [hx * 1.5, 0.02, 0.16], { color: mark, rough: 0.6, metal: 0, glow: 0.05 }, undefined, 0.004);
+    m.box([-hx * 0.62, (hullH + deck) / 2 + 0.05, hz * 0.7], [0.16, 0.05, hz * 0.4], { color: mark, rough: 0.6, metal: 0, glow: 0.05 }, [slope, 0, 0], 0.004);
+  }
+  if (cls === TankClass.Player) {
+    // Weld seams, bolts, a tow cable and a stencilled number on the long front plate.
+    const on = (x: number, along: number, lift: number): [number, number, number] => [x, hullH - 0.02 - Math.sin(slope) * along + Math.cos(slope) * lift, hz * 0.4 + Math.cos(slope) * along + Math.sin(slope) * lift];
+    const reach = hz * 0.6;
+    for (const x of [-hx * 0.36, hx * 0.36]) m.box(on(x, reach * 0.42, 0.03), [0.03, 0.03, reach * 0.8], dark, [slope, 0, 0], 0);
+    m.box(on(0, reach * 0.24, 0.03), [hx * 1.7, 0.03, 0.03], dark, [slope, 0, 0], 0);
+    for (let i = 0; i < 12; i++) for (const a of [0.06, 0.36]) m.cyl(on(-hx * 0.82 + (i * hx * 1.64) / 11, reach * a, 0.03), 0.017, 0.017, 0.03, 'y', steel, 6);
+    m.tube([on(-0.1, reach * 0.5, 0.06), on(0.35, reach * 0.44, 0.06), on(0.8, reach * 0.52, 0.06), on(1.02, reach * 0.7, 0.06), on(0.72, reach * 0.82, 0.06), on(0.2, reach * 0.74, 0.06), on(-0.1, reach * 0.84, 0.06)], 0.026, steel);
+    m.box(on(-0.62, reach * 0.3, 0.09), [0.5, 0.1, 0.22], { color: scale(look.body, 0.8) }, [slope, 0, 0]);
+    // What a crew ties to the back of its tank: cans, a rolled net, a crate and a spare wheel.
+    const back = -hz * 0.9;
+    for (const [x, turn] of [[-0.62, 0.05], [-0.36, -0.04], [0.98, 0.1]] as const) {
+      m.box([x, hullH + 0.24, back], [0.2, 0.42, 0.34], { color: 0x33382a, rough: 0.75, metal: 0.35 }, [0, turn, 0], 0.035);
+      m.box([x, hullH + 0.47, back], [0.05, 0.04, 0.24], steel, [0, turn, 0], 0);
+      m.cyl([x + 0.03, hullH + 0.47, back + 0.12], 0.035, 0.035, 0.05, 'y', steel, 8);
+    }
+    m.cyl([0.36, hullH + 0.19, back - 0.02], 0.17, 0.15, 0.92, 'x', canvas, 12);
+    for (const x of [0.08, 0.36, 0.64]) m.cyl([x, hullH + 0.19, back - 0.02], 0.178, 0.178, 0.035, 'x', { color: 0x15120d, rough: 0.9, metal: 0 }, 12);
+    m.tube([[-1.18, hullH + 0.02, back - 0.2], [-1.18, hullH + 0.3, back - 0.24], [1.18, hullH + 0.3, back - 0.24], [1.18, hullH + 0.02, back - 0.2]], 0.02, steel);
+    for (const x of [-0.8, 0, 0.8]) m.cyl([x, hullH + 0.15, back - 0.23], 0.014, 0.014, 0.3, 'y', steel, 6);
+    // Fuel caps, lifting eyes and bolted covers around the grilles.
+    for (const s of [-1, 1]) {
+      m.cyl([s * hx * 0.72, hullH - 0.005, -hz * 0.42], 0.1, 0.09, 0.05, 'y', dark, 12);
+      m.box([s * hx * 0.7, hullH + 0.005, -hz * 0.66], [0.3, 0.035, 0.62], { color: scale(look.body, 0.82) }, undefined, 0.012);
+      for (const [bx, bz] of [[-0.12, 0.27], [0.12, 0.27], [-0.12, -0.27], [0.12, -0.27]] as const) m.cyl([s * hx * 0.7 + bx, hullH + 0.028, -hz * 0.66 + bz], 0.018, 0.018, 0.016, 'y', steel, 6);
+      for (const z of [-hz * 0.36, hz * 0.3]) m.add(new THREE.TorusGeometry(0.06, 0.017, 5, 10, Math.PI), [s * hx * 0.56, hullH + 0.01, z], [0, 0, 0], steel);
+    }
   }
   const hull = m.build();
 
@@ -230,9 +275,18 @@ function build(cls: TankClass, team: Team): TankParts {
     }
   }
   if (!machine) {
-    for (const s of [-1, 1]) m.box([s * thx * 0.985, waist + 0.02, -thz * 0.3], [0.05, 0.22, 0.5], { color: mark, rough: 0.5, metal: 0, glow: 0.35 }, undefined, 0.006);
+    for (const s of [-1, 1]) m.box([s * thx * 0.985, waist + 0.02, -thz * 0.3], [0.05, 0.22, 0.5], { color: mark, rough: 0.5, metal: 0, glow: 0.07 }, undefined, 0.006);
     // Beacon on the roof in the team colour.
-    m.cyl([thx * 0.05, roof + 0.07, -thz * 0.72], 0.06, 0.05, 0.12, 'y', { color: mark, rough: 0.3, metal: 0, glow: 5 }, 12);
+    m.cyl([thx * 0.05, roof + 0.07, -thz * 0.72], 0.045, 0.04, 0.09, 'y', { color: mark, rough: 0.3, metal: 0, glow: 1.5 }, 12);
+  }
+  if (!machine) {
+    for (const s of [-1, 1]) {
+      const lean = Math.atan2(thx * 0.22, roof - waist);
+      const up = new THREE.Vector3(-s * Math.sin(lean), Math.cos(lean), 0);
+      const right = new THREE.Vector3(0, 0, -s);
+      stencil(m, team === Team.A ? '27' : '64', new THREE.Vector3(s * (thx * 0.9 + 0.02), (waist + roof) / 2, -thz * 0.12), right, up, 0.13, { color: 0xc9c4b4, rough: 0.8, metal: 0, glow: 0.015 });
+    }
+    stencil(m, team === Team.A ? '27' : '64', new THREE.Vector3(0, y0 + 0.24, -thz - 0.4), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 1, 0), 0.1, { color: 0xc9c4b4, rough: 0.8, metal: 0, glow: 0.015 });
   }
   const turret = m.build();
 
@@ -379,14 +433,20 @@ function armourMaterial(s: Surfaces, cloaked: boolean): THREE.MeshStandardNodeMa
   const flat = side.select(p.zy, top.select(p.xz, p.xy));
   const tone = texture(s.noise, flat.mul(0.31));
   const fine = texture(s.noise, flat.mul(1.7));
-  const chips = smoothstep(0.76, 0.84, fine.g.mul(0.62).add(tone.g.mul(0.42)));
+  // Paint wears off first where plates meet, which is where the surface looks between two sides.
+  const corner = smoothstep(0.12, 0.28, float(1).sub(max(max(abs(n.x), abs(n.y)), abs(n.z))));
+  const chips = smoothstep(0.76, 0.84, fine.g.mul(0.62).add(tone.g.mul(0.42)).add(corner.mul(0.13)));
   const mud = smoothstep(1.15, 0.15, p.y.add(tone.r.mul(0.7)).sub(0.2)).mul(0.8);
   const upright = float(1).sub(abs(n.y));
   const streak = texture(s.noise, vec2(flat.x.mul(2.3), p.y.mul(0.22).add(env.time.mul(0.16)))).g;
   const wet = smoothstep(0.5, 0.72, streak).mul(upright).mul(0.8);
-  const grime = tone.r.mul(0.5).add(0.62);
+  // Rust and soot run down from bolts and edges.
+  const runs = smoothstep(0.52, 0.8, texture(s.noise, vec2(flat.x.mul(1.3), p.y.mul(0.1))).b).mul(upright);
+  const blotch = smoothstep(0.35, 0.75, texture(s.noise, flat.mul(0.11)).g);
+  const grime = tone.r.mul(0.5).add(0.62).mul(mix(float(0.72), float(1.12), blotch));
   const painted = base.mul(grime).mul(mix(1, 0.72, wet));
-  const chipped = mix(painted, vec3(0.2, 0.19, 0.18), chips.mul(surf.y.greaterThan(0.2).select(0.55, 0.1)));
+  const stained = mix(painted, vec3(0.05, 0.028, 0.016), runs.mul(surf.y.greaterThan(0.2).select(0.45, 0.1)));
+  const chipped = mix(stained, vec3(0.2, 0.19, 0.18), chips.mul(surf.y.greaterThan(0.2).select(0.55, 0.1)));
   const soiled = mix(chipped, vec3(0.055, 0.043, 0.03), mud);
   const char = mix(soiled, vec3(0.012, 0.011, 0.01).add(tone.g.mul(0.02)), burnt);
   mat.colorNode = char;

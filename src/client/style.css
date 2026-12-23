@@ -196,6 +196,13 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
   .hud .map { width: 160px; height: 160px; }
   .hud .tank { width: 84px; height: 84px; }
   .hud .shell { padding: 6px 9px; font-size: 14px; }
+  .hud .compass { width: min(440px, 48vw); }
+}
+/* Too narrow for one row: the shells move above the hull. */
+@media (max-width: 960px) {
+  .hud .mid { left: 24px; bottom: 124px; transform: none; gap: 5px; }
+  .hud .says { bottom: 178px; }
+  .hud .left { bottom: 16px; }
   .keys { grid-template-columns: auto 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
