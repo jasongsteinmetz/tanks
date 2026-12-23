@@ -1,0 +1,152 @@
+// Rules and tuning shared by the server, the single-player worker and the browser.
+
+export const TICK_RATE = 40;
+export const DT = 1 / TICK_RATE;
+/** Ticks between state updates sent to each player. */
+export const SNAPSHOT_EVERY = 2;
+
+export const MATCH_SECONDS = 12 * 60;
+export const COMMAND_TANKS = 5;
+export const VERSUS_TARGET = 3;
+export const RESPAWN_SECONDS = 10;
+export const PROTECT_SECONDS = 5;
+export const RECONNECT_SECONDS = 30;
+export const MAX_PLAYERS = 8;
+export const MAX_COOP = 4;
+export const GRAVITY = 9.81;
+
+/** Bits of the held controls that a browser sends each tick. */
+export const Btn = {
+  Forward: 1,
+  Back: 2,
+  Left: 4,
+  Right: 8,
+  Fire: 16,
+  Mg: 32,
+  Surge: 64,
+  Repair: 128,
+  Sight: 256,
+  Smoke: 512,
+  Lights: 1024,
+  He: 2048,
+} as const;
+export const BTN_MASK = 4095;
+
+export const Mode = { Solo: 0, Coop: 1, Versus: 2 } as const;
+export type Mode = (typeof Mode)[keyof typeof Mode];
+
+/** Teams. Machines fight everybody else. */
+export const Team = { A: 0, B: 1, Machines: 2 } as const;
+export type Team = (typeof Team)[keyof typeof Team];
+
+export const TankClass = { Player: 0, Drifter: 1, Hound: 2, Sleeper: 3, Stalker: 4, Command: 5 } as const;
+export type TankClass = (typeof TankClass)[keyof typeof TankClass];
+
+export const Shell = { Ap: 0, He: 1 } as const;
+export type Shell = (typeof Shell)[keyof typeof Shell];
+
+/** Parts that hits can break, stored as bits. */
+export const Part = { TrackL: 1, TrackR: 2, Engine: 4, Turret: 8, Gun: 16, Fire: 32 } as const;
+
+export interface ShellSpec {
+  speed: number;
+  /** Fraction of real gravity, which keeps the drop slight. */
+  drop: number;
+  /** Millimetres of armour beaten at zero angle. */
+  pen: number;
+  damage: number;
+  splash: number;
+  splashDamage: number;
+}
+
+export const SHELLS: readonly ShellSpec[] = [
+  { speed: 270, drop: 0.55, pen: 185, damage: 340, splash: 0, splashDamage: 0 },
+  { speed: 210, drop: 0.7, pen: 42, damage: 260, splash: 6.5, splashDamage: 150 },
+];
+
+export interface Armour {
+  front: number;
+  side: number;
+  rear: number;
+  turretFront: number;
+  turretSide: number;
+  turretRear: number;
+}
+
+export interface TankSpec {
+  name: string;
+  hp: number;
+  /** Half width, half length and roof height of the hull. */
+  hx: number;
+  hz: number;
+  hullH: number;
+  /** Half sizes, top and forward offset of the turret box. */
+  thx: number;
+  thz: number;
+  turretTop: number;
+  turretZ: number;
+  gunY: number;
+  gunLen: number;
+  maxFwd: number;
+  maxRev: number;
+  accel: number;
+  /** Hull turn rate, radians per second. */
+  turn: number;
+  turretRate: number;
+  gunRate: number;
+  gunMin: number;
+  gunMax: number;
+  reload: number;
+  /** Multiplies shell damage and penetration. */
+  damageMul: number;
+  penMul: number;
+  armour: Armour;
+}
+
+export const SPECS: readonly TankSpec[] = [
+  {
+    name: 'Player', hp: 1000, hx: 1.8, hz: 3.7, hullH: 1.45, thx: 1.35, thz: 1.75, turretTop: 2.45, turretZ: -0.15,
+    gunY: 1.92, gunLen: 5.4, maxFwd: 14, maxRev: 5.5, accel: 4.6, turn: 0.78, turretRate: 0.72, gunRate: 0.5,
+    gunMin: -0.16, gunMax: 0.36, reload: 5, damageMul: 1, penMul: 1,
+    armour: { front: 150, side: 80, rear: 38, turretFront: 175, turretSide: 95, turretRear: 45 },
+  },
+  {
+    name: 'Drifter', hp: 620, hx: 1.7, hz: 3.4, hullH: 1.4, thx: 1.2, thz: 1.5, turretTop: 2.35, turretZ: 0,
+    gunY: 1.85, gunLen: 4.4, maxFwd: 8.5, maxRev: 4, accel: 3.2, turn: 0.6, turretRate: 0.5, gunRate: 0.35,
+    gunMin: -0.14, gunMax: 0.35, reload: 6.4, damageMul: 0.52, penMul: 0.85,
+    armour: { front: 115, side: 62, rear: 32, turretFront: 130, turretSide: 70, turretRear: 35 },
+  },
+  {
+    name: 'Hound', hp: 340, hx: 1.45, hz: 2.8, hullH: 1.2, thx: 0.95, thz: 1.2, turretTop: 1.95, turretZ: -0.1,
+    gunY: 1.58, gunLen: 3.2, maxFwd: 17, maxRev: 8, accel: 7, turn: 1.25, turretRate: 0.95, gunRate: 0.6,
+    gunMin: -0.14, gunMax: 0.35, reload: 4.2, damageMul: 0.28, penMul: 0.5,
+    armour: { front: 60, side: 34, rear: 20, turretFront: 65, turretSide: 38, turretRear: 22 },
+  },
+  {
+    name: 'Sleeper', hp: 1250, hx: 1.95, hz: 4, hullH: 1.6, thx: 1.5, thz: 2, turretTop: 2.75, turretZ: -0.2,
+    gunY: 2.1, gunLen: 6.2, maxFwd: 5.5, maxRev: 2.8, accel: 2, turn: 0.38, turretRate: 0.3, gunRate: 0.25,
+    gunMin: -0.12, gunMax: 0.32, reload: 9, damageMul: 1.05, penMul: 1.1,
+    armour: { front: 190, side: 100, rear: 48, turretFront: 210, turretSide: 110, turretRear: 55 },
+  },
+  {
+    name: 'Stalker', hp: 480, hx: 1.6, hz: 3.3, hullH: 1.2, thx: 1.1, thz: 1.5, turretTop: 1.95, turretZ: -0.1,
+    gunY: 1.6, gunLen: 4.6, maxFwd: 18, maxRev: 7, accel: 8, turn: 1.1, turretRate: 0.8, gunRate: 0.5,
+    gunMin: -0.14, gunMax: 0.35, reload: 7.5, damageMul: 0.8, penMul: 0.95,
+    armour: { front: 80, side: 45, rear: 25, turretFront: 85, turretSide: 50, turretRear: 28 },
+  },
+  {
+    name: 'Command', hp: 2300, hx: 2.05, hz: 4.3, hullH: 1.7, thx: 1.6, thz: 2.2, turretTop: 3, turretZ: -0.25,
+    gunY: 2.25, gunLen: 6.4, maxFwd: 8, maxRev: 4, accel: 2.8, turn: 0.5, turretRate: 0.42, gunRate: 0.3,
+    gunMin: -0.12, gunMax: 0.34, reload: 7, damageMul: 0.95, penMul: 1.05,
+    armour: { front: 200, side: 105, rear: 52, turretFront: 220, turretSide: 120, turretRear: 60 },
+  },
+];
+
+export const START_AP = 24;
+export const START_HE = 14;
+export const MAX_AP = 30;
+export const MAX_HE = 18;
+export const START_SMOKE = 3;
+
+/** Largest distance, in metres, that a shell can still be compensated for a slow connection, as ticks. */
+export const MAX_REWIND_TICKS = 11;
