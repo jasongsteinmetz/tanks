@@ -2,7 +2,7 @@
 
 import * as THREE from 'three/webgpu';
 import { Outcome } from '../shared/ballistics.ts';
-import { COMMAND_TANKS, MATCH_SECONDS, Mode, Part, Shell, SPECS, START_SMOKE, Team, VERSUS_TARGET } from '../shared/config.ts';
+import { COMMAND_TANKS, MATCH_SECONDS, Mode, overtimeOf, Part, Shell, SPECS, START_SMOKE, Team, VERSUS_TARGET } from '../shared/config.ts';
 import { type GameEvent, SAY_LINES, type SeatInfo } from '../shared/events.ts';
 import { clamp, saturate, wrapAngle } from '../shared/math.ts';
 import { RIVER, type World, type Zone } from '../shared/world.ts';
@@ -313,7 +313,7 @@ export class Hud {
       cells.scoreB!.style('display', 'none');
       cells.goal!.set('Command tanks');
     }
-    const left = Math.max(0, (net.start.limit || MATCH_SECONDS) - net.time);
+    const left = Math.max(0, (net.start.limit || MATCH_SECONDS) - (net.mode === Mode.Versus && !net.sudden ? overtimeOf(net.start.limit || MATCH_SECONDS) : 0) - net.time);
     cells.time!.set(net.mode === Mode.Solo ? clock(net.time) : net.sudden ? 'SUDDEN DEATH' : clock(left));
     cells.time!.flag('hurry', net.mode !== Mode.Solo && left < 60);
 

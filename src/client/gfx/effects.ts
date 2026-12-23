@@ -321,6 +321,14 @@ export class Effects {
     for (let i = this.count(40, d); i > 0; i--) this.marks.chunk(b.x + spread(b.hx), b.y + rand(1, b.h * 0.7), b.z + spread(b.hz), spread(9), rand(-2, 4), spread(9), rand(0.2, 0.9), b.y, 0);
   }
 
+  /** Sparks from torn cables, in a few bursts. */
+  shortCircuit(x: number, y: number, z: number): void {
+    for (let burst = 0; burst < 4; burst++) {
+      const wait = burst * rand(0.25, 0.6);
+      for (let i = this.count(12, 20); i > 0; i--) this.particles.add({ x: x + spread(1.4), y: y + spread(0.6), z: z + spread(1.4), vx: spread(3), vy: rand(-1, 3), vz: spread(3), drag: 0.6, fall: 9, life: rand(0.4, 1.1), size: 0.012, grow: 0.03, look: Look.Spark, color: [5, 7, 10], alpha: 1, floor: (this.world?.terrain(x, z) ?? 0) + 0.02, wait });
+    }
+  }
+
   /** Dust and water swept past the camera by a far-off blast. */
   shockFront(cx: number, cz: number, dx: number, dz: number): void {
     for (let i = 0; i < 150 * this.amount; i++) {

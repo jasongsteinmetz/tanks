@@ -40,8 +40,11 @@ async function start(): Promise<void> {
   badLine.jitter = Number(query.get('jitter') ?? 0);
   badLine.loss = Number(query.get('loss') ?? 0) / 100;
   await breathe();
-  const sound = new Sound();
+  // Automated players neither draw nor make sounds, so that many of them fit on one computer.
+  const still = query.has('norender');
+  const sound = new Sound(still);
   const view = new View(canvas, settings.quality, query.has('gl'));
+  view.blind = still;
   try {
     await view.init();
   } catch (err) {
@@ -288,7 +291,6 @@ async function start(): Promise<void> {
   let last = performance.now();
   let slow = 0;
   let seen = 0;
-  const still = query.has('norender');
   const frame = (dt: number): void => {
     if (game) game.frame(dt);
     else idle(dt);
@@ -323,7 +325,19 @@ async function start(): Promise<void> {
     frame(dt);
   }, 250);
 
-  if (still) view.blind = true;
+  if (query.has('auto')) {
+    const { Autopilot } = await import('./autopilot.ts');
+    let pilot: InstanceType<typeof Autopilot> | null = null;
+    let drives: Game | null = null;
+    setInterval(() => {
+      if (!game) return;
+      if (drives !== game) {
+        drives = game;
+        pilot = new Autopilot(game, input);
+      }
+      pilot!.step(performance.now());
+    }, 100);
+  }
   if (testing) {
     if (!query.has('nopanel')) debugPanel(ui, () => (game ? { game, link } : null));
     Object.assign(window, { tanks: { get game() { return game; }, get link() { return link; }, input, menu, online, view, sound, settings, THREE, get frames() { return seen; } } });

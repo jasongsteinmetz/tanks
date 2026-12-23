@@ -5,7 +5,7 @@ import { Act, type Arms, newArms, resupply, stepArms } from './arms.ts';
 import { type Brain, newBrain, runBrain } from './ai.ts';
 import { flyShell, Outcome, type Pose, type Projectile, rayTank, resolveHit } from './ballistics.ts';
 import {
-  Btn, COMMAND_TANKS, DT, MATCH_SECONDS, MAX_REWIND_TICKS, Mode, Part, PROTECT_SECONDS, RECONNECT_SECONDS,
+  Btn, COMMAND_TANKS, DT, MATCH_SECONDS, MAX_REWIND_TICKS, Mode, overtimeOf, Part, PROTECT_SECONDS, RECONNECT_SECONDS,
   RESPAWN_SECONDS, Shell, SHELLS, SPECS, TankClass, Team, TICK_RATE, VERSUS_TARGET,
 } from './config.ts';
 import { Cause, type GameEvent, Met, type SeatInfo, type SmokeInfo, type WreckInfo } from './events.ts';
@@ -880,9 +880,17 @@ export class Match {
   }
 
   private judge(): void {
-    if (this.over || this.time < this.limit) return;
-    if (this.mode === Mode.Coop) return this.finish(Team.Machines, 'Time ran out');
-    if (this.mode === Mode.Versus && !this.sudden) {
+    if (this.over || this.limit === Infinity) return;
+    if (this.mode === Mode.Coop) {
+      if (this.time >= this.limit) this.finish(Team.Machines, 'Time ran out');
+    } else if (this.sudden) {
+      if (this.time < this.limit) return;
+      // Nobody scored in the extra time, so the damage done to command tanks decides.
+      const done = [0, 0];
+      for (const s of this.seats) done[s.team]! += Math.round(s.command);
+      const [a, b] = done as [number, number];
+      this.finish(a > b ? Team.A : b > a ? Team.B : -1, a === b ? 'Nobody got ahead' : 'More damage to command tanks');
+    } else if (this.time >= this.limit - overtimeOf(this.limit)) {
       const [a, b] = this.score;
       if (a !== b) this.finish(a > b ? Team.A : Team.B, 'Most command tanks when time ran out');
       else this.sudden = true;

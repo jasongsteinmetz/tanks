@@ -12,7 +12,8 @@
     "build": "vite build && node tools/build-server.mjs",
     "start": "node dist/server.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"test/*.test.ts\""
+    "test": "node --test \"test/*.test.ts\"",
+    "deploy": "node tools/deploy.mjs"
   },
   "dependencies": {
     "three": "0.188.0",

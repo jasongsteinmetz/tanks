@@ -99,14 +99,25 @@ test('modes end the way the rules say', () => {
   for (const boss of won.tanks.filter((t) => t.site >= 0)) won.hurt(boss, 9999, w.tank, Team.A, false);
   assert.ok(won.over && won.winner === Team.A);
 
-  const level = new Match({ seed: 2, mode: Mode.Versus, seconds: 1 });
+  const level = new Match({ seed: 2, mode: Mode.Versus, seconds: 20 });
   const x = level.addSeat(1, 'A', Team.A, true);
   const y = level.addSeat(2, 'B', Team.B, true);
-  run(level, 2);
+  run(level, 18);
   assert.ok(level.sudden && !level.over, 'a level score goes to sudden death');
   y.tank!.protect = 0;
   level.hurt(y.tank!, 5000, x.tank, Team.A, false);
   assert.ok(level.over && level.winner === Team.A);
+
+  // Without a kill in the extra time, the damage to command tanks decides. No match runs past its limit.
+  for (const [damage, winner] of [[0, -1], [300, Team.B]] as const) {
+    const m = new Match({ seed: 2, mode: Mode.Versus, seconds: 20 });
+    m.addSeat(1, 'A', Team.A, true);
+    m.addSeat(2, 'B', Team.B, true).command = damage;
+    quiet(m);
+    run(m, 25);
+    assert.ok(m.over && m.time < 20.1);
+    assert.equal(m.winner, winner);
+  }
 });
 
 test('a destroyed player returns after ten seconds, and a lost connection gets a driver', () => {

@@ -228,6 +228,7 @@ export class Game {
         const a = (hashInt(e.id, 3) % 628) / 100;
         city?.building(e.id, e.state, Math.sin(a), Math.cos(a));
         effects.collapse(b, e.state);
+        this.signsDown(view.signs?.fall(e.id));
         sound.play(e.state === 3 ? 'collapse' : 'crumble', b.x, b.y + b.h * 0.4, b.z, e.state === 3 ? 1.6 : 0.8);
         const d = this.dist(b.x, b.y, b.z);
         rig.shake((e.state === 3 ? 1.1 : 0.4) / (1 + d / 30));
@@ -235,6 +236,7 @@ export class Game {
       }
       case 'boom': {
         effects.blast(e.x, e.y, e.z, e.size);
+        this.signsDown(view.signs?.hit(e.x, e.y, e.z, 5 + e.size * 3));
         effects.fire(e.x, world.terrain(e.x, e.z) + 0.3, e.z, e.size * 0.8, env.time.value + 50);
         sound.blast(e.size, e.x, e.y, e.z);
         rig.shake(e.size / (1 + this.dist(e.x, e.y, e.z) / 16));
@@ -313,10 +315,19 @@ export class Game {
   /** A shell ends on something that is not a tank, or its first bang on a tank. */
   private strikeAt(met: Met, kind: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, type: Shell): void {
     this.view.effects.impact(met, kind, x, y, z, nx, ny, nz, type);
+    if (met === Met.Solid) this.signsDown(this.view.signs?.hit(x, y, z, type === Shell.He ? 5 : 2));
     if (type === Shell.He && met !== Met.Water) {
       this.sound.blast(0.6, x, y, z);
       this.rig.shake(0.7 / (1 + this.dist(x, y, z) / 10));
     } else if (met !== Met.Tank) this.sound.play(met === Met.Water ? 'splash' : met === Met.Wreck || kind === Kind.Metal || kind === Kind.Container ? 'clang' : 'impact', x, y, z, 0.9);
+  }
+
+  /** Neon tubes burst with sparks. */
+  private signsDown(list?: readonly { x: number; y: number; z: number }[]): void {
+    for (const s of list ?? []) {
+      this.view.effects.shortCircuit(s.x, s.y, s.z);
+      this.sound.play('glass', s.x, s.y, s.z, 0.8, 1.3);
+    }
   }
 
   /** Shows a thing breaking, from the match or from the player's own driving. */

@@ -55,7 +55,8 @@ export class Sound {
   /** Counts the sounds played, for automated checks. */
   readonly played: Record<string, number> = {};
 
-  constructor() {
+  constructor(silent = false) {
+    if (silent) return;
     const worker = new Worker(new URL('./synth.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (e: MessageEvent<{ name: string; wave: Wave | null }>) => {
       if (!e.data.wave) worker.terminate();

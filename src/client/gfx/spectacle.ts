@@ -229,7 +229,8 @@ export class Spectacle {
   }
 
   showGiant(x: number, z: number, yaw: number, seconds: number): void {
-    this.giant.position.set(x, -14, z);
+    this.giant.position.set(x, -20, z);
+    this.giant.scale.setScalar(1.25);
     this.giant.rotation.y = yaw;
     this.giantUntil = env.time.value + seconds;
   }
@@ -278,27 +279,42 @@ function giantShape(): THREE.BufferGeometry {
     g.translate(from.x, from.y, from.z);
     parts.push(g.toNonIndexed());
     for (const [p, r] of [[from, r0], [to, r1]] as const) {
-      const s = new THREE.IcosahedronGeometry(r * 1.03, 2);
+      const s = new THREE.IcosahedronGeometry(r, 3);
       s.translate(p.x, p.y, p.z);
       parts.push(s);
     }
   };
+  const lump = (x: number, y: number, z: number, rx: number, ry: number, rz: number, lean = 0): void => {
+    const g = new THREE.IcosahedronGeometry(1, 4);
+    g.scale(rx, ry, rz);
+    g.rotateX(lean);
+    g.translate(x, y, z);
+    parts.push(g);
+  };
   // Legs, one ahead of the other.
-  limb([13, 118, 0], [17, 62, 24], 13, 9);
-  limb([17, 62, 24], [16, 2, 12], 9, 7);
-  limb([-13, 118, 0], [-17, 64, -12], 13, 9);
-  limb([-17, 64, -12], [-19, 8, -44], 9, 7);
-  // Trunk, neck and a small head that hangs forward.
-  limb([0, 116, 0], [0, 156, 6], 20, 24);
-  limb([0, 156, 6], [0, 184, 17], 26, 23);
-  limb([0, 194, 22], [0, 208, 38], 9, 8);
-  limb([0, 208, 38], [0, 216, 44], 13, 11);
-  // Long arms.
-  limb([28, 186, 16], [42, 140, 6], 9.5, 7);
-  limb([42, 140, 6], [40, 84, 30], 7, 5.5);
-  limb([-28, 186, 16], [-44, 142, 30], 9.5, 7);
-  limb([-44, 142, 30], [-38, 90, 58], 7, 5.5);
-  for (const [x, z] of [[40, 30], [-38, 58]] as const) for (let i = -1; i <= 2; i++) limb([x + i * 2.6, 84, z], [x + i * 4.4, 64, z + 6], 2.2, 1.1);
+  limb([15, 116, 0], [19, 62, 26], 18, 13);
+  limb([19, 62, 26], [17, 2, 14], 13, 9);
+  limb([-15, 116, 0], [-19, 64, -14], 18, 13);
+  limb([-19, 64, -14], [-21, 8, -48], 13, 9);
+  // A heavy trunk, bent forward, with the head hanging low between the shoulders.
+  lump(0, 120, 0, 31, 21, 22);
+  lump(0, 147, 5, 29, 30, 21, 0.15);
+  lump(0, 180, 15, 40, 31, 25, 0.35);
+  lump(0, 202, 21, 33, 14, 18, 0.5);
+  limb([0, 203, 26], [0, 213, 42], 14, 11);
+  lump(0, 219, 48, 12.5, 16.5, 14.5, 0.45);
+  lump(0, 209, 54, 8.5, 9, 9, 0.3);
+  // Arms that reach below the knees.
+  for (const [s, ez, hz] of [[1, 2, 34], [-1, 34, 64]] as const) {
+    lump(s * 41, 191, 17, 17, 16, 16);
+    limb([s * 43, 188, 17], [s * 54, 132, ez], 13.5, 9.5);
+    limb([s * 54, 132, ez], [s * 49, 72, hz], 10.5, 6.5);
+    lump(s * 48, 63, hz + 3, 6.5, 12, 8, -0.2);
+    for (let i = -1; i <= 2; i++) {
+      limb([s * 48 + i * 2.8, 57, hz + 6], [s * 48 + i * 4.6, 41, hz + 13], 2.5, 1.9);
+      limb([s * 48 + i * 4.6, 41, hz + 13], [s * 48 + i * 4.2, 28, hz + 8], 1.9, 0.9);
+    }
+  }
   const n = parts.reduce((k, g) => k + g.getAttribute('position').count, 0);
   const pos = new Float32Array(n * 3);
   let at = 0;

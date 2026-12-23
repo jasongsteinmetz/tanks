@@ -6,6 +6,8 @@ export const DT = 1 / TICK_RATE;
 export const SNAPSHOT_EVERY = 2;
 
 export const MATCH_SECONDS = 12 * 60;
+/** The last part of a versus match, played only when the score is level. */
+export const overtimeOf = (limit: number): number => Math.min(90, limit * 0.15);
 export const COMMAND_TANKS = 5;
 export const VERSUS_TARGET = 3;
 export const RESPAWN_SECONDS = 10;

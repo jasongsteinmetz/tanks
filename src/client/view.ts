@@ -7,6 +7,7 @@ import { City } from './gfx/city.ts';
 import { env } from './gfx/env.ts';
 import { Lights } from './gfx/lights.ts';
 import { Sky } from './gfx/sky.ts';
+import { Signs } from './gfx/signs.ts';
 import { Spectacle } from './gfx/spectacle.ts';
 import { type Quality, Stage, TIERS } from './gfx/stage.ts';
 import { Effects } from './gfx/effects.ts';
@@ -28,6 +29,7 @@ export class View {
   private readonly column = markerShape();
   private readonly columnMats = [markerMaterial(0xffa030), markerMaterial(0x30e090)];
   city: City | null = null;
+  signs: Signs | null = null;
   private readonly mats: TankMaterials;
   private readonly parked = new Map<string, TankModel[]>();
   private readonly sky: Sky;
@@ -59,6 +61,7 @@ export class View {
 
   /** Draws everything once that appears only later, so that its shaders are ready. */
   async warm(): Promise<void> {
+    if (this.blind) return;
     const { camera, scene } = this.stage;
     const shown: TankModel[] = [];
     const at = new THREE.Vector3(0, -1.4, -14).applyMatrix4(camera.matrixWorld);
@@ -88,6 +91,7 @@ export class View {
   load(world: World): City {
     if (this.city?.seed === world.seed) {
       this.city.renew(world);
+      this.signs?.renew();
       this.effects.load(world);
       return this.city;
     }
@@ -96,6 +100,8 @@ export class View {
     this.lights.beams.clear();
     this.city = new City(world, this.surfaces, this.lights);
     this.stage.scene.add(this.city.group);
+    this.signs = new Signs(world, this.surfaces, this.lights);
+    this.city.group.add(this.signs.mesh);
     this.effects.load(world);
     this.supplies = world.supplies.map((spot) => {
       const s = new Supply(spot.type, this.crates[spot.type]!, this.mats.armour, this.columnMats[spot.type]!, this.column);
@@ -130,6 +136,7 @@ export class View {
     camera.updateMatrixWorld();
     this.sky.update(camera);
     this.city?.update(camera);
+    this.signs?.update();
     this.lights.update(camera, dt);
     this.rain.update(camera, this.lights.sources);
     this.stage.aimSun(camera.position.x, camera.position.y, camera.position.z, this.moon);
