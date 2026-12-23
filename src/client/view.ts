@@ -33,6 +33,8 @@ export class View {
   signs: Signs | null = null;
   private readonly mats: TankMaterials;
   private readonly parked = new Map<string, TankModel[]>();
+  /** Tank models in the scene. */
+  private readonly tanks = new Set<TankModel>();
   private readonly sky: Sky;
   private readonly moon = new THREE.Vector3(-0.45, 0.8, 0.35).normalize();
 
@@ -119,12 +121,14 @@ export class View {
   tank(cls: TankClass, team: Team): TankModel {
     const t = this.parked.get(`${cls}/${team}`)?.pop() ?? new TankModel(cls, team, this.mats);
     t.reset();
+    this.tanks.add(t);
     this.stage.scene.add(t.root);
     return t;
   }
 
   park(t: TankModel): void {
     t.root.removeFromParent();
+    this.tanks.delete(t);
     const key = `${t.cls}/${t.team}`;
     const list = this.parked.get(key) ?? [];
     this.parked.set(key, list);
@@ -136,6 +140,8 @@ export class View {
     env.time.value += dt;
     env.camera.value.copy(camera.position);
     camera.updateMatrixWorld();
+    const zoom = Math.tan((camera.fov * Math.PI) / 360) / 0.6;
+    for (const t of this.tanks) t.detail(t.root.position.distanceTo(camera.position) * zoom);
     this.sky.update(camera);
     this.city?.update(camera);
     this.signs?.update();

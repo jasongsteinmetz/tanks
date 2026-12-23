@@ -184,30 +184,124 @@ export interface Template {
 export const PAINT = 0xff00ff;
 
 const CHUNK = 100;
+/** Small parts are only drawn nearby, so their tiles are smaller. */
+const NEAR_CHUNK = 50;
 
 interface Bin {
+  near: boolean;
   position: number[];
   normal: number[];
   color: number[];
   surf: number[];
   piv: number[];
+  index: number[];
+}
+
+/** Corners and triangles of one part of a template. */
+interface Share {
+  corners: number[];
+  index: number[];
+}
+
+/**
+ * Sorts the triangles of a template into large parts and small fittings, such as mirrors,
+ * bolts and twigs, and joins corners that are the same in every way.
+ */
+function split(g: THREE.BufferGeometry): { large: Share; small: Share } {
+  const names = ['position', 'normal', 'color', 'surf', 'pivot', 'blink'].map((n) => g.getAttribute(n));
+  const pos = names[0]!;
+  const same = new Map<string, number>();
+  const spot = new Map<string, number>();
+  const up: number[] = [];
+  const find = (i: number): number => {
+    while (up[i] !== i) i = up[i] = up[up[i]!]!;
+    return i;
+  };
+  const corner: number[] = [];
+  const place: number[] = [];
+  for (let i = 0; i < pos.count; i++) {
+    const at = [pos.getX(i), pos.getY(i), pos.getZ(i)].map((v) => Math.round(v * 1000)).join();
+    let p = spot.get(at);
+    if (p === undefined) {
+      spot.set(at, (p = up.length));
+      up.push(p);
+    }
+    place.push(p);
+    let key = '';
+    for (const a of names) for (let k = 0; k < a.itemSize; k++) key += Math.round(a.getComponent(i, k) * 1000) + ',';
+    const c = same.get(key);
+    if (c === undefined) same.set(key, i);
+    corner.push(c ?? i);
+  }
+  const order = g.index ? Array.from(g.index.array) : corner.map((_, i) => i);
+  // Triangles that share a corner belong to the same part.
+  for (let i = 0; i < order.length; i += 3) {
+    const a = find(place[order[i]!]!);
+    up[find(place[order[i + 1]!]!)] = a;
+    up[find(place[order[i + 2]!]!)] = a;
+  }
+  const box = new Map<number, number[]>();
+  place.forEach((p, i) => {
+    const r = find(p);
+    let b = box.get(r);
+    if (!b) box.set(r, (b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]));
+    for (let k = 0; k < 3; k++) {
+      const v = pos.getComponent(i, k);
+      b[k] = Math.min(b[k]!, v);
+      b[k + 3] = Math.max(b[k + 3]!, v);
+    }
+  });
+  const little = new Map<number, boolean>();
+  for (const [r, b] of box) {
+    const size = [b[3]! - b[0]!, b[4]! - b[1]!, b[5]! - b[2]!].sort((x, y) => y - x);
+    little.set(r, size[0]! < 0.6 || size[1]! < 0.12);
+  }
+  const large: Share = { corners: [], index: [] };
+  const small: Share = { corners: [], index: [] };
+  const given = new Map<number, number>();
+  for (let i = 0; i < order.length; i += 3) {
+    const share = little.get(find(place[order[i]!]!)) ? small : large;
+    for (let k = 0; k < 3; k++) {
+      const c = corner[order[i + k]!]!;
+      let n = given.get(c);
+      if (n === undefined) {
+        given.set(c, (n = share.corners.length));
+        share.corners.push(c);
+      }
+      share.index.push(n);
+    }
+  }
+  return { large, small };
 }
 
 /** Collects copies of templates, sorted into tiles of the map. */
 export class PieceBins {
   private readonly bins = new Map<string, Bin>();
+  private readonly shares = new Map<Template, { large: Share; small: Share }>();
   private readonly v = new THREE.Vector3();
   private readonly n = new THREE.Vector3();
-  private readonly c = new THREE.Vector3();
   private readonly nm = new THREE.Matrix3();
+  private readonly foot = new THREE.Vector3();
+  private readonly c = new THREE.Vector3();
   private readonly tint = new THREE.Color();
 
-  place(t: Template, m: THREE.Matrix4, id: number, paint: number, rnd: number): void {
-    const { v, n, c, nm, tint } = this;
-    c.setFromMatrixPosition(m);
-    const key = `${Math.floor(c.x / CHUNK)},${Math.floor(c.z / CHUNK)}`;
+  /** Adds a copy. A `little` one counts as a fitting as a whole. */
+  place(t: Template, m: THREE.Matrix4, id: number, paint: number, rnd: number, little = false): void {
+    let s = this.shares.get(t);
+    if (!s) this.shares.set(t, (s = split(t.geometry)));
+    this.foot.setFromMatrixPosition(m);
+    this.nm.getNormalMatrix(m);
+    this.tint.set(paint);
+    if (s.large.index.length) this.copy(t, s.large, little, m, id, rnd);
+    if (s.small.index.length) this.copy(t, s.small, true, m, id, rnd);
+  }
+
+  private copy(t: Template, share: Share, near: boolean, m: THREE.Matrix4, id: number, rnd: number): void {
+    const { v, n, c, nm, tint, foot } = this;
+    const size = near ? NEAR_CHUNK : CHUNK;
+    const key = `${near},${Math.floor(foot.x / size)},${Math.floor(foot.z / size)}`;
     let bin = this.bins.get(key);
-    if (!bin) this.bins.set(key, (bin = { position: [], normal: [], color: [], surf: [], piv: [] }));
+    if (!bin) this.bins.set(key, (bin = { near, position: [], normal: [], color: [], surf: [], piv: [], index: [] }));
     const g = t.geometry;
     const pos = g.getAttribute('position');
     const nor = g.getAttribute('normal');
@@ -215,12 +309,12 @@ export class PieceBins {
     const srf = g.getAttribute('surf');
     const pvt = g.getAttribute('pivot');
     const blk = g.getAttribute('blink');
-    nm.getNormalMatrix(m);
-    tint.set(paint);
-    const foot = c.clone();
+    const first = bin.position.length / 3;
+    for (const k of share.index) bin.index.push(first + k);
+    c.copy(foot);
     let last = -1;
     let part = rnd;
-    for (let i = 0; i < pos.count; i++) {
+    for (const i of share.corners) {
       v.fromBufferAttribute(pos, i).applyMatrix4(m);
       n.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
       bin.position.push(v.x, v.y, v.z);
@@ -235,16 +329,14 @@ export class PieceBins {
           part = (Math.abs(Math.sin(id2 * 91.7 + rnd * 17)) * 43758.5) % 1;
           c.fromBufferAttribute(pvt, i).applyMatrix4(m);
         }
-        bin.piv.push(c.x, c.y, c.z, id);
-      } else {
-        bin.piv.push(foot.x, foot.y, foot.z, id);
       }
+      bin.piv.push(c.x, c.y, c.z, id);
       bin.surf.push(srf.getX(i) * 255, srf.getY(i) * 255, blk.getX(i) * 16, (t.loose ? part : rnd) * 255);
     }
   }
 
-  build(material: THREE.Material): THREE.Mesh[] {
-    const out: THREE.Mesh[] = [];
+  build(material: THREE.Material): { large: THREE.Mesh[]; near: THREE.Mesh[] } {
+    const out = { large: [] as THREE.Mesh[], near: [] as THREE.Mesh[] };
     for (const b of this.bins.values()) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b.position), 3));
@@ -252,15 +344,17 @@ export class PieceBins {
       g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(b.color), 4, true));
       g.setAttribute('surf', new THREE.BufferAttribute(new Uint8Array(b.surf), 4, true));
       g.setAttribute('piv', new THREE.BufferAttribute(new Float32Array(b.piv), 4));
+      g.setIndex(new THREE.BufferAttribute(new Uint32Array(b.index), 1));
       g.computeBoundingSphere();
       // Broken pieces may lie outside the tile.
       g.boundingSphere!.radius += 12;
       const mesh = new THREE.Mesh(g, material);
-      mesh.castShadow = true;
+      mesh.castShadow = !b.near;
       mesh.receiveShadow = true;
-      out.push(mesh);
+      out[b.near ? 'near' : 'large'].push(mesh);
     }
     this.bins.clear();
+    this.shares.clear();
     return out;
   }
 }

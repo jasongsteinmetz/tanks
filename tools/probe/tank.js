@@ -1,0 +1,1 @@
+(() => { const m = window.tanks.view.tank(0, 0); const n = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3; const p = m.parts; const o = JSON.stringify({ hull: n(p.hull), turret: n(p.turret), gun: n(p.gun), wheel: n(p.wheel), wheels: m.wheels?.count, track: n(p.track) }); window.tanks.view.park(m); return o; })()

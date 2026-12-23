@@ -96,7 +96,9 @@ export class City {
     };
     add(still.build(facadeMaterial(s, null)), 620);
     add(falling.build(facadeMaterial(s, this.state)), 420);
-    add(pieces.build(propMaterial(s, this.state)), 300);
+    const props = pieces.build(propMaterial(s, this.state));
+    add(props.large, 300);
+    add(props.near, 75);
     this.group.add(this.glow(), this.cones(s));
     this.grass(s);
   }
@@ -135,7 +137,7 @@ export class City {
     const drop = (x: number, z: number, size: number, sink: number): void => {
       q.setFromEuler(new THREE.Euler(r.range(-0.7, 0.7), r.range(0, 6.3), r.range(-0.7, 0.7)));
       m.compose(new THREE.Vector3(x, this.world.terrain(x, z) - sink * size, z), q, new THREE.Vector3(size, size, size));
-      pieces.place(r.next() < 0.86 ? chunks[r.int(6)]! : chunks[6 + r.int(2)]!, m, this.rubbleEntry, 0, r.next());
+      pieces.place(r.next() < 0.86 ? chunks[r.int(6)]! : chunks[6 + r.int(2)]!, m, this.rubbleEntry, 0, r.next(), size < 0.8);
     };
     for (const h of this.world.mounds) {
       if (h.building >= 0) continue;

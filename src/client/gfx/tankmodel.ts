@@ -43,6 +43,9 @@ export interface TankParts {
   gun: THREE.BufferGeometry;
   wheel: THREE.BufferGeometry;
   track: THREE.BufferGeometry;
+  /** Plain versions for tanks that are far away. */
+  wheelFar: THREE.BufferGeometry;
+  trackFar: THREE.BufferGeometry;
   look: Look;
   /** Wheel centres along the hull, and the ends of the track loop. */
   wheelZ: number[];
@@ -265,6 +268,9 @@ function build(cls: TankClass, team: Team): TankParts {
     }
   }
   const wheel = m.build();
+  m.cyl([0, 0, 0], wr, wr, tw * 0.88, 'x', rubber, 12);
+  for (const s of [-1, 1]) m.cyl([s * tw * 0.445, 0, 0], wr * 0.78, wr * 0.7, 0.03, 'x', { color: scale(look.body, 0.75), rough: 0.7, metal: 0.4 }, 10);
+  const wheelFar = m.build();
 
   const thick = 0.07;
   const wheelY = wr + thick;
@@ -281,12 +287,16 @@ function build(cls: TankClass, team: Team): TankParts {
   for (let i = 0; i < links; i++) {
     const z = (i + 0.5) * pitch;
     m.box([0, 0.012, z], [tw * 0.97, 0.045, pitch * 0.9], { color: 0x2b2724, rough: 0.6, metal: 0.75 }, undefined, 0.01);
-    for (const s of [-1, 1]) m.box([s * tw * 0.23, 0.048, z], [tw * 0.36, 0.04, pitch * 0.42], rubber, undefined, 0.012);
-    m.box([0, -0.05, z], [0.05, 0.09, pitch * 0.4], { color: 0x3a3532, rough: 0.5, metal: 0.8 }, undefined, 0.012);
+    for (const s of [-1, 1]) m.box([s * tw * 0.23, 0.048, z], [tw * 0.36, 0.04, pitch * 0.42], rubber, undefined, 0);
+    m.box([0, -0.05, z], [0.05, 0.09, pitch * 0.4], { color: 0x3a3532, rough: 0.5, metal: 0.8 }, undefined, 0);
     for (const s of [-1, 1]) m.cyl([s * tw * 0.45, 0.01, z + pitch * 0.5], 0.026, 0.026, tw * 0.1, 'x', steel, 6);
   }
   const track = m.build();
-  return { hull, turret, gun, wheel, track, look, wheelZ, wheelY, trackX: hx - tw / 2, front, rear, loop, lamps, exhausts };
+  for (let i = 0; i < links; i++) m.box([0, 0.024, (i + 0.5) * pitch], [tw * 0.97, 0.06, pitch * (i % 2 ? 0.86 : 0.7)], { color: 0x2b2724, rough: 0.6, metal: 0.75 }, undefined, 0);
+  const trackFar = m.build();
+  // The strip is bent around the wheels while drawing, so its real outline is that of the running gear.
+  for (const g of [track, trackFar]) g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.6, 0), hz + 1);
+  return { hull, turret, gun, wheel, track, wheelFar, trackFar, look, wheelZ, wheelY, trackX: hx - tw / 2, front, rear, loop, lamps, exhausts };
 }
 
 function scale(hex: number, k: number): number {
@@ -447,7 +457,9 @@ export class TankModel {
   readonly team: Team;
   private readonly mats: TankMaterials;
   private readonly wheels: THREE.InstancedMesh;
-  private readonly tracks: { mesh: THREE.Mesh; row: number; data: Float32Array }[] = [];
+  private readonly wheelsFar: THREE.InstancedMesh;
+  private readonly tracks: { mesh: THREE.Mesh; far: THREE.Mesh; row: number; data: Float32Array; whole: boolean }[] = [];
+  private plain = false;
   private readonly meshes: THREE.Object3D[] = [];
   private readonly wheelY: number[][];
   private readonly turned = [0, 0];
@@ -479,23 +491,35 @@ export class TankModel {
 
     const count = parts.wheelZ.length;
     // Road wheels plus the two end wheels on each side.
-    this.wheels = new THREE.InstancedMesh(parts.wheel, mat, (count + 2) * 2);
-    this.wheels.castShadow = true;
-    this.wheels.receiveShadow = true;
-    this.wheels.frustumCulled = false;
-    this.meshes.push(this.wheels);
-    this.root.add(this.wheels);
+    const gear = (g: THREE.BufferGeometry): THREE.InstancedMesh => {
+      const o = new THREE.InstancedMesh(g, mat, (count + 2) * 2);
+      o.castShadow = true;
+      o.receiveShadow = true;
+      o.boundingSphere = parts.track.boundingSphere!.clone();
+      this.meshes.push(o);
+      this.root.add(o);
+      return o;
+    };
+    this.wheels = gear(parts.wheel);
+    this.wheelsFar = gear(parts.wheelFar);
+    this.wheelsFar.instanceMatrix = this.wheels.instanceMatrix;
+    this.wheelsFar.visible = false;
     this.wheelY = [parts.wheelZ.map(() => parts.wheelY), parts.wheelZ.map(() => parts.wheelY)];
 
     for (let side = 0; side < 2; side++) {
       const row = mats.take();
       const data = mats.shapes.subarray(row * PATH * 4, (row + 1) * PATH * 4);
-      const o = mesh(parts.track, hides ? mats.trackCloaked : mats.track);
-      Object.assign(o.userData, { row, loop: parts.loop, roll: 0 });
-      o.frustumCulled = false;
-      o.position.x = (side ? -1 : 1) * parts.trackX;
-      this.root.add(o);
-      this.tracks.push({ mesh: o, row, data });
+      const strip = (g: THREE.BufferGeometry): THREE.Mesh => {
+        const o = mesh(g, hides ? mats.trackCloaked : mats.track);
+        Object.assign(o.userData, { row, loop: parts.loop, roll: 0 });
+        o.position.x = (side ? -1 : 1) * parts.trackX;
+        this.root.add(o);
+        return o;
+      };
+      const near = strip(parts.track);
+      const far = strip(parts.trackFar);
+      far.visible = false;
+      this.tracks.push({ mesh: near, far, row, data, whole: true });
     }
     this.suspend(null, 0);
     this.spin(0, 0);
@@ -532,14 +556,31 @@ export class TankModel {
   spin(left: number, right: number): void {
     this.turned[0]! += left;
     this.turned[1]! += right;
-    this.tracks[0]!.mesh.userData.roll = this.turned[0]!;
-    this.tracks[1]!.mesh.userData.roll = this.turned[1]!;
+    this.tracks.forEach((t, i) => (t.mesh.userData.roll = t.far.userData.roll = this.turned[i]!));
   }
 
   /** A broken track disappears from its wheels. */
   setTracks(left: boolean, right: boolean): void {
-    this.tracks[0]!.mesh.visible = left;
-    this.tracks[1]!.mesh.visible = right;
+    this.tracks[0]!.whole = left;
+    this.tracks[1]!.whole = right;
+    this.show();
+  }
+
+  /** Uses plain wheels and tracks when the tank looks small. `dist` already counts the sight's magnification. */
+  detail(dist: number): void {
+    const plain = dist > (this.plain ? 30 : 34);
+    if (plain === this.plain) return;
+    this.plain = plain;
+    this.show();
+  }
+
+  private show(): void {
+    this.wheels.visible = !this.plain;
+    this.wheelsFar.visible = this.plain;
+    for (const t of this.tracks) {
+      t.mesh.visible = t.whole && !this.plain;
+      t.far.visible = t.whole && this.plain;
+    }
   }
 
   kick(): void {
@@ -581,6 +622,7 @@ export class TankModel {
   dispose(): void {
     this.root.removeFromParent();
     this.wheels.dispose();
+    this.wheelsFar.dispose();
     for (const t of this.tracks) this.mats.give(t.row);
   }
 }
