@@ -294,7 +294,7 @@ export class City {
         pieces.place(home ? bulb : tube, m, entry, 0, rnd);
         const color = home ? 0xffb468 : 0xcfe4ff;
         const source = lights.add(x, y - 0.3, z, color, 0, home ? 13 : 19);
-        this.lamps.push({ solid: 0, building: b.id, source, code: Blink.Neon, rnd, power: home ? 24 : 60 });
+        this.lamps.push({ solid: 0, building: b.id, source, code: Blink.Neon, rnd, power: home ? 15 : 55 });
       }
     }
   }

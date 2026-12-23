@@ -2,7 +2,7 @@
   "name": "tanks",
   "version": "0.1.0",
   "private": true,
-  "description": "Caleb's Tank Game",
+  "description": "Tank combat in a burning city, in the browser",
   "type": "module",
   "engines": {
     "node": ">=24"

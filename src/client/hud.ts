@@ -410,7 +410,11 @@ export class Hud {
     const off = hide || v.z > 1 || Math.abs(v.x) > 1.2 || Math.abs(v.y) > 1.2;
     c.style('visibility', off ? 'hidden' : 'visible');
     if (off) return false;
-    c.style('transform', `translate(${((v.x * 0.5 + 0.5) * innerWidth).toFixed(1)}px, ${((0.5 - v.y * 0.5) * innerHeight).toFixed(1)}px)`);
+    const x = v.x * 0.5 * innerWidth;
+    const y = -v.y * 0.5 * innerHeight;
+    c.style('transform', `translate(${(x + innerWidth / 2).toFixed(1)}px, ${(y + innerHeight / 2).toFixed(1)}px)`);
+    // Names step back where the player is aiming.
+    c.style('opacity', clamp((Math.hypot(x * 0.6, y - 12) - 20) / 60, 0.22, 1).toFixed(2));
     return true;
   }
 

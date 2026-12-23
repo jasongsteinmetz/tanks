@@ -56,6 +56,8 @@ async function run(name, query, steps) {
     }), Number(arg));
     else if (cmd === 'shot') await page.screenshot({ path: `shots/${name}${arg ? `-${arg}` : n++ ? `-${n}` : ''}.png`, timeout: 90000 }).catch((e) => console.log(e.message));
     else if (cmd === 'key') await page.keyboard.press(arg);
+    else if (cmd === 'press') await page.keyboard.down(arg);
+    else if (cmd === 'release') await page.keyboard.up(arg);
     else if (cmd === 'hold') await page.evaluate((k) => window.tanks.input.hold(k, true), arg);
     else if (cmd === 'up') await page.evaluate((k) => window.tanks.input.hold(k, false), arg);
     else if (cmd === 'turn') await page.evaluate(([x, y]) => { window.tanks.input.dx += x; window.tanks.input.dy += y; }, arg.split(' ').map(Number));
