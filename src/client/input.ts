@@ -1,0 +1,142 @@
+// Keyboard and mouse. Nothing uses Ctrl, because the browser keeps many Ctrl shortcuts.
+
+import { Btn } from '../shared/config.ts';
+
+const HELD: Record<string, number> = {
+  KeyW: Btn.Forward, ArrowUp: Btn.Forward, KeyS: Btn.Back, ArrowDown: Btn.Back, KeyA: Btn.Left, ArrowLeft: Btn.Left, KeyD: Btn.Right, ArrowRight: Btn.Right,
+  Space: Btn.Mg, ShiftLeft: Btn.Surge, ShiftRight: Btn.Surge, KeyE: Btn.Repair, KeyF: Btn.Smoke,
+};
+/** Keys that do something once, handled by the game. */
+export type Key = 'escape' | 'ping' | 'say' | 'scores' | 'ap' | 'he' | 'lights' | 'debug' | number;
+const ONCE: Record<string, Key> = { Escape: 'escape', KeyQ: 'ping', KeyC: 'say', Tab: 'scores', Digit1: 'ap', Digit2: 'he', KeyL: 'lights', F3: 'debug' };
+
+export class Input {
+  /** Look movement since the last read, in pixels. */
+  dx = 0;
+  dy = 0;
+  wheel = 0;
+  sight = false;
+  he = false;
+  lights = true;
+  enabled = false;
+  /** While the message menu is open, digits choose a line. */
+  picking = false;
+  onKey: (k: Key, down: boolean) => void = () => {};
+  /** The browser took the mouse away, for example with Escape. */
+  onRelease: () => void = () => {};
+  private readonly keys = new Set<string>();
+  private fire = false;
+  private readonly canvas: HTMLCanvasElement;
+  private grabbedAt = 0;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    addEventListener('keydown', (e) => this.key(e, true));
+    addEventListener('keyup', (e) => this.key(e, false));
+    addEventListener('blur', () => this.clear());
+    canvas.addEventListener('mousedown', (e) => {
+      if (!this.enabled) return;
+      e.preventDefault();
+      if (!this.grabbed) {
+        this.grab();
+        return;
+      }
+      if (e.button === 0) this.fire = true;
+      if (e.button === 2) this.sight = true;
+    });
+    addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.fire = false;
+      if (e.button === 2) this.sight = false;
+    });
+    addEventListener('mousemove', (e) => {
+      if (!this.enabled || !this.grabbed) return;
+      // Some browsers report one huge step just after the mouse was taken.
+      if (Math.abs(e.movementX) > 600 || Math.abs(e.movementY) > 600) return;
+      this.dx += e.movementX;
+      this.dy += e.movementY;
+    });
+    addEventListener('contextmenu', (e) => this.enabled && e.preventDefault());
+    canvas.addEventListener('wheel', (e) => {
+      if (!this.enabled) return;
+      e.preventDefault();
+      this.wheel += Math.sign(e.deltaY);
+    }, { passive: false });
+    document.addEventListener('pointerlockchange', () => {
+      if (this.grabbed) this.grabbedAt = performance.now();
+      else if (this.enabled && this.grabbedAt) this.onRelease();
+      if (!this.grabbed) this.clear();
+    });
+  }
+
+  get grabbed(): boolean {
+    return document.pointerLockElement === this.canvas;
+  }
+
+  grab(): void {
+    if (this.grabbed) return;
+    try {
+      // The promise form fails when the player presses Escape and clicks again quickly.
+      void Promise.resolve(this.canvas.requestPointerLock() as unknown as Promise<void> | undefined).catch(() => {});
+    } catch {
+      // Without the mouse lock the game can still be driven with the keyboard.
+    }
+  }
+
+  release(): void {
+    this.grabbedAt = 0;
+    if (this.grabbed) document.exitPointerLock();
+  }
+
+  clear(): void {
+    this.keys.clear();
+    this.fire = false;
+    this.sight = false;
+  }
+
+  private key(e: KeyboardEvent, down: boolean): void {
+    if (!this.enabled || (e.target as HTMLElement | null)?.tagName === 'INPUT') return;
+    if (this.picking && down && /^Digit[1-9]$/.test(e.code)) {
+      e.preventDefault();
+      if (!e.repeat) this.onKey(Number(e.code.slice(5)), true);
+      return;
+    }
+    const held = HELD[e.code];
+    const once = ONCE[e.code];
+    if (held === undefined && once === undefined) return;
+    // Leave the browser's own shortcuts alone.
+    if (e.ctrlKey || e.metaKey) {
+      this.keys.delete(e.code);
+      return;
+    }
+    e.preventDefault();
+    if (e.repeat) return;
+    if (held !== undefined) {
+      if (down) this.keys.add(e.code);
+      else this.keys.delete(e.code);
+      return;
+    }
+    if (down && once === 'ap') this.he = false;
+    if (down && once === 'he') this.he = true;
+    if (down && once === 'lights') this.lights = !this.lights;
+    this.onKey(once!, down);
+  }
+
+  /** Bits for the match. */
+  buttons(): number {
+    let b = 0;
+    for (const k of this.keys) b |= HELD[k]!;
+    if (this.fire) b |= Btn.Fire;
+    if (this.sight) b |= Btn.Sight;
+    if (this.lights) b |= Btn.Lights;
+    if (this.he) b |= Btn.He;
+    return b;
+  }
+
+  /** For automated checks, which cannot hold real keys in every window. */
+  hold(code: string, down: boolean): void {
+    if (code === 'Fire') this.fire = down;
+    else if (code === 'Sight') this.sight = down;
+    else if (down) this.keys.add(code);
+    else this.keys.delete(code);
+  }
+}

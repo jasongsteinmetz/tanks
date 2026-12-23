@@ -9,9 +9,10 @@ import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
 import { ssr } from 'three/addons/tsl/display/SSRNode.js';
 import {
-  colorToDirection, directionToColor, dot, float, Fn, fract, int, metalness, mix, mrt, normalView, output, pass, renderOutput, roughness, sample, saturate, screenUV, sin, smoothstep, uniform, vec2, vec3, vec4, velocity,
+  convertToTexture, dot, float, Fn, fract, int, metalness, mix, mrt, normalView, output, pass, renderOutput, packNormalToRGB, roughness, sample, saturate, screenUV, sin, smoothstep, uniform, unpackRGBToNormal, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
 import { env } from './env.ts';
+import { setExtraTargets } from './overlay.ts';
 
 export type Quality = 0 | 1 | 2 | 3;
 
@@ -61,7 +62,7 @@ export class Stage {
     this.renderer.toneMapping = THREE.AgXToneMapping;
     this.renderer.toneMappingExposure = 1.9;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.scene.add(this.sun, this.sun.target, this.hemisphere);
     const c = this.sun.shadow.camera;
     c.left = c.bottom = -70;
@@ -106,8 +107,9 @@ export class Stage {
     const { camera } = this;
     const scenePass = pass(this.scene, camera);
     const rich = t.ao || t.ssr || t.blur;
+    setExtraTargets(rich);
     if (rich) {
-      const targets = mrt({ output, normal: directionToColor(normalView), info: vec4(roughness, metalness, 0, 1), velocity });
+      const targets = mrt({ output, normal: packNormalToRGB(normalView), info: vec4(roughness, metalness, 0, 1), velocity });
       // Smoke and rain must leave the values of the surface behind them alone.
       for (const name of ['normal', 'info', 'velocity']) targets.setBlendMode(name, new THREE.BlendMode(THREE.NormalBlending));
       scenePass.setMRT(targets);
@@ -118,7 +120,7 @@ export class Stage {
     if (rich) {
       const depth = scenePass.getTextureNode('depth');
       const packed = scenePass.getTextureNode('normal');
-      const normal = sample((uv) => colorToDirection(packed.sample(uv)));
+      const normal = sample((uv) => unpackRGBToNormal(packed.sample(uv)));
       const info = scenePass.getTextureNode('info');
       if (t.ao) {
         const shade = ao(depth, normal, camera);
@@ -138,7 +140,7 @@ export class Stage {
         const r = mirror.getTextureNode();
         color = vec4(color.rgb.add(r.rgb.mul(fresnel).mul(wet).mul(1.5)), 1);
       }
-      if (t.blur) color = motionBlur(color, scenePass.getTextureNode('velocity').xy.mul(0.45), int(6));
+      if (t.blur) color = motionBlur(convertToTexture(color), scenePass.getTextureNode('velocity').xy.mul(0.45), int(6));
     }
     if (this.quality >= 2) color = mix(color, dof(color, scenePass.getViewZNode(), this.focusDistance, float(90), float(1.6)) as unknown as THREE.Node<'vec4'>, this.sight) as THREE.Node<'vec4'>;
     const glow = bloom(color, 0.42, 0.55, 0.85);

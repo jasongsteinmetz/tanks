@@ -6,14 +6,26 @@ import { clamp, hashInt, lerp, smoothstep } from '../../shared/math.ts';
 const fade = (t: number): number => t * t * (3 - 2 * t);
 const wrap = (v: number, n: number): number => ((v % n) + n) % n;
 
-/** Value noise that repeats every `period` cells. */
+const GRAD = Array.from({ length: 64 }, (_, i) => [Math.cos((i / 64) * Math.PI * 2), Math.sin((i / 64) * Math.PI * 2)] as const);
+
+/** Gradient noise from 0 to 1 that repeats every `period` cells. */
 export function tileNoise(x: number, y: number, period: number, seed: number): number {
   const xi = Math.floor(x);
   const yi = Math.floor(y);
-  const u = fade(x - xi);
-  const v = fade(y - yi);
-  const at = (i: number, j: number): number => hashInt(wrap(i, period), wrap(j, period), seed) / 4294967296;
-  return lerp(lerp(at(xi, yi), at(xi + 1, yi), u), lerp(at(xi, yi + 1), at(xi + 1, yi + 1), u), v);
+  const fx = x - xi;
+  const fy = y - yi;
+  const u = fade(fx);
+  const v = fade(fy);
+  const x0 = wrap(xi, period);
+  const x1 = wrap(xi + 1, period);
+  const y0 = wrap(yi, period);
+  const y1 = wrap(yi + 1, period);
+  const at = (i: number, j: number, dx: number, dy: number): number => {
+    const g = GRAD[hashInt(i, j, seed) & 63]!;
+    return g[0] * dx + g[1] * dy;
+  };
+  const n = lerp(lerp(at(x0, y0, fx, fy), at(x1, y0, fx - 1, fy), u), lerp(at(x0, y1, fx, fy - 1), at(x1, y1, fx - 1, fy - 1), u), v);
+  return clamp(0.5 + n * 0.85, 0, 1);
 }
 
 /** Layered noise over the unit square, starting at `freq` cells across. */
@@ -116,8 +128,8 @@ export function makeSurfaces(): Surfaces {
   const noise = paint(512, false, (u, v) => {
     const bend = 0.05 * (tileFbm(u, v, 6, 3, 90) - 0.5);
     return [
-      smoothstep(0.2, 0.8, tileFbm(u, v, 4, 6, 1)),
-      smoothstep(0.2, 0.8, tileFbm(u, v, 16, 5, 2)),
+      smoothstep(0.26, 0.74, tileFbm(u, v, 4, 6, 1)),
+      smoothstep(0.26, 0.74, tileFbm(u, v, 16, 5, 2)),
       1 - smoothstep(0, 0.055, cracks(u + bend, v - bend, 7, 3) + 0.05 * tileFbm(u, v, 8, 2, 4)),
       tileFbm(u, v, 96, 2, 5),
     ];
@@ -125,7 +137,7 @@ export function makeSurfaces(): Surfaces {
   const asphalt = relief(512, 5, (u, v) => {
     const stones = 1 - smoothstep(0, 0.65, cracks(u, v, 80, 8));
     const crack = 1 - smoothstep(0, 0.05, cracks(u + 0.03 * tileNoise(u * 9, v * 9, 9, 6), v, 5, 9));
-    return clamp(0.62 - stones * 0.3 + 0.2 * tileFbm(u, v, 40, 2, 7) - crack * 0.5, 0, 1);
+    return clamp(0.62 - stones * 0.3 + 0.2 * tileFbm(u, v, 40, 2, 7) - crack * 0.22, 0, 1);
   });
   const concrete = relief(512, 3.2, (u, v) => {
     const pits = smoothstep(0.72, 0.86, tileNoise(u * 70, v * 70, 70, 13));

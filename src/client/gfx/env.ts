@@ -17,4 +17,6 @@ export const env = {
   fogDensity: uniform(0.0085),
   /** 0 with the city lit, 1 once most of it has gone dark. */
   dark: uniform(0),
+  /** The player's tank, which presses grass down. */
+  tank: uniform(new THREE.Vector3(0, -100, 0)),
 };

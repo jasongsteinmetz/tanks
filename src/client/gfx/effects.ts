@@ -1,0 +1,399 @@
+// Shots, hits, blasts, fires and dust, built from particles, marks, chunks and lights.
+
+import * as THREE from 'three/webgpu';
+import { positionGeometry, saturate, uniform } from 'three/tsl';
+import { Outcome } from '../../shared/ballistics.ts';
+import { GRAVITY, Shell, SHELLS, type TankClass, Team } from '../../shared/config.ts';
+import { Met, type SmokeInfo } from '../../shared/events.ts';
+import type { GunRay } from '../../shared/tank.ts';
+import { type Building, Kind, type World } from '../../shared/world.ts';
+import { env } from './env.ts';
+import type { Lights, LightSource } from './lights.ts';
+import { Mark, Marks } from './marks.ts';
+import { overlay } from './overlay.ts';
+import { Look, Particles } from './particles.ts';
+import type { Surfaces } from './textures.ts';
+
+const rand = (a: number, b: number): number => a + Math.random() * (b - a);
+const spread = (k: number): number => (Math.random() - 0.5) * 2 * k;
+
+type Rgb = readonly [number, number, number];
+const SMOKE: Rgb = [0.55, 0.53, 0.5];
+const DARK_SMOKE: Rgb = [0.13, 0.12, 0.115];
+const DUST: Rgb = [0.75, 0.66, 0.54];
+const HOT: Rgb = [3.2, 1.7, 0.55];
+
+/** A shell in flight, as it is drawn. */
+export interface FlyingShell {
+  id: number;
+  own: boolean;
+  type: Shell;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  age: number;
+  done: boolean;
+  mesh: THREE.Mesh;
+  light: LightSource;
+}
+
+interface Fire {
+  x: number;
+  y: number;
+  z: number;
+  size: number;
+  until: number;
+  light: LightSource;
+  owed: number;
+  phase: number;
+}
+
+export class Effects {
+  readonly group = new THREE.Group();
+  readonly particles: Particles;
+  readonly marks: Marks;
+  readonly shells: FlyingShell[] = [];
+  /** Share of the usual particle numbers, lower on slow machines. Never applied to smoke screens. */
+  amount = 1;
+  private readonly lights: Lights;
+  private readonly fires = new Set<Fire>();
+  private readonly spare: THREE.Mesh[] = [];
+  private readonly tracer: THREE.BufferGeometry;
+  private world: World | null = null;
+  private readonly eye = new THREE.Vector3();
+  private readonly tint = new THREE.Color();
+
+  constructor(s: Surfaces, lights: Lights) {
+    this.lights = lights;
+    this.particles = new Particles(s);
+    this.marks = new Marks(s);
+    this.group.add(this.particles.group, this.marks.group);
+    const g = new THREE.CylinderGeometry(0.02, 0.085, 5, 8, 1, false);
+    g.rotateX(Math.PI / 2);
+    g.translate(0, 0, -2.5);
+    this.tracer = g;
+  }
+
+  load(world: World): void {
+    this.world = world;
+    for (const f of this.fires) this.lights.sources.delete(f.light);
+    this.fires.clear();
+    for (const s of this.shells) this.retire(s);
+    this.shells.length = 0;
+    for (const f of world.fires) this.fire(f.x, world.terrain(f.x, f.z) + 0.2, f.z, f.size, Infinity);
+  }
+
+  private far(x: number, y: number, z: number): number {
+    return Math.hypot(this.eye.x - x, this.eye.y - y, this.eye.z - z);
+  }
+
+  private count(n: number, dist: number): number {
+    return Math.max(1, Math.round(n * this.amount * (dist > 120 ? 0.45 : 1)));
+  }
+
+  // ---- shooting ----
+
+  muzzle(r: GunRay, cls: TankClass, ground: number): void {
+    const k = cls === 2 ? 0.55 : cls === 5 || cls === 3 ? 1.25 : 1;
+    const p = this.particles;
+    const { x, y, z, dx, dy, dz } = r;
+    const d = this.far(x, y, z);
+    this.lights.flash(x + dx * 1.5, y + dy * 1.5 + 0.5, z + dz * 1.5, 0xffb060, 4200 * k, 85, 0.16);
+    p.add({ x: x + dx * 0.9, y: y + dy * 0.9, z: z + dz * 0.9, life: 0.11, size: 3.4 * k, grow: 5.5 * k, look: Look.Flash, color: [7, 4.2, 1.9] });
+    for (let i = this.count(9, d); i > 0; i--) {
+      const v = rand(14, 46) * k;
+      p.add({ x: x + dx * 0.4, y: y + dy * 0.4, z: z + dz * 0.4, vx: dx * v + spread(3), vy: dy * v + spread(3), vz: dz * v + spread(3), drag: 9, life: rand(0.14, 0.3), size: 0.5 * k, grow: rand(1.4, 2.6) * k, look: Look.Fire, color: [2.6, 2.1, 1.7] });
+    }
+    // Side jets from the brake.
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) p.add({ x: x - dx * 0.2, y, z: z - dz * 0.2, vx: dz * s * rand(8, 20), vy: spread(2), vz: -dx * s * rand(8, 20), drag: 10, life: rand(0.1, 0.22), size: 0.3 * k, grow: 1.4 * k, look: Look.Fire, color: [2.4, 1.8, 1.3] });
+    for (let i = this.count(26, d); i > 0; i--) {
+      const v = rand(25, 85);
+      p.add({ x, y, z, vx: dx * v + spread(9), vy: dy * v + spread(7) + 2, vz: dz * v + spread(9), drag: 2.4, fall: 11, life: rand(0.25, 0.9), size: 0.022, grow: 0.022, look: Look.Spark, color: HOT, floor: ground });
+    }
+    for (let i = this.count(12, d); i > 0; i--) {
+      const v = rand(3, 24) * k;
+      p.add({ x: x + dx, y: y + dy, z: z + dz, vx: dx * v + spread(2.2), vy: dy * v + rand(0, 1.6), vz: dz * v + spread(2.2), drag: 3.2, fall: -0.25, life: rand(1.6, 3.8), size: 0.7 * k, grow: rand(2.6, 4.6) * k, look: Look.Smoke, color: SMOKE, alpha: 0.38, glow: 0.9 });
+    }
+    // The pressure wave lifts water and dust off the street.
+    if (y - ground < 5) {
+      for (let i = this.count(22, d); i > 0; i--) {
+        const a = Math.random() * Math.PI * 2;
+        const out = rand(5, 13);
+        p.add({ x: x + Math.cos(a) * 1.4, y: ground + 0.15, z: z + Math.sin(a) * 1.4, vx: Math.cos(a) * out + dx * 6, vy: rand(0.6, 2.4), vz: Math.sin(a) * out + dz * 6, drag: 3.6, fall: 1.2, life: rand(0.7, 1.6), size: 0.35, grow: rand(1.4, 2.6), look: i % 2 ? Look.Water : Look.Dust, color: i % 2 ? [1.1, 1.15, 1.25] : DUST, alpha: 0.32, floor: ground - 0.1 });
+      }
+    }
+  }
+
+  shell(id: number, own: boolean, team: Team, type: Shell, x: number, y: number, z: number, vx: number, vy: number, vz: number): FlyingShell {
+    const mesh = this.spare.pop() ?? this.tracerMesh();
+    const color = team === Team.Machines ? 0xff3a18 : type === Shell.He ? 0xffd070 : 0xffb464;
+    const c = this.tint.set(color);
+    (mesh.userData as { color: { value: THREE.Vector3 } }).color.value.set(c.r, c.g, c.b);
+    mesh.visible = true;
+    const s: FlyingShell = { id, own, type, x, y, z, vx, vy, vz, age: 0, done: false, mesh, light: this.lights.add(x, y, z, color, 90, 22) };
+    this.shells.push(s);
+    this.group.add(mesh);
+    this.poseShell(s);
+    return s;
+  }
+
+  private tracerMesh(): THREE.Mesh {
+    const mat = overlay(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    const color = uniform(new THREE.Vector3());
+    mat.colorNode = color.mul(saturate(positionGeometry.z.add(5).div(5)).pow(2).mul(7).add(0.05));
+    const mesh = new THREE.Mesh(this.tracer, mat);
+    mesh.frustumCulled = false;
+    mesh.userData.color = color;
+    mesh.renderOrder = 25;
+    return mesh;
+  }
+
+  private poseShell(s: FlyingShell): void {
+    s.mesh.position.set(s.x, s.y, s.z);
+    s.mesh.lookAt(s.x + s.vx, s.y + s.vy, s.z + s.vz);
+    s.light.x = s.x;
+    s.light.y = s.y;
+    s.light.z = s.z;
+  }
+
+  private retire(s: FlyingShell): void {
+    s.done = true;
+    s.mesh.visible = false;
+    this.lights.sources.delete(s.light);
+    this.spare.push(s.mesh);
+  }
+
+  endShell(id: number): void {
+    const s = this.shells.find((o) => o.id === id && !o.done);
+    if (s) this.retire(s);
+  }
+
+  /** Moves the shells. `hit` returns true when one met something. */
+  private fly(dt: number, hit: (s: FlyingShell, len: number) => boolean): void {
+    for (const s of this.shells) {
+      if (s.done) continue;
+      const step = Math.min(dt, 0.05);
+      const len = Math.hypot(s.vx, s.vy, s.vz) * step;
+      if (hit(s, len) || s.age > 3) {
+        this.retire(s);
+        continue;
+      }
+      s.age += step;
+      s.vy -= GRAVITY * SHELLS[s.type]!.drop * step;
+      s.x += s.vx * step;
+      s.y += s.vy * step;
+      s.z += s.vz * step;
+      this.poseShell(s);
+      if (s.age > 0.03) {
+        const n = Math.ceil(len / 3.2);
+        for (let i = 0; i < n; i++) {
+          const k = -i / n;
+          this.particles.add({ x: s.x + s.vx * step * k, y: s.y + s.vy * step * k, z: s.z + s.vz * step * k, life: 0.7, size: 0.07, grow: 0.42, look: Look.Smoke, color: SMOKE, alpha: 0.16, glow: 0.4 });
+        }
+      }
+    }
+    for (let i = this.shells.length - 1; i >= 0; i--) if (this.shells[i]!.done) this.shells.splice(i, 1);
+  }
+
+  /** Machine-gun round as a fast streak, with sparks where it lands. */
+  mg(x: number, y: number, z: number, dx: number, dy: number, dz: number, range: number, team: Team, ground: number): void {
+    const speed = 340;
+    const life = Math.max(0.03, range / speed);
+    const color: Rgb = team === Team.Machines ? [4.5, 0.9, 0.35] : [4, 2.6, 1];
+    this.particles.add({ x, y, z, vx: dx * speed, vy: dy * speed, vz: dz * speed, life, size: 0.02, grow: 0.011, look: Look.Spark, color });
+    this.particles.add({ x: x + dx * 0.2, y: y + dy * 0.2, z: z + dz * 0.2, life: 0.05, size: 0.35, grow: 0.7, look: Look.Flash, color: [3.4, 2.2, 0.9] });
+    this.lights.flash(x, y, z, 0xffb060, 120, 14, 0.05);
+    const ex = x + dx * range;
+    const ey = y + dy * range;
+    const ez = z + dz * range;
+    if (range > 235) return;
+    for (let i = 0; i < 4; i++) this.particles.add({ x: ex, y: ey, z: ez, vx: -dx * 6 + spread(7), vy: rand(1, 7), vz: -dz * 6 + spread(7), drag: 1.5, fall: 12, life: rand(0.15, 0.45), size: 0.014, grow: 0.02, look: Look.Spark, color: HOT, floor: ground, wait: life });
+    if (Math.random() < 0.5) this.particles.add({ x: ex, y: ey, z: ez, vy: 1, life: 0.6, size: 0.12, grow: 0.7, look: Look.Dust, color: DUST, alpha: 0.35, wait: life });
+  }
+
+  // ---- hits ----
+
+  impact(met: Met, kind: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, type: Shell): void {
+    if (met === Met.Water) return this.splash(x, y, z, 2.2);
+    const d = this.far(x, y, z);
+    const ground = this.world?.terrain(x, z) ?? 0;
+    if (type === Shell.He) return this.blast(x, y, z, 0.62, met === Met.Tank ? null : [nx, ny, nz]);
+    const p = this.particles;
+    const steel = met === Met.Tank || met === Met.Wreck || kind === Kind.Metal || kind === Kind.Container || kind === Kind.Freight;
+    this.lights.flash(x + nx, y + ny, z + nz, 0xffc080, steel ? 700 : 260, 28, 0.12);
+    for (let i = this.count(steel ? 34 : 14, d); i > 0; i--) p.add({ x, y, z, vx: nx * rand(2, 15) + spread(11), vy: ny * 9 + rand(-1, 11), vz: nz * rand(2, 15) + spread(11), drag: 0.9, fall: 13, life: rand(0.25, 1.1), size: 0.02, grow: 0.026, look: Look.Spark, color: HOT, floor: ground });
+    if (steel) return;
+    for (let i = this.count(10, d); i > 0; i--) p.add({ x, y, z, vx: nx * rand(1, 7) + spread(2.4), vy: ny * 5 + rand(0, 3.6), vz: nz * rand(1, 7) + spread(2.4), drag: 2.4, fall: 0.5, life: rand(1, 2.6), size: 0.3, grow: rand(1.4, 2.8), look: Look.Dust, color: DUST, alpha: 0.5, floor: ground - 0.4 });
+    for (let i = this.count(9, d); i > 0; i--) this.marks.chunk(x + nx * 0.2, y + ny * 0.2, z + nz * 0.2, nx * rand(2, 8) + spread(3), ny * 5 + rand(1, 5.5), nz * rand(2, 8) + spread(3), rand(0.08, 0.28), ground, 0);
+    this.marks.spot(ny > 0.7 ? Mark.Scorch : Mark.Hole, x, y, z, nx, ny, nz, ny > 0.7 ? 0.9 : 0.75, 0.8);
+  }
+
+  armourHit(outcome: Outcome, x: number, y: number, z: number, fx: number, fz: number): void {
+    const p = this.particles;
+    const d = this.far(x, y, z);
+    if (outcome === Outcome.Splash) return;
+    if (outcome === Outcome.Ricochet) {
+      // The shell skips off in a bright line.
+      const v = 130;
+      p.add({ x, y, z, vx: -fx * v * 0.6 + spread(50), vy: rand(20, 60), vz: -fz * v * 0.6 + spread(50), life: 0.55, size: 0.05, grow: 0.03, fall: 9, look: Look.Spark, color: [6, 3.4, 1.4] });
+    }
+    if (outcome === Outcome.Pen || outcome === Outcome.Rack) {
+      this.lights.flash(x, y + 0.5, z, 0xff8a40, 900, 34, 0.25);
+      for (let i = this.count(8, d); i > 0; i--) p.add({ x, y, z, vx: fx * rand(1, 9) + spread(3), vy: rand(0.5, 5), vz: fz * rand(1, 9) + spread(3), drag: 4, life: rand(0.25, 0.55), size: 0.4, grow: rand(1, 1.9), look: Look.Fire, color: [1.5, 1.2, 1] });
+      for (let i = this.count(6, d); i > 0; i--) p.add({ x, y, z, vx: fx * 3 + spread(2), vy: rand(1, 3), vz: fz * 3 + spread(2), drag: 1.6, fall: -0.5, life: rand(1.2, 2.6), size: 0.4, grow: 2.2, look: Look.Smoke, color: DARK_SMOKE, alpha: 0.6, glow: 0.5 });
+    }
+  }
+
+  splash(x: number, y: number, z: number, size: number): void {
+    for (let i = 0; i < 16; i++) this.particles.add({ x: x + spread(size * 0.2), y, z: z + spread(size * 0.2), vx: spread(size * 1.4), vy: rand(1.5, 4.4) * size, vz: spread(size * 1.4), fall: 9, drag: 0.6, life: rand(0.6, 1.3), size: 0.2 * size, grow: 0.8 * size, look: Look.Water, color: [1.2, 1.3, 1.45], alpha: 0.6 });
+  }
+
+  /** `size` 1 is a fuel tank, 2.4 a tanker or a filling station. */
+  blast(x: number, y: number, z: number, size: number, wall: readonly [number, number, number] | null = [0, 1, 0]): void {
+    const p = this.particles;
+    const d = this.far(x, y, z);
+    const ground = this.world?.terrain(x, z) ?? 0;
+    this.lights.flash(x, y + 1.5 * size, z, 0xff9a48, 6500 * size, 70 + 50 * size, 0.35 + size * 0.22);
+    p.add({ x, y: y + 0.4 * size, z, life: 0.16 + size * 0.04, size: 4 * size, grow: 9 * size, look: Look.Flash, color: [6, 3.6, 1.7] });
+    for (let i = this.count(12 + size * 12, d); i > 0; i--) {
+      const a = Math.random() * 6.28;
+      const out = rand(1, 9) * size ** 0.6;
+      p.add({ x: x + Math.cos(a) * 0.5 * size, y: y + rand(0, 0.8) * size, z: z + Math.sin(a) * 0.5 * size, vx: Math.cos(a) * out, vy: rand(2, 11) * size ** 0.5, vz: Math.sin(a) * out, drag: 2.6, fall: -1.4, life: rand(0.4, 0.75) + size * 0.32, size: 0.9 * size, grow: rand(2.2, 4.2) * size, look: Look.Fire, color: [1.9, 1.5, 1.2] });
+    }
+    for (let i = this.count(14 + size * 12, d); i > 0; i--) {
+      const a = Math.random() * 6.28;
+      const out = rand(0.5, 6) * size ** 0.6;
+      p.add({ x: x + Math.cos(a) * size, y: y + rand(0.2, 1.2) * size, z: z + Math.sin(a) * size, vx: Math.cos(a) * out, vy: rand(1.5, 8) * size ** 0.5, vz: Math.sin(a) * out, drag: 1.5, fall: -0.8, life: rand(2.4, 5) + size * 1.6, size: 1.1 * size, grow: rand(3.4, 6.2) * size, look: Look.Smoke, color: DARK_SMOKE, alpha: 0.72, glow: 1.6, wait: rand(0.02, 0.16) });
+    }
+    for (let i = this.count(40 + size * 30, d); i > 0; i--) p.add({ x, y: y + 0.3, z, vx: spread(26 * size ** 0.4), vy: rand(2, 24 * size ** 0.4), vz: spread(26 * size ** 0.4), drag: 0.8, fall: 11, life: rand(0.5, 1.9), size: 0.026, grow: 0.026, look: Look.Spark, color: HOT, floor: ground });
+    // Dust races outwards along the ground.
+    if (y - ground < 5) {
+      for (let i = this.count(18 + size * 8, d); i > 0; i--) {
+        const a = Math.random() * 6.28;
+        const out = rand(9, 17) * size ** 0.5;
+        p.add({ x: x + Math.cos(a) * 1.2, y: ground + 0.3, z: z + Math.sin(a) * 1.2, vx: Math.cos(a) * out, vy: rand(0.3, 1.8), vz: Math.sin(a) * out, drag: 2.2, life: rand(1.2, 2.8), size: 0.8, grow: rand(2.4, 4.6) * size ** 0.6, look: Look.Dust, color: DUST, alpha: 0.4, floor: ground - 0.3 });
+      }
+    }
+    for (let i = this.count(10 + size * 12, d); i > 0; i--) this.marks.chunk(x, y + 0.4, z, spread(12 * size ** 0.5), rand(3, 13) * size ** 0.4, spread(12 * size ** 0.5), rand(0.1, 0.42), ground, rand(0, 1.4));
+    if (wall) this.marks.spot(wall[1] > 0.7 ? Mark.Scorch : Mark.Hole, x, wall[1] > 0.7 ? ground : y, z, wall[0], wall[1], wall[2], 2.6 * size ** 0.6, 1);
+  }
+
+  // ---- destruction ----
+
+  /** Dust and bits from something a tank or shell just broke. */
+  breakage(kind: number, x: number, y: number, z: number, wide: number, dx: number, dz: number, speed: number): void {
+    const p = this.particles;
+    const d = this.far(x, y, z);
+    if (d > 160) return;
+    const ground = this.world?.terrain(x, z) ?? 0;
+    const wall = kind === Kind.Brick || kind === Kind.Column || kind === Kind.Barrier;
+    if (wall) {
+      for (let i = this.count(16, d); i > 0; i--) p.add({ x: x + spread(wide), y: y + rand(-1.5, 1.8), z: z + spread(wide), vx: dx * rand(1, 6) + spread(1.6), vy: rand(-0.5, 2), vz: dz * rand(1, 6) + spread(1.6), drag: 1.7, fall: 0.3, life: rand(1.6, 4), size: 0.7, grow: rand(2.4, 4.2), look: Look.Dust, color: DUST, alpha: 0.55, floor: ground - 0.4 });
+      for (let i = this.count(12, d); i > 0; i--) this.marks.chunk(x + spread(wide), y + rand(-1, 2), z + spread(wide), dx * speed * rand(0.4, 1.2) + spread(2), rand(0.5, 4), dz * speed * rand(0.4, 1.2) + spread(2), rand(0.1, 0.36), ground, 0);
+    } else if (kind === Kind.Glass || kind === Kind.Shelter) {
+      for (let i = this.count(40, d); i > 0; i--) p.add({ x: x + spread(wide), y: y + rand(-1, 1.8), z: z + spread(wide), vx: dx * rand(1, 8) + spread(2), vy: rand(0, 3), vz: dz * rand(1, 8) + spread(2), fall: 10, drag: 0.7, life: rand(0.5, 1.4), size: 0.012, grow: 0.012, look: Look.Spark, color: [0.5, 0.62, 0.75], floor: ground });
+    } else {
+      for (let i = this.count(18, d); i > 0; i--) p.add({ x: x + spread(0.6), y: y + rand(-0.4, 0.6), z: z + spread(0.6), vx: dx * rand(1, 8) + spread(4), vy: rand(1, 6), vz: dz * rand(1, 8) + spread(4), fall: 11, drag: 0.9, life: rand(0.3, 1), size: 0.018, grow: 0.02, look: Look.Spark, color: HOT, floor: ground });
+      for (let i = 0; i < 4; i++) p.add({ x: x + spread(0.8), y, z: z + spread(0.8), vx: spread(2), vy: rand(0.5, 2), vz: spread(2), drag: 2, life: rand(0.8, 1.8), size: 0.4, grow: 1.6, look: Look.Dust, color: DUST, alpha: 0.32, floor: ground - 0.3 });
+    }
+  }
+
+  /** Clouds that roll out while a building comes down. `stage` 3 is the whole of it. */
+  collapse(b: Building, stage: number): void {
+    const p = this.particles;
+    const area = (b.hx + b.hz) / 2;
+    const n = stage >= 3 ? 70 : 16;
+    const over = stage >= 3 ? 3.2 : 0.8;
+    const d = this.far(b.x, b.y, b.z);
+    for (let i = this.count(n, d); i > 0; i--) {
+      const side = Math.random() < b.hx / (b.hx + b.hz);
+      const s = Math.random() < 0.5 ? -1 : 1;
+      const x = b.x + (side ? spread(b.hx) : s * (b.hx + 0.6));
+      const z = b.z + (side ? s * (b.hz + 0.6) : spread(b.hz));
+      const out = rand(2, stage >= 3 ? 13 : 5);
+      const wait = Math.random() * over;
+      p.add({ x, y: b.y + rand(0.3, stage >= 3 ? b.h * 0.4 : b.h * 0.8), z, vx: (side ? spread(3) : s * out), vy: rand(-0.4, 3.4), vz: side ? s * out : spread(3), drag: 0.8, fall: 0.05, life: rand(4, 9.5), size: 1.6 + area * 0.09, grow: rand(5, 10) * (stage >= 3 ? 1 : 0.5), look: Look.Dust, color: DUST, alpha: 0.62, floor: b.y - 0.6, wait });
+    }
+    if (stage < 3) return;
+    for (let i = this.count(40, d); i > 0; i--) this.marks.chunk(b.x + spread(b.hx), b.y + rand(1, b.h * 0.7), b.z + spread(b.hz), spread(9), rand(-2, 4), spread(9), rand(0.2, 0.9), b.y, 0);
+  }
+
+  // ---- lasting things ----
+
+  /** Starts a fire. Ends at `until` in effect time. */
+  fire(x: number, y: number, z: number, size: number, until: number): void {
+    const light = this.lights.add(x, y + 1.2 * size, z, 0xff7a2c, 0, 26 + 8 * size);
+    this.fires.add({ x, y, z, size, until, light, owed: 0, phase: Math.random() * 100 });
+  }
+
+  /** Puts out fires near a point, for example when a wreck is removed. */
+  douse(x: number, z: number, r: number): void {
+    for (const f of this.fires) if (f.until !== Infinity && Math.hypot(f.x - x, f.z - z) < r) f.until = env.time.value;
+  }
+
+  private burn(dt: number): void {
+    const now = env.time.value;
+    const p = this.particles;
+    for (const f of this.fires) {
+      if (now > f.until) {
+        this.lights.sources.delete(f.light);
+        this.fires.delete(f);
+        continue;
+      }
+      const dying = f.until === Infinity ? 1 : Math.min(1, (f.until - now) / 8);
+      const s = f.size * dying;
+      const t = now * 9 + f.phase;
+      f.light.power = 150 * s * (1 + 0.22 * Math.sin(t) + 0.16 * Math.sin(t * 2.7) + 0.1 * Math.sin(t * 6.1));
+      const d = this.far(f.x, f.y, f.z);
+      if (d > 210) continue;
+      f.owed += dt * (d > 90 ? 10 : 24) * this.amount;
+      for (; f.owed > 1; f.owed--) {
+        const x = f.x + spread(0.75 * s);
+        const z = f.z + spread(0.75 * s);
+        p.add({ x, y: f.y, z, vx: spread(0.4), vy: rand(1.1, 2.6), vz: spread(0.4), fall: -1.2, drag: 0.7, life: rand(0.45, 1.05) * (0.7 + s * 0.35), size: 0.55 * s, grow: 0.2 * s, look: Look.Fire, color: [1.25, 1, 0.9] });
+        if (Math.random() < 0.3) p.add({ x, y: f.y + 1.3 * s, z, vx: spread(0.5), vy: rand(1.6, 3), vz: spread(0.5), fall: -0.16, drag: 0.3, life: rand(4, 7.5), size: 0.5 * s, grow: rand(2.6, 4.4) * s, look: Look.Smoke, color: DARK_SMOKE, alpha: 0.5, glow: 0.8 });
+        if (Math.random() < 0.28) p.add({ x, y: f.y + 0.5, z, vx: spread(0.9), vy: rand(1.4, 4), vz: spread(0.9), drag: 0.35, fall: -0.2, life: rand(1.4, 3.6), size: 0.022, grow: 0.018, look: Look.Ember, color: [4.5, 1.5, 0.35] });
+      }
+    }
+  }
+
+  /** The cloud of a smoke launcher. Drawn in full on every machine, because it hides tanks. */
+  smokeScreen(c: SmokeInfo): void {
+    const n = 46;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 * 5;
+      const r = Math.sqrt((i + 0.5) / n) * c.r;
+      const x = c.x + Math.cos(a) * r;
+      const z = c.z + Math.sin(a) * r;
+      const ground = this.world?.terrain(x, z) ?? 0;
+      this.particles.add({ x, y: ground + rand(0.8, 3), z, vx: spread(0.5), vy: rand(0.05, 0.4), vz: spread(0.5), drag: 0.5, fall: 0.02, life: rand(13, 17), size: 1.2, grow: rand(4.2, 5.6), look: Look.Smoke, color: [1.25, 1.27, 1.3], alpha: 0.95, floor: ground - 1.5, wait: rand(0, 0.7) });
+    }
+    for (let i = 0; i < 24; i++) this.particles.add({ x: c.x + spread(c.r * 0.6), y: c.y + 1.5, z: c.z + spread(c.r * 0.6), vx: spread(10), vy: rand(2, 9), vz: spread(10), fall: 10, drag: 0.8, life: rand(0.4, 1.2), size: 0.03, grow: 0.03, look: Look.Spark, color: [5, 4.4, 3.4], floor: c.y });
+  }
+
+  exhaust(x: number, y: number, z: number, vx: number, vz: number, load: number): void {
+    this.particles.add({ x, y, z, vx: vx + spread(0.4), vy: rand(0.6, 1.5), vz: vz + spread(0.4), drag: 1.2, fall: -0.3, life: rand(0.8, 1.9), size: 0.14, grow: rand(0.9, 1.7), look: Look.Smoke, color: load > 0.8 ? DARK_SMOKE : SMOKE, alpha: 0.12 + load * 0.26 });
+  }
+
+  /** Water, mud or dust thrown up behind a track. */
+  spray(x: number, y: number, z: number, vx: number, vz: number, wet: number, speed: number): void {
+    const water = wet > 0.5;
+    this.particles.add({ x: x + spread(0.3), y: y + 0.12, z: z + spread(0.3), vx: vx * 0.3 + spread(1.2), vy: rand(0.6, 1.4 + speed * 0.16), vz: vz * 0.3 + spread(1.2), fall: water ? 7 : 1, drag: 0.8, life: water ? rand(0.4, 0.8) : rand(0.8, 1.9), size: 0.16, grow: water ? 0.7 : rand(1, 2), look: water ? Look.Water : Look.Dust, color: water ? [1.15, 1.2, 1.3] : [0.35, 0.29, 0.22], alpha: water ? 0.5 : 0.35, floor: y - 0.2 });
+  }
+
+  /** Drops that burst on the ground and on armour near the camera. */
+  drops(x: number, z: number, y: number): void {
+    this.particles.add({ x, y: y + 0.03, z, vy: 0.5, fall: 3, life: 0.2, size: 0.03, grow: 0.11, look: Look.Water, color: [1.6, 1.7, 1.9], alpha: 0.55 });
+  }
+
+  update(dt: number, camera: THREE.Camera, hit: (s: FlyingShell, len: number) => boolean): void {
+    this.eye.copy(camera.position);
+    this.fly(dt, hit);
+    this.burn(dt);
+    this.particles.flush();
+  }
+}
+

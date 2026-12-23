@@ -1,0 +1,232 @@
+// Walls of the large buildings. Windows, rooms behind them, brick and dirt are worked
+// out in the shader, so a building needs very little geometry.
+
+import * as THREE from 'three/webgpu';
+import {
+  abs, attribute, cameraPosition, cameraViewMatrix, dot, float, floor, fract, fwidth, int, length, max, min, mix, normalWorld, positionWorld, sign, sin, smoothstep, step, texture, uniformArray, varying, vec2, vec3, vec4,
+} from 'three/tsl';
+import { env } from './env.ts';
+import { movingPieces, type StateStore } from './pieces.ts';
+import type { Surfaces } from './textures.ts';
+
+/** Surfaces beyond the building styles 0 to 7. */
+export const Face = { Raw: 8, Roof: 9, Trim: 10, Iron: 11 } as const;
+
+type Vec2 = THREE.Node<'vec2'>;
+type Vec3 = THREE.Node<'vec3'>;
+
+// Window spacing, floor height, and half the size of a window.
+const GRID = [[1.9, 3.6, 0.86, 1.5], [3, 3.1, 0.62, 0.82], [2.8, 3.4, 0.8, 0.9], [4, 5, 1.4, 0.5], [5, 3.2, 2.3, 0.7], [3, 2.8, 0.55, 0.65], [2.4, 3.5, 0.98, 1], [3, 3.4, 0.8, 0.9]];
+export const FLOOR = GRID.map((g) => g[1]!);
+export const BAY = GRID.map((g) => g[0]!);
+// Wall colour, and how much of it is brick.
+const PAINT = [[0.045, 0.05, 0.058, 0], [0.105, 0.062, 0.045, 1], [0.1, 0.075, 0.058, 1], [0.08, 0.085, 0.085, 0], [0.12, 0.115, 0.105, 0], [0.12, 0.105, 0.085, 0.6], [0.125, 0.118, 0.105, 0], [0.12, 0.11, 0.1, 0]];
+// Share of lit windows, glass share, and brightness of the rooms.
+const LIFE = [[0.1, 1, 0.8, 0], [0.17, 0.97, 1, 0], [0.2, 0.96, 1, 0], [0.05, 0.6, 0.7, 0], [0, 0, 0, 0], [0.25, 0.9, 1, 0], [0.1, 0.97, 0.85, 0], [0.1, 0.9, 1, 0]];
+
+const rows = (t: number[][]) => uniformArray<'vec4'>(t.map((r) => new THREE.Vector4(...(r as [number, number, number, number]))), 'vec4');
+
+export function facadeMaterial(s: Surfaces, store: StateStore | null): THREE.MeshStandardNodeMaterial {
+  const mat = new THREE.MeshStandardNodeMaterial();
+  if (store) mat.positionNode = movingPieces(store).position;
+  const w = varying(attribute<'vec4'>('wall', 'vec4'));
+  const N = varying(attribute<'vec4'>('normal', 'vec4').xyz).normalize();
+  const kind = floor(w.z.add(0.5));
+  const style = int(min(kind, 7));
+  const grid = rows(GRID).element(style);
+  const paint = rows(PAINT).element(style);
+  const life = rows(LIFE).element(style);
+  const seed = w.w;
+  const upright = step(abs(N.y), 0.5);
+  const windowed = step(kind, 7.5).mul(upright);
+
+  // Which window this is, and where in it, in metres from its middle.
+  const street = step(w.y, 3.9).mul(step(kind, 6.5)).mul(step(abs(kind.sub(3.5)), 1).oneMinus());
+  const size = mix(grid.xy, vec2(4.6, 3.9), street);
+  const half = mix(grid.zw, vec2(1.98, 1.35), street);
+  const cell = floor(w.xy.div(size));
+  const q = w.xy.div(size).sub(cell).sub(0.5).mul(size).sub(vec2(0, mix(float(0.08), float(-0.35), street)));
+  const h = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9))).add(seed.mul(71.3)).add(street.mul(9.1))).mul(43758.5453));
+  const aa = max(max(fwidth(w.x), fwidth(w.y)), 0.004);
+  const outside = max(abs(q.x).sub(half.x), abs(q.y).sub(half.y));
+  const opening = smoothstep(aa, aa.negate(), outside).mul(windowed).mul(step(h.y.mul(0.999), life.y));
+
+  // Follow the view through the opening: the reveal, the glass, then a room.
+  const V = positionWorld.sub(cameraPosition).normalize();
+  const T = vec3(N.z, 0, N.x.negate());
+  const vt = vec3(dot(V, T), V.y, dot(V, N));
+  const k = float(1).div(max(vt.z.negate(), 0.08));
+  const g = q.add(vt.xy.mul(k).mul(0.24));
+  const reveal = step(0, max(abs(g.x).sub(half.x), abs(g.y).sub(half.y)));
+  const bar = max(smoothstep(0.045, 0.03, abs(g.x)), max(smoothstep(0.045, 0.03, abs(g.y.sub(half.y.mul(0.3)))), smoothstep(0.08, 0.06, min(half.x.sub(abs(g.x)), half.y.sub(abs(g.y))))));
+  const frame = bar.mul(street.oneMinus());
+  const roomX = size.x.mul(0.5);
+  const roomY = size.y.mul(0.48);
+  const safe = (v: THREE.Node<'float'>) => sign(v.add(1e-5)).mul(max(abs(v), 1e-4));
+  const tx = sign(vt.x.add(1e-5)).mul(roomX).sub(g.x).div(safe(vt.x));
+  const ty = sign(vt.y.add(1e-5)).mul(roomY).sub(g.y).div(safe(vt.y));
+  const tz = k.mul(4.4);
+  const reach = max(min(tx, min(ty, tz)), 0);
+  const inRoom = vec3(g.add(vt.xy.mul(reach)), reach.mul(max(vt.z.negate(), 0.08)));
+  const bulb = inRoom.sub(vec3(h.z.sub(0.5).mul(roomX), roomY.mul(0.8), 2));
+  const near = float(1).div(dot(bulb, bulb).mul(0.42).add(1));
+  // Furniture along the walls, as dark blocks of different heights.
+  const shelf = fract(sin(floor(inRoom.x.add(inRoom.z).mul(1.6)).mul(12.7).add(h.x.mul(311))).mul(43758.5));
+  const low = step(inRoom.y, roomY.negate().add(shelf.mul(1.5).add(0.15))).mul(0.72);
+  const cool = step(0.82, h.z);
+  const tint = mix(mix(vec3(1, 0.62, 0.3), vec3(1, 0.78, 0.5), h.y), vec3(0.55, 0.78, 1), cool);
+  const curtain = step(0.45, h.y).mul(smoothstep(half.x.mul(h.z.mul(0.8).add(0.1)), half.x.mul(h.z.mul(0.8).add(0.16)), abs(g.x)));
+  // Somebody is still up there.
+  const lean = sin(env.time.mul(0.35).add(h.x.mul(60))).mul(0.32);
+  const pf = g.add(vt.xy.mul(k).mul(0.8));
+  const body = step(abs(pf.x.sub(lean)), 0.21).mul(step(pf.y, 0.12)).max(step(length(pf.sub(vec2(lean, 0.3))), 0.14));
+  const somebody = body.mul(step(0.86, fract(h.x.mul(17.3).add(h.z)))).mul(street.oneMinus());
+  const stutter = step(0.12, h.y).max(step(0, sin(env.time.mul(9).add(h.x.mul(90))).add(sin(env.time.mul(23)))));
+  const lit = step(h.x, life.x.mul(mix(float(1), float(0.12), env.dark)).mul(mix(float(1), float(0.5), street))).mul(stutter);
+  const room = tint.mul(near).mul(float(1).sub(low)).mul(mix(float(1), float(0.45), curtain)).mul(float(1).sub(somebody.mul(0.96))).mul(life.z);
+
+  const smashed = step(0.62, h.y).mul(step(lit, 0.5));
+  const shutter = street.mul(step(0.42, h.x)).mul(step(lit, 0.5));
+  const slats = smoothstep(0.35, 0.65, fract(w.y.mul(7)));
+
+  // The wall itself.
+  const wallUv = vec2(w.x, w.y);
+  const blotch = texture(s.noise, wallUv.mul(0.021).add(seed.mul(0.37)));
+  const spots = texture(s.noise, wallUv.mul(0.16).add(seed));
+  const runs = texture(s.noise, vec2(w.x.mul(0.32).add(seed), w.y.mul(0.018))).g;
+  const brickN = texture(s.brick, wallUv.mul(vec2(1 / 1.5, 1)));
+  const plasterN = texture(s.concrete, wallUv.mul(0.31));
+  const brick = paint.w.mul(windowed).mul(smoothstep(0.42, 0.5, spots.r.mul(0.6).add(blotch.g.mul(0.5))));
+  const hue = fract(seed.mul(vec3(3.17, 5.71, 7.93))).mul(0.45).add(0.78);
+  const bare = mix(vec3(0.115, 0.108, 0.098), vec3(0.07, 0.066, 0.06), spots.b);
+  const roofing = vec3(0.035, 0.034, 0.034).mul(spots.a.add(0.5));
+  const trim = vec3(0.14, 0.13, 0.115);
+  const iron = vec3(0.045, 0.04, 0.036);
+  const is = (n: number) => step(abs(kind.sub(n)), 0.5);
+  const plain = bare.mul(is(8)).add(roofing.mul(is(9))).add(trim.mul(is(10))).add(iron.mul(is(11)));
+  const plaster = paint.xyz.mul(hue).mul(1.25);
+  let wall: Vec3 = mix(plaster, paint.xyz.mul(hue).mul(brickN.w.mul(0.6).add(0.48)), brick) as Vec3;
+  wall = mix(plain, wall, step(kind, 7.5)) as Vec3;
+  const soot = smoothstep(half.y.add(1.5), half.y, q.y).mul(step(half.y, q.y)).mul(smoothstep(half.x.add(0.25), half.x.mul(0.6), abs(q.x))).mul(step(0.8, fract(h.y.mul(7.7)))).mul(windowed);
+  const drips = smoothstep(half.y.negate().sub(1.6), half.y.negate(), q.y).mul(step(q.y, half.y.negate())).mul(step(abs(q.x), half.x)).mul(windowed);
+  const dirt = float(1).sub(runs.mul(0.42)).mul(float(1).sub(drips.mul(0.3).mul(runs))).mul(blotch.r.mul(0.5).add(0.62)).mul(float(1).sub(soot.mul(0.85)));
+  const grounded = smoothstep(-0.4, 2.4, w.y).mul(0.45).add(0.55);
+  const wallColour = wall.mul(dirt).mul(grounded);
+
+  const hole = opening;
+  const inner = mix(vec3(0.012, 0.013, 0.015), vec3(0.05, 0.047, 0.042), reveal);
+  const pane = mix(inner, vec3(0.05, 0.048, 0.044), frame.mul(reveal.oneMinus()));
+  const shut = vec3(0.075, 0.072, 0.068).mul(slats.mul(0.55).add(0.5)).mul(hue).mul(spots.g.mul(0.6).add(0.6));
+  mat.colorNode = mix(wallColour, mix(pane, shut, shutter), hole);
+  const glassy = hole.mul(reveal.oneMinus()).mul(frame.oneMinus()).mul(shutter.oneMinus()).mul(smashed.oneMinus());
+  const wet = smoothstep(0.45, 0.7, runs).mul(0.35).add(is(9).mul(0.4));
+  mat.roughnessNode = mix(mix(float(0.92), float(0.5), wet).sub(is(11).mul(0.3)), mix(float(0.75), float(0.045), glassy), hole);
+  mat.metalnessNode = is(11).mul(0.5).add(hole.mul(shutter).mul(0.4));
+  const shine = hole.mul(reveal.oneMinus()).mul(shutter.oneMinus()).mul(frame.oneMinus()).mul(lit);
+  mat.emissiveNode = room.mul(shine).mul(1.5).add(tint.mul(hole).mul(reveal).mul(lit).mul(0.05));
+
+  const relief = mix(plasterN.xy, brickN.xy, brick).mul(2).sub(1).mul(mix(float(0.5), float(0.9), brick)).mul(float(1).sub(hole)) as Vec2;
+  const slat = slats.sub(0.5).mul(hole).mul(shutter).mul(0.9);
+  // Pieces that turned while falling keep their bumps but use the turned direction.
+  const nw = store ? normalWorld : N;
+  const n = nw.add(T.mul(relief.x).mul(upright)).add(vec3(0, 1, 0).mul(relief.y.add(slat)).mul(upright)).normalize();
+  mat.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
+  return mat;
+}
+
+interface FaceBinData {
+  position: number[];
+  normal: number[];
+  wall: number[];
+  surf: number[];
+  piv: number[];
+}
+
+const CHUNK = 100;
+
+/** Six flags or kinds, one for each side of a box: +x, -x, +y, -y, +z, -z. -1 leaves the side out. */
+export type Sides = readonly [number, number, number, number, number, number];
+
+/** Collects wall faces, sorted into tiles of the map. */
+export class FaceBins {
+  private readonly bins = new Map<string, FaceBinData>();
+  private readonly pieces: boolean;
+  private bin!: FaceBinData;
+  private id = 0;
+  private pivot: [number, number, number] = [0, 0, 0];
+  private rnd = 0;
+
+  constructor(pieces: boolean) {
+    this.pieces = pieces;
+  }
+
+  /** Chooses where the next faces go, and which breakable thing they belong to. */
+  at(x: number, z: number, id = 0): this {
+    const key = `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
+    let bin = this.bins.get(key);
+    if (!bin) this.bins.set(key, (bin = { position: [], normal: [], wall: [], surf: [], piv: [] }));
+    this.bin = bin;
+    this.id = id;
+    return this;
+  }
+
+  piece(x: number, y: number, z: number, rnd: number): this {
+    this.pivot = [x, y, z];
+    this.rnd = rnd;
+    return this;
+  }
+
+  /** Quad from four corners in counter-clockwise order. `uv` holds two numbers for each corner. */
+  quad(p: readonly number[], n: readonly [number, number, number], uv: readonly number[], kind: number, seed: number): void {
+    const b = this.bin;
+    for (const i of [0, 1, 2, 0, 2, 3]) {
+      b.position.push(p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!);
+      b.normal.push(n[0] * 127, n[1] * 127, n[2] * 127, 0);
+      b.wall.push(uv[i * 2]!, uv[i * 2 + 1]!, kind, seed);
+      if (this.pieces) {
+        b.surf.push(0, 0, 0, this.rnd * 255);
+        b.piv.push(...this.pivot, this.id);
+      }
+    }
+  }
+
+  /**
+   * Upright box. Wall coordinates start at `ox`, `oy`, `oz` and are stretched by `su`
+   * and `sv`, so that whole windows fit on each side.
+   */
+  box(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, sides: Sides, seed: number, map = { ox0: x0, ox1: x1, oy: y0, oz0: z0, oz1: z1, sx: 1, sz: 1, sv: 1 }): void {
+    const { ox0, ox1, oy, oz0, oz1, sx, sz, sv } = map;
+    const va = (y0 - oy) * sv;
+    const vb = (y1 - oy) * sv;
+    const [px, nx, py, ny, pz, nz] = sides;
+    // Seen from outside, u always runs along (N.z, 0, -N.x).
+    if (px >= 0) this.quad([x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1], [1, 0, 0], [(oz1 - z1) * sz, va, (oz1 - z0) * sz, va, (oz1 - z0) * sz, vb, (oz1 - z1) * sz, vb], px, seed);
+    if (nx >= 0) this.quad([x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0], [-1, 0, 0], [(z0 - oz0) * sz, va, (z1 - oz0) * sz, va, (z1 - oz0) * sz, vb, (z0 - oz0) * sz, vb], nx, seed);
+    if (pz >= 0) this.quad([x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1], [0, 0, 1], [(x0 - ox0) * sx, va, (x1 - ox0) * sx, va, (x1 - ox0) * sx, vb, (x0 - ox0) * sx, vb], pz, seed);
+    if (nz >= 0) this.quad([x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0], [0, 0, -1], [(ox1 - x1) * sx, va, (ox1 - x0) * sx, va, (ox1 - x0) * sx, vb, (ox1 - x1) * sx, vb], nz, seed);
+    if (py >= 0) this.quad([x0, y1, z1, x1, y1, z1, x1, y1, z0, x0, y1, z0], [0, 1, 0], [x0, z1, x1, z1, x1, z0, x0, z0], py, seed);
+    if (ny >= 0) this.quad([x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1], [0, -1, 0], [x0, z0, x1, z0, x1, z1, x0, z1], ny, seed);
+  }
+
+  build(material: THREE.Material): THREE.Mesh[] {
+    const out: THREE.Mesh[] = [];
+    for (const b of this.bins.values()) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b.position), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b.normal), 4, true));
+      g.setAttribute('wall', new THREE.BufferAttribute(new Float32Array(b.wall), 4));
+      if (this.pieces) {
+        g.setAttribute('surf', new THREE.BufferAttribute(new Uint8Array(b.surf), 4, true));
+        g.setAttribute('piv', new THREE.BufferAttribute(new Float32Array(b.piv), 4));
+      }
+      g.computeBoundingSphere();
+      g.boundingSphere!.radius += this.pieces ? 12 : 0;
+      const mesh = new THREE.Mesh(g, material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      out.push(mesh);
+    }
+    this.bins.clear();
+    return out;
+  }
+}

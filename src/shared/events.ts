@@ -12,6 +12,8 @@ export type Met = (typeof Met)[keyof typeof Met];
 
 export interface WreckInfo {
   id: number;
+  /** Tank that it was. */
+  tank: number;
   cls: TankClass;
   team: Team;
   x: number;

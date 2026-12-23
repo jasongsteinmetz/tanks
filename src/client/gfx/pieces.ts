@@ -1,0 +1,269 @@
+// Everything in the city that can break is drawn from a few large meshes. A small
+// texture holds when and how each thing broke, and the vertex shader works out where
+// its pieces are now. Nothing has to be simulated, and every player sees the same rubble.
+
+import * as THREE from 'three/webgpu';
+import {
+  attribute, cos, cross, dot, exp, float, Fn, fract, If, int, ivec2, max, min, mix, normalLocal, positionLocal, saturate, sin, smoothstep, sqrt, textureLoad, varying, vec3,
+} from 'three/tsl';
+import { env } from './env.ts';
+
+export const Move = { Still: 0, Shatter: 1, Topple: 2, Crumple: 3, Module: 4 } as const;
+export type Move = (typeof Move)[keyof typeof Move];
+
+type Vec3 = THREE.Node<'vec3'>;
+type Float = THREE.Node<'float'>;
+
+const WIDTH = 128;
+const NEVER = 1e9;
+
+/** Two texels for each thing: when and how it broke, then its ground height, movement and burn. */
+export class StateStore {
+  readonly tex: THREE.DataTexture;
+  private readonly data: Float32Array;
+  private dirty = true;
+
+  constructor(count: number) {
+    const rows = Math.max(1, Math.ceil((count * 2) / WIDTH));
+    this.data = new Float32Array(WIDTH * rows * 4);
+    for (let i = 0; i < this.data.length; i += 8) this.data[i] = NEVER;
+    this.tex = new THREE.DataTexture(this.data, WIDTH, rows, THREE.RGBAFormat, THREE.FloatType);
+    this.tex.needsUpdate = true;
+  }
+
+  define(i: number, base: number, move: Move): void {
+    const o = i * 8;
+    this.data[o] = NEVER;
+    this.data[o + 4] = base;
+    this.data[o + 5] = move;
+    this.data[o + 6] = move === Move.Module ? NEVER : 0;
+    this.data[o + 7] = move === Move.Module ? NEVER : 0;
+    this.dirty = true;
+  }
+
+  /** `burn` is 1 for things that end up charred. */
+  break(i: number, time: number, dx: number, dz: number, speed: number, burn = 0): void {
+    const o = i * 8;
+    if (this.data[o]! < NEVER) return;
+    this.data[o] = time;
+    this.data[o + 1] = dx;
+    this.data[o + 2] = dz;
+    this.data[o + 3] = speed;
+    if (this.data[o + 5] !== Move.Module) this.data[o + 6] = burn;
+    this.dirty = true;
+  }
+
+  /** Starts one of the two early stages in which a building loses its outer parts. */
+  damage(i: number, stage: 1 | 2, time: number): void {
+    const o = i * 8 + 5 + stage;
+    if (this.data[o]! < NEVER) return;
+    this.data[o] = time;
+    this.dirty = true;
+  }
+
+  mend(i: number): void {
+    this.data[i * 8] = NEVER;
+    this.dirty = true;
+  }
+
+  burn(i: number, amount: number): void {
+    this.data[i * 8 + 6] = amount;
+    this.dirty = true;
+  }
+
+  flush(): void {
+    if (this.dirty) this.tex.needsUpdate = true;
+    this.dirty = false;
+  }
+}
+
+const spin = Fn(([v, axis, angle]: [Vec3, Vec3, Float]) => {
+  const c = cos(angle);
+  return v.mul(c).add(cross(axis, v).mul(sin(angle))).add(axis.mul(dot(axis, v)).mul(float(1).sub(c)));
+});
+
+/** Three random numbers that belong to one piece. */
+const dice = Fn(([p, r]: [Vec3, Float]) => fract(sin(vec3(p.x.mul(12.9).add(p.y.mul(78.2)).add(r.mul(37.7)), p.z.mul(39.4).add(p.y.mul(11.1)).add(r.mul(93.1)), p.x.add(p.z).mul(26.6).add(r.mul(51.3)))).mul(43758.5)));
+
+/**
+ * Position of a vertex after its thing broke. Needs the attributes `piv` (centre of the
+ * piece and number of the thing) and `surf`, whose last value is random for each piece.
+ * Returns how badly it burnt as well.
+ */
+export function movingPieces(store: StateStore): { position: Vec3; burn: Float } {
+  const piv = attribute<'vec4'>('piv', 'vec4');
+  const surf = attribute<'vec4'>('surf', 'vec4');
+  const at = int(piv.w.add(0.5)).mul(2);
+  const a = textureLoad(store.tex, ivec2(at.mod(WIDTH), at.div(WIDTH)));
+  const b = textureLoad(store.tex, ivec2(at.add(1).mod(WIDTH), at.add(1).div(WIDTH)));
+  const position = Fn(() => {
+    const p = positionLocal.toVar();
+    const n = normalLocal.toVar();
+    const move = b.y;
+    const rnd = dice(piv.xyz as Vec3, surf.w as Float).toVar();
+    const base = b.x;
+    const dir = vec3(a.y, 0, a.z);
+    // Buildings lose outer parts in two stages before everything falls.
+    const early = rnd.x.lessThan(0.1).select(b.z, rnd.x.lessThan(0.26).select(b.w, float(NEVER)));
+    const start = move.greaterThan(3.5).select(min(early, a.x.add(rnd.y.mul(0.5)).add(p.y.sub(base).mul(0.028))), a.x);
+    const t = env.time.sub(start).toVar();
+    If(t.greaterThan(0), () => {
+      const local = p.sub(piv.xyz).toVar();
+      If(move.lessThan(1.5), () => {
+        // Flies off, falls, slides a little and stays where it is.
+        const push = a.w.mul(rnd.x.mul(0.75).add(0.25));
+        const vy = rnd.y.mul(2.6).add(0.4).add(a.w.mul(0.12));
+        const side = vec3(rnd.z.sub(0.5), 0, rnd.x.sub(0.5)).mul(a.w.mul(0.28).add(1.4));
+        const drop = max(piv.y.sub(base).sub(0.1), 0);
+        const land = vy.add(sqrt(vy.mul(vy).add(drop.mul(19.6)))).div(9.8);
+        const air = min(t, land);
+        const slide = float(1).sub(exp(max(t.sub(land), 0).mul(-5))).mul(0.16);
+        const axis = rnd.sub(0.5).normalize();
+        const angle = air.mul(rnd.z.mul(7).add(2)).add(slide.mul(3));
+        local.assign(spin(local as Vec3, axis as Vec3, angle as Float));
+        n.assign(spin(n as Vec3, axis as Vec3, angle as Float));
+        const y = piv.y.add(vy.mul(air)).sub(air.mul(air).mul(4.9));
+        const out = dir.mul(push).add(side).mul(air.add(slide));
+        p.assign(vec3(piv.x, y, piv.z).add(out).add(local));
+        p.y.assign(max(p.y, base.add(0.015)));
+      }).ElseIf(move.lessThan(2.5), () => {
+        // Falls over around its foot and bounces once.
+        const axis = vec3(dir.z, 0, dir.x.negate());
+        const fall = float(1.1).add(a.w.mul(0.09));
+        const lean = t.mul(t).mul(fall).mul(1.25);
+        const bounce = sin(max(t.sub(1.06), 0).mul(9)).abs().mul(exp(max(t.sub(1.06), 0).mul(-4.5))).mul(0.12);
+        const angle = min(lean, float(1.5).sub(bounce));
+        const foot = vec3(piv.x, base, piv.z);
+        const arm = p.sub(foot);
+        p.assign(foot.add(spin(arm as Vec3, axis as Vec3, angle as Float)).add(dir.mul(min(t, 0.5).mul(a.w).mul(0.18))));
+        p.y.assign(max(p.y, base.add(0.03).add(surf.w.mul(0.06))));
+        n.assign(spin(n as Vec3, axis as Vec3, angle as Float));
+      }).ElseIf(move.lessThan(3.5), () => {
+        // Sheet metal folds down under the tank.
+        const k = saturate(t.mul(5));
+        const dent = fract(sin(dot(p, vec3(12.9, 78.2, 37.7))).mul(43758.5)).sub(0.5);
+        const high = p.y.sub(base);
+        const crushed = high.mul(mix(float(1), rnd.x.mul(0.16).add(0.34), k)).add(dent.mul(0.22).mul(k).mul(saturate(high)));
+        const wide = mix(float(1), float(1.09), k);
+        p.assign(vec3(piv.x.add(local.x.mul(wide)).add(dent.mul(0.2).mul(k)), base.add(crushed), piv.z.add(local.z.mul(wide)).add(dent.mul(0.16).mul(k))).add(dir.mul(min(t, 0.4).mul(a.w).mul(0.35))));
+        n.assign(n.add(vec3(dent, dent.mul(1.7), dent.negate()).mul(k)).normalize());
+      }).Else(() => {
+        // Storeys of a building drop, turn and break up on the heap.
+        const heap = base.add(rnd.z.mul(1.1)).add(piv.y.sub(base).mul(0.05));
+        const drop = max(piv.y.sub(heap), 0.05);
+        const land = sqrt(drop.div(3.6));
+        const f = saturate(t.div(land));
+        const down = f.mul(f).mul(drop);
+        const spread = vec3(rnd.x.sub(0.5), 0, rnd.y.sub(0.5)).mul(drop.mul(0.22).add(1.5)).mul(f);
+        const angle = f.mul(f).mul(rnd.y.sub(0.35)).mul(1.9);
+        const axis = vec3(rnd.z.sub(0.5), rnd.x.mul(0.3), rnd.y.sub(0.5)).normalize();
+        const broken = smoothstep(0.75, 1, f);
+        const small = local.mul(mix(vec3(1), vec3(0.72, 0.24, 0.72), broken));
+        p.assign(vec3(piv.x, piv.y.sub(down), piv.z).add(spread).add(spin(small as Vec3, axis as Vec3, angle as Float)));
+        n.assign(spin(n as Vec3, axis as Vec3, angle as Float));
+      });
+    });
+    normalLocal.assign(n);
+    return p;
+  })();
+  const burnt = b.y.greaterThan(3.5).select(float(0), b.z.mul(smoothstep(0, 2.5, env.time.sub(a.x))));
+  return { position: position as Vec3, burn: varying(burnt) as Float };
+}
+
+/** Model that is copied into the city many times. */
+export interface Template {
+  geometry: THREE.BufferGeometry;
+  /** True when each part flies off by itself. */
+  loose: boolean;
+}
+
+/** Colour that is swapped for the paint of each copy. */
+export const PAINT = 0xff00ff;
+
+const CHUNK = 100;
+
+interface Bin {
+  position: number[];
+  normal: number[];
+  color: number[];
+  surf: number[];
+  piv: number[];
+}
+
+/** Collects copies of templates, sorted into tiles of the map. */
+export class PieceBins {
+  private readonly bins = new Map<string, Bin>();
+  private readonly v = new THREE.Vector3();
+  private readonly n = new THREE.Vector3();
+  private readonly c = new THREE.Vector3();
+  private readonly nm = new THREE.Matrix3();
+  private readonly tint = new THREE.Color();
+
+  place(t: Template, m: THREE.Matrix4, id: number, paint: number, rnd: number): void {
+    const { v, n, c, nm, tint } = this;
+    c.setFromMatrixPosition(m);
+    const key = `${Math.floor(c.x / CHUNK)},${Math.floor(c.z / CHUNK)}`;
+    let bin = this.bins.get(key);
+    if (!bin) this.bins.set(key, (bin = { position: [], normal: [], color: [], surf: [], piv: [] }));
+    const g = t.geometry;
+    const pos = g.getAttribute('position');
+    const nor = g.getAttribute('normal');
+    const col = g.getAttribute('color');
+    const srf = g.getAttribute('surf');
+    const pvt = g.getAttribute('pivot');
+    const blk = g.getAttribute('blink');
+    nm.getNormalMatrix(m);
+    tint.set(paint);
+    const foot = c.clone();
+    let last = -1;
+    let part = rnd;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m);
+      n.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
+      bin.position.push(v.x, v.y, v.z);
+      bin.normal.push(n.x * 127, n.y * 127, n.z * 127, 0);
+      const painted = col.getX(i) > 0.99 && col.getY(i) < 0.01 && col.getZ(i) > 0.99;
+      // Square roots keep dark colours precise in eight bits.
+      bin.color.push(Math.sqrt(painted ? tint.r : col.getX(i)) * 255, Math.sqrt(painted ? tint.g : col.getY(i)) * 255, Math.sqrt(painted ? tint.b : col.getZ(i)) * 255, Math.min(255, srf.getZ(i) * 25));
+      if (t.loose) {
+        const id2 = pvt.getX(i) * 7.1 + pvt.getY(i) * 13.7 + pvt.getZ(i) * 3.3;
+        if (id2 !== last) {
+          last = id2;
+          part = (Math.abs(Math.sin(id2 * 91.7 + rnd * 17)) * 43758.5) % 1;
+          c.fromBufferAttribute(pvt, i).applyMatrix4(m);
+        }
+        bin.piv.push(c.x, c.y, c.z, id);
+      } else {
+        bin.piv.push(foot.x, foot.y, foot.z, id);
+      }
+      bin.surf.push(srf.getX(i) * 255, srf.getY(i) * 255, blk.getX(i) * 16, (t.loose ? part : rnd) * 255);
+    }
+  }
+
+  build(material: THREE.Material): THREE.Mesh[] {
+    const out: THREE.Mesh[] = [];
+    for (const b of this.bins.values()) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b.position), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b.normal), 4, true));
+      g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(b.color), 4, true));
+      g.setAttribute('surf', new THREE.BufferAttribute(new Uint8Array(b.surf), 4, true));
+      g.setAttribute('piv', new THREE.BufferAttribute(new Float32Array(b.piv), 4));
+      g.computeBoundingSphere();
+      // Broken pieces may lie outside the tile.
+      g.boundingSphere!.radius += 12;
+      const mesh = new THREE.Mesh(g, material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      out.push(mesh);
+    }
+    this.bins.clear();
+    return out;
+  }
+}
+
+/** Unpacks the colour that `place` squeezed into eight bits. */
+export const unpackColour = (): { base: Vec3; glow: Float } => {
+  const c = attribute<'vec4'>('color', 'vec4');
+  return { base: c.xyz.mul(c.xyz) as Vec3, glow: c.w.mul(10.2) as Float };
+};

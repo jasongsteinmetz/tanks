@@ -2,7 +2,7 @@
 
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, float, floor, Fn, fract, int, ivec2, max, mix, normalLocal, normalMap, normalWorld, positionLocal, positionWorld, smoothstep, texture, textureLoad, uniform, varying, vec2, vec3,
+  abs, attribute, cameraPosition, float, floor, Fn, fract, int, ivec2, max, mix, normalLocal, normalMap, normalView, normalWorld, output, positionLocal, positionWorld, pow, saturate, screenUV, sin, smoothstep, step, texture, textureLoad, uniform, varying, vec2, vec3, vec4, viewportSharedTexture,
 } from 'three/tsl';
 import { SPECS, TankClass, Team } from '../../shared/config.ts';
 import { clamp } from '../../shared/math.ts';
@@ -11,9 +11,11 @@ import { ModelBuilder } from './geo.ts';
 import type { Surfaces } from './textures.ts';
 
 const PATH = 128;
+/** Rows in the shared texture of track shapes. Each tank uses two. */
+const ROWS = 96;
 
-const floatUniform = (v: number) => uniform(v);
-type FloatUniform = ReturnType<typeof floatUniform>;
+/** Value that differs from tank to tank while all share one material. */
+const perTank = (key: string): THREE.Node<'float'> => uniform(0).onObjectUpdate(({ object }) => (object!.userData[key] as number | undefined) ?? 0) as unknown as THREE.Node<'float'>;
 
 interface Look {
   body: number;
@@ -78,7 +80,7 @@ function build(cls: TankClass, team: Team): TankParts {
   const canvas = { color: 0x3a3527, rough: 0.96, metal: 0 };
   const paint = { color: look.body, rough: 0.68, metal: 0.25 };
   const m = new ModelBuilder();
-  m.style = { ...paint, glow: 0 };
+  m.style = { ...paint, glow: 0, blink: 0 };
 
   const tw = look.trackW;
   const deck = hullH * 0.64;
@@ -252,13 +254,14 @@ function build(cls: TankClass, team: Team): TankParts {
 
   // ---- running gear ----
   const wr = look.wheelR;
-  m.cyl([0, 0, 0], wr, wr, tw * 0.3, 'x', rubber, 24);
+  // Two discs with a gap for the guide teeth.
   for (const s of [-1, 1]) {
-    m.cyl([s * tw * 0.16, 0, 0], wr * 0.8, wr * 0.72, 0.03, 'x', { color: look.dark, rough: 0.7, metal: 0.5 }, 20);
-    m.cyl([s * tw * 0.2, 0, 0], wr * 0.3, wr * 0.24, 0.08, 'x', steel, 14);
+    m.cyl([s * tw * 0.26, 0, 0], wr, wr, tw * 0.36, 'x', rubber, 22);
+    m.cyl([s * tw * 0.445, 0, 0], wr * 0.8, wr * 0.72, 0.03, 'x', { color: scale(look.body, 0.75), rough: 0.7, metal: 0.4 }, 20);
+    m.cyl([s * tw * 0.47, 0, 0], wr * 0.3, wr * 0.24, 0.07, 'x', steel, 12);
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      m.cyl([s * tw * 0.19, Math.cos(a) * wr * 0.52, Math.sin(a) * wr * 0.52], 0.024, 0.024, 0.03, 'x', steel, 6);
+      m.cyl([s * tw * 0.462, Math.cos(a) * wr * 0.52, Math.sin(a) * wr * 0.52], 0.024, 0.024, 0.03, 'x', steel, 6);
     }
   }
   const wheel = m.build();
@@ -277,7 +280,7 @@ function build(cls: TankClass, team: Team): TankParts {
   const pitch = loop / links;
   for (let i = 0; i < links; i++) {
     const z = (i + 0.5) * pitch;
-    m.box([0, 0.012, z], [tw * 0.97, 0.04, pitch * 0.74], { color: 0x2b2724, rough: 0.6, metal: 0.75 }, undefined, 0.01);
+    m.box([0, 0.012, z], [tw * 0.97, 0.045, pitch * 0.9], { color: 0x2b2724, rough: 0.6, metal: 0.75 }, undefined, 0.01);
     for (const s of [-1, 1]) m.box([s * tw * 0.23, 0.048, z], [tw * 0.36, 0.04, pitch * 0.42], rubber, undefined, 0.012);
     m.box([0, -0.05, z], [0.05, 0.09, pitch * 0.4], { color: 0x3a3532, rough: 0.5, metal: 0.8 }, undefined, 0.012);
     for (const s of [-1, 1]) m.cyl([s * tw * 0.45, 0.01, z + pitch * 0.5], 0.026, 0.026, tw * 0.1, 'x', steel, 6);
@@ -351,8 +354,11 @@ function writeLoop(loop: Loop, into: Float32Array): void {
 }
 
 /** Shared look of armour: chipped paint, grime, mud near the ground and running rain. */
-function armourMaterial(s: Surfaces, heat: FloatUniform, burnt: FloatUniform): THREE.MeshStandardNodeMaterial {
+function armourMaterial(s: Surfaces, cloaked: boolean): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial();
+  const heat = perTank('heat');
+  const burnt = perTank('burnt');
+  if (cloaked) camouflage(mat);
   const base = attribute<'vec3'>('color', 'vec3');
   const surf = attribute<'vec3'>('surf', 'vec3');
   const p = varying(positionLocal);
@@ -363,7 +369,7 @@ function armourMaterial(s: Surfaces, heat: FloatUniform, burnt: FloatUniform): T
   const flat = side.select(p.zy, top.select(p.xz, p.xy));
   const tone = texture(s.noise, flat.mul(0.31));
   const fine = texture(s.noise, flat.mul(1.7));
-  const chips = smoothstep(0.7, 0.78, fine.g.mul(0.6).add(tone.g.mul(0.45)));
+  const chips = smoothstep(0.76, 0.84, fine.g.mul(0.62).add(tone.g.mul(0.42)));
   const mud = smoothstep(1.15, 0.15, p.y.add(tone.r.mul(0.7)).sub(0.2)).mul(0.8);
   const upright = float(1).sub(abs(n.y));
   const streak = texture(s.noise, vec2(flat.x.mul(2.3), p.y.mul(0.22).add(env.time.mul(0.16)))).g;
@@ -378,8 +384,50 @@ function armourMaterial(s: Surfaces, heat: FloatUniform, burnt: FloatUniform): T
   mat.metalnessNode = mix(surf.y, 0.8, chips.mul(0.4)).mul(float(1).sub(mud.mul(0.9))).mul(float(1).sub(burnt.mul(0.6)));
   mat.normalNode = normalMap(texture(s.armour, flat.mul(0.9)), vec2(0.5));
   const ember = smoothstep(0.62, 0.8, tone.g.mul(0.6).add(fine.g.mul(0.5))).mul(heat);
-  mat.emissiveNode = base.mul(surf.z).mul(float(1).sub(burnt)).mul(3).add(vec3(1.6, 0.32, 0.05).mul(ember));
+  // A faint edge of sky light keeps dark hulls readable against dark streets.
+  const rim = pow(float(1).sub(saturate(normalWorld.dot(cameraPosition.sub(positionWorld).normalize()))), 3).mul(normalWorld.y.mul(0.5).add(0.6)).mul(float(1).sub(burnt.mul(0.7)));
+  mat.emissiveNode = base.mul(surf.z).mul(float(1).sub(burnt)).mul(3).add(vec3(1.6, 0.32, 0.05).mul(ember)).add(vec3(0.02, 0.028, 0.04).mul(rim)).add(env.flashColor.mul(env.flash).mul(rim).mul(0.12));
   return mat;
+}
+
+/** Bends the picture behind the hull, so the tank is only a ripple in the scene. */
+function camouflage(mat: THREE.MeshStandardNodeMaterial): void {
+  mat.transparent = true;
+  const cloak = perTank('cloak');
+  const wobble = vec2(sin(positionWorld.y.mul(5).add(env.time.mul(1.7))), sin(positionWorld.x.add(positionWorld.z).mul(4).sub(env.time.mul(1.3)))).mul(0.004);
+  const behind = viewportSharedTexture(screenUV.add(normalView.xy.mul(0.02)).add(wobble)).rgb;
+  // Parts of the skin fail for a moment now and then.
+  const glitch = step(0.965, fract(sin(floor(positionWorld.y.mul(6)).add(floor(env.time.mul(9)))).mul(4375.5)));
+  const hidden = cloak.mul(float(1).sub(glitch.mul(0.35)));
+  mat.outputNode = vec4(mix(output.rgb, behind.mul(0.94), hidden), 1);
+}
+
+/** Materials and track shapes that every tank shares. */
+export class TankMaterials {
+  readonly armour: THREE.MeshStandardNodeMaterial;
+  readonly armourCloaked: THREE.MeshStandardNodeMaterial;
+  readonly track: THREE.MeshStandardNodeMaterial;
+  readonly trackCloaked: THREE.MeshStandardNodeMaterial;
+  readonly shapes = new Float32Array(PATH * ROWS * 4);
+  readonly tex: THREE.DataTexture;
+  private readonly free = Array.from({ length: ROWS }, (_, i) => ROWS - 1 - i);
+
+  constructor(s: Surfaces) {
+    this.tex = new THREE.DataTexture(this.shapes, PATH, ROWS, THREE.RGBAFormat, THREE.FloatType);
+    this.tex.needsUpdate = true;
+    this.armour = armourMaterial(s, false);
+    this.armourCloaked = armourMaterial(s, true);
+    this.track = trackMaterial(s, this.tex, false);
+    this.trackCloaked = trackMaterial(s, this.tex, true);
+  }
+
+  take(): number {
+    return this.free.pop() ?? 0;
+  }
+
+  give(row: number): void {
+    this.free.push(row);
+  }
 }
 
 const tmpM = new THREE.Matrix4();
@@ -396,27 +444,29 @@ export class TankModel {
   readonly parts: TankParts;
   readonly cls: TankClass;
   readonly team: Team;
-  /** Glow of a fire inside, and how charred the hull is. */
-  readonly heat = uniform(0);
-  readonly burnt = uniform(0);
+  private readonly mats: TankMaterials;
   private readonly wheels: THREE.InstancedMesh;
-  private readonly tracks: { mesh: THREE.Mesh; tex: THREE.DataTexture; roll: { value: number }; data: Float32Array }[] = [];
+  private readonly tracks: { mesh: THREE.Mesh; row: number; data: Float32Array }[] = [];
+  private readonly meshes: THREE.Object3D[] = [];
   private readonly wheelY: number[][];
   private readonly turned = [0, 0];
   private recoil = 0;
   private readonly gunZ: number;
 
-  constructor(cls: TankClass, team: Team, surfaces: Surfaces) {
+  constructor(cls: TankClass, team: Team, mats: TankMaterials) {
+    this.mats = mats;
     this.cls = cls;
     this.team = team;
     const parts = tankParts(cls, team);
     this.parts = parts;
     const spec = SPECS[cls]!;
-    const mat = armourMaterial(surfaces, this.heat, this.burnt);
+    const hides = cls === TankClass.Stalker;
+    const mat = hides ? mats.armourCloaked : mats.armour;
     const mesh = (g: THREE.BufferGeometry, m: THREE.Material = mat): THREE.Mesh => {
       const o = new THREE.Mesh(g, m);
       o.castShadow = true;
       o.receiveShadow = true;
+      this.meshes.push(o);
       return o;
     };
     this.root.add(mesh(parts.hull), this.turret);
@@ -432,18 +482,19 @@ export class TankModel {
     this.wheels.castShadow = true;
     this.wheels.receiveShadow = true;
     this.wheels.frustumCulled = false;
+    this.meshes.push(this.wheels);
     this.root.add(this.wheels);
     this.wheelY = [parts.wheelZ.map(() => parts.wheelY), parts.wheelZ.map(() => parts.wheelY)];
 
     for (let side = 0; side < 2; side++) {
-      const data = new Float32Array(PATH * 4);
-      const tex = new THREE.DataTexture(data, PATH, 1, THREE.RGBAFormat, THREE.FloatType);
-      const roll = uniform(0);
-      const o = mesh(parts.track, trackMaterial(surfaces, tex, roll, parts.loop, this.burnt));
+      const row = mats.take();
+      const data = mats.shapes.subarray(row * PATH * 4, (row + 1) * PATH * 4);
+      const o = mesh(parts.track, hides ? mats.trackCloaked : mats.track);
+      Object.assign(o.userData, { row, loop: parts.loop, roll: 0 });
       o.frustumCulled = false;
       o.position.x = (side ? -1 : 1) * parts.trackX;
       this.root.add(o);
-      this.tracks.push({ mesh: o, tex, roll, data });
+      this.tracks.push({ mesh: o, row, data });
     }
     this.suspend(null, 0);
     this.spin(0, 0);
@@ -466,9 +517,9 @@ export class TankModel {
       this.placeWheel(side * (count + 2) + count + 1, x, parts.rear.y, parts.rear.z, this.turned[side]! / parts.rear.r, k);
       const t = this.tracks[side]!;
       writeLoop(loopPoints(parts.front, parts.rear, parts.wheelZ, ys, parts.look.wheelR), t.data);
-      t.tex.needsUpdate = true;
     }
     this.wheels.instanceMatrix.needsUpdate = true;
+    this.mats.tex.needsUpdate = true;
   }
 
   private placeWheel(i: number, x: number, y: number, z: number, angle: number, k: number): void {
@@ -480,8 +531,8 @@ export class TankModel {
   spin(left: number, right: number): void {
     this.turned[0]! += left;
     this.turned[1]! += right;
-    this.tracks[0]!.roll.value = this.turned[0]!;
-    this.tracks[1]!.roll.value = this.turned[1]!;
+    this.tracks[0]!.mesh.userData.roll = this.turned[0]!;
+    this.tracks[1]!.mesh.userData.roll = this.turned[1]!;
   }
 
   /** A broken track disappears from its wheels. */
@@ -492,6 +543,15 @@ export class TankModel {
 
   kick(): void {
     this.recoil = 1;
+  }
+
+  /** Glow of a fire inside, how charred the hull is, and how well it hides, from 0 to 1. */
+  look(heat: number, burnt: number, cloak: number): void {
+    for (const m of this.meshes) {
+      m.userData.heat = heat;
+      m.userData.burnt = burnt;
+      m.userData.cloak = cloak;
+    }
   }
 
   pose(b: { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; turret: number; gun: number }, dt: number): void {
@@ -505,21 +565,34 @@ export class TankModel {
     this.gun.position.z = this.gunZ - r * 0.42 * (this.cls === TankClass.Hound ? 0.5 : 1);
   }
 
+  /** Makes a used model look new. */
+  reset(): void {
+    this.recoil = 0;
+    this.root.visible = true;
+    this.turret.visible = true;
+    this.turret.position.set(0, 0, SPECS[this.cls]!.turretZ);
+    this.turret.rotation.set(0, 0, 0);
+    this.setTracks(true, true);
+    this.look(0, 0, 0);
+    this.suspend(null, 0);
+  }
+
   dispose(): void {
     this.root.removeFromParent();
     this.wheels.dispose();
-    for (const t of this.tracks) {
-      t.tex.dispose();
-      (t.mesh.material as THREE.Material).dispose();
-    }
-    ((this.root.children[0] as THREE.Mesh).material as THREE.Material).dispose();
+    for (const t of this.tracks) this.mats.give(t.row);
   }
 }
 
 /** Bends the straight strip of links around the loop held in a texture. */
-function trackMaterial(s: Surfaces, path: THREE.DataTexture, roll: FloatUniform, loop: number, burnt: FloatUniform): THREE.MeshStandardNodeMaterial {
+function trackMaterial(s: Surfaces, path: THREE.DataTexture, cloaked: boolean): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial();
-  const at = (i: THREE.Node<'int'>) => textureLoad(path, ivec2(i, int(0)));
+  if (cloaked) camouflage(mat);
+  const roll = perTank('roll');
+  const loop = perTank('loop');
+  const row = perTank('row');
+  const burnt = perTank('burnt');
+  const at = (i: THREE.Node<'int'>) => textureLoad(path, ivec2(i, int(row.add(0.5))));
   const bend = Fn(() => {
     // The lower run moves backwards relative to the hull when driving forwards.
     const s01 = fract(positionLocal.z.sub(roll).div(loop));

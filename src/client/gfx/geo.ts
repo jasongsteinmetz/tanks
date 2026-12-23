@@ -11,7 +11,14 @@ export interface PartStyle {
   metal?: number;
   /** Glow strength. The colour is used as the glow colour. */
   glow?: number;
+  /** How the glow changes over time, as one of Blink. */
+  blink?: number;
 }
+
+/** Ways in which lamps blink. The shader and the real lights use the same rules. */
+export const Blink = { Steady: 0, Lamp: 1, PoliceRed: 2, PoliceBlue: 3, Signal: 4, Neon: 5, Alarm: 6, Sway: 7 } as const;
+/** The same number also picks a surface for parts that do not glow. */
+export const Skin = { Brick: 8, Concrete: 9, Metal: 10, Wood: 11, Glass: 12 } as const;
 
 type V3 = readonly [number, number, number];
 
@@ -19,6 +26,7 @@ const matrix = new THREE.Matrix4();
 const turn = new THREE.Matrix4();
 const euler = new THREE.Euler();
 const colour = new THREE.Color();
+const centre = new THREE.Vector3();
 
 /** Box with its long edges cut off, so that edges catch the light. */
 function chamferBox(w: number, h: number, d: number, c: number): THREE.BufferGeometry {
@@ -59,7 +67,13 @@ function chamferBox(w: number, h: number, d: number, c: number): THREE.BufferGeo
 export class ModelBuilder {
   private parts: THREE.BufferGeometry[] = [];
   /** Style for parts that do not set their own. */
-  style: Required<PartStyle> = { color: 0x808080, rough: 0.7, metal: 0.2, glow: 0 };
+  style: Required<PartStyle> = { color: 0x808080, rough: 0.7, metal: 0.2, glow: 0, blink: 0 };
+  /** Also stores the centre of each part and its blink rule, for things that can break. */
+  private readonly pieces: boolean;
+
+  constructor(pieces = false) {
+    this.pieces = pieces;
+  }
 
   add(g: THREE.BufferGeometry, at: V3 = [0, 0, 0], rot: V3 = [0, 0, 0], style: PartStyle = {}): this {
     const flat = g.index ? g.toNonIndexed() : g;
@@ -80,12 +94,21 @@ export class ModelBuilder {
     out.setAttribute('normal', flat.getAttribute('normal'));
     out.setAttribute('color', new THREE.BufferAttribute(tint, 3));
     out.setAttribute('surf', new THREE.BufferAttribute(surf, 3));
+    if (this.pieces) {
+      flat.computeBoundingBox();
+      const c = flat.boundingBox!.getCenter(centre);
+      const centres = new Float32Array(n * 3);
+      const blink = new Float32Array(n).fill(st.blink);
+      for (let i = 0; i < n; i++) centres.set([c.x, c.y, c.z], i * 3);
+      out.setAttribute('pivot', new THREE.BufferAttribute(centres, 3));
+      out.setAttribute('blink', new THREE.BufferAttribute(blink, 1));
+    }
     this.parts.push(out);
     return this;
   }
 
   box(at: V3, size: V3, style?: PartStyle, rot?: V3, chamfer = 0.025): this {
-    return this.add(chamferBox(size[0], size[1], size[2], chamfer), at, rot, style);
+    return this.add(chamfer > 0 ? chamferBox(size[0], size[1], size[2], chamfer) : new THREE.BoxGeometry(size[0], size[1], size[2]), at, rot, style);
   }
 
   /** Cylinder along an axis. */

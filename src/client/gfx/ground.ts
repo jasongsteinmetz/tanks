@@ -7,6 +7,7 @@ import {
 import { Rng } from '../../shared/math.ts';
 import { HALF, RIVER, type World, type Zone } from '../../shared/world.ts';
 import { env } from './env.ts';
+import { overlay } from './overlay.ts';
 import type { Surfaces } from './textures.ts';
 
 const SIZE = HALF * 2 + 8;
@@ -43,6 +44,16 @@ export class Ground {
         this.group.add(mesh);
         this.tiles.push({ mesh, x, z });
       }
+    }
+    for (const d of world.decks) {
+      const g = new THREE.PlaneGeometry(d.x1 - d.x0, d.z1 - d.z0, 1, 8);
+      g.rotateX(-Math.PI / 2);
+      g.translate((d.x0 + d.x1) / 2, 0, (d.z0 + d.z1) / 2);
+      const p = g.getAttribute('position');
+      for (let i = 0; i < p.count; i++) p.setY(i, d.ya + ((d.yb - d.ya) * (p.getZ(i) - d.z0)) / (d.z1 - d.z0));
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
     }
     this.group.add(this.paint(s), this.curbs(s), this.water());
   }
@@ -104,6 +115,7 @@ export class Ground {
       else fill(r.from, r.to, r.at - r.half, r.at + r.half, [255, 0, 0]);
     }
     fill(-SIZE, SIZE, RIVER.z0, RIVER.z1, [0, 0, 0]);
+    for (const d of this.world.decks) fill(d.x0, d.x1, d.z0, d.z1, [255, 0, 0]);
     for (const m of this.world.mounds) {
       if (m.building >= 0) continue;
       for (let j = -m.hz; j < m.hz; j += 0.5) for (let i = -m.hx; i < m.hx; i += 0.5) {
@@ -202,12 +214,22 @@ export class Ground {
         }
       }
     }
+    for (const d of this.world.decks) {
+      const mid = (d.x0 + d.x1) / 2;
+      const y = (z: number): number => d.ya + ((d.yb - d.ya) * (z - d.z0)) / (d.z1 - d.z0) + 0.022;
+      const strip = (x0: number, x1: number, z0: number, z1: number): void => void pos.push(x0, y(z0), z0, x0, y(z1), z1, x1, y(z1), z1, x0, y(z0), z0, x1, y(z1), z1, x1, y(z0), z0);
+      for (let z = d.z0 + 1; z < d.z1 - 3; z += 6) {
+        strip(mid - 0.2, mid - 0.08, z, z + 6);
+        strip(mid + 0.08, mid + 0.2, z, z + 6);
+        for (const side of [-1, 1]) strip(mid + side * 3.7 - 0.07, mid + side * 3.7 + 0.07, z, z + 2.6);
+      }
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     const up = new Float32Array(pos.length);
     for (let i = 1; i < up.length; i += 3) up[i] = 1;
     g.setAttribute('normal', new THREE.BufferAttribute(up, 3));
-    const mat = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const mat = overlay(new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     const wp = positionWorld.xz;
     const worn = texture(s.noise, wp.mul(0.31));
     const big = texture(s.noise, wp.mul(0.05));
@@ -250,7 +272,9 @@ export class Ground {
     const e = new THREE.Euler();
     const one = new THREE.Vector3(1, 1, 1);
     spots.forEach(([x, z, vertical], i) => {
-      e.set(rng.range(-0.015, 0.015), (vertical ? 0 : Math.PI / 2) + rng.range(-0.012, 0.012), rng.range(-0.03, 0.03));
+      const [ux, uz] = vertical ? [0, 1.2] : [1.2, 0];
+      const rise = Math.atan2(this.world.terrain(x + ux, z + uz) - this.world.terrain(x - ux, z - uz), len);
+      e.set(rng.range(-0.015, 0.015) - rise, (vertical ? 0 : Math.PI / 2) + rng.range(-0.012, 0.012), rng.range(-0.03, 0.03), 'YXZ');
       m.compose(new THREE.Vector3(x, this.world.terrain(x, z) - 0.03, z), q.setFromEuler(e), one);
       mesh.setMatrixAt(i, m);
     });

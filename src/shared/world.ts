@@ -321,7 +321,7 @@ export class World {
   }
 
   /** First thing hit along a ray. The direction must have unit length. */
-  raycast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, solidsOnly = false): RayHit | null {
+  raycast(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number, solidsOnly = false, skip?: (s: Solid) => boolean): RayHit | null {
     let best = solidsOnly ? max : this.rayGround(ox, oy, oz, dx, dy, dz, max);
     let hit: RayHit | null = best < max ? { t: best, id: -1, nx: 0, ny: 1, nz: 0 } : null;
     const stamp = ++this.stamp;
@@ -338,6 +338,7 @@ export class World {
         if (this.seen[id] === stamp || this.state[id]) continue;
         this.seen[id] = stamp;
         const s = this.solids[id]!;
+        if (skip?.(s)) continue;
         const h = rayBox(s, ox, oy, oz, dx, dy, dz, best);
         if (h) {
           best = h.t;

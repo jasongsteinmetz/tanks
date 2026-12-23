@@ -2,7 +2,7 @@
 
 import * as THREE from 'three/webgpu';
 import {
-  cameraPosition, exp, float, Fn, length, max, mix, normalize, positionLocal, positionWorld, pow, saturate, smoothstep, texture, vec2, vec3, vec4,
+  cameraPosition, exp, float, fog, Fn, length, max, mix, normalize, positionLocal, positionWorld, pow, saturate, smoothstep, texture, vec2, vec3,
 } from 'three/tsl';
 import { Rng } from '../../shared/math.ts';
 import { env } from './env.ts';
@@ -50,7 +50,7 @@ export class Sky {
     const height = exp(max(positionWorld.y, 0).mul(-0.028));
     const patch = texture(s.noise, positionWorld.xz.mul(0.006).add(drift.mul(3))).r;
     const amount = float(1).sub(exp(dist.mul(env.fogDensity).mul(height.mul(0.8).add(0.2)).mul(patch.mul(0.7).add(0.65)).negate()));
-    scene.fogNode = fogMix(airLight(normalize(toEye) as Vec3) as Vec3, amount as THREE.Node<'float'>);
+    scene.fogNode = fog(airLight(normalize(toEye) as Vec3), amount);
   }
 
   /** Ruined towers beyond the edge of the map, which stand out against flashes. */
@@ -95,8 +95,4 @@ export class Sky {
   update(camera: THREE.Camera): void {
     this.dome.position.copy(camera.position);
   }
-}
-
-function fogMix(color: Vec3, amount: THREE.Node<'float'>): THREE.Node {
-  return vec4(color, amount);
 }

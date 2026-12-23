@@ -808,7 +808,7 @@ export class Match {
     if (t.dead) return;
     const b = t.body;
     this.removeTankKeepSeat(t);
-    const wreck: WreckInfo = { id: this.nextId++, cls: b.cls, team: t.team, x: b.x, y: b.y, z: b.z, yaw: b.yaw, pitch: b.pitch, roll: b.roll, turret: b.turret, blown: rack };
+    const wreck: WreckInfo = { id: this.nextId++, tank: t.id, cls: b.cls, team: t.team, x: b.x, y: b.y, z: b.z, yaw: b.yaw, pitch: b.pitch, roll: b.roll, turret: b.turret, blown: rack };
     this.wrecks.push(wreck);
     this.nav.setWreck(b.x, b.z, true);
     this.emit({ k: 'wreck', wreck });
