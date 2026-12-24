@@ -1,8 +1,9 @@
 // Heights of the bare ground in the United States, from the 3D Elevation Program of the US Geological
 // Survey. Its files cover one degree each with a sample about every 10 m, and are read in parts.
 
-import { fromUrl, type GeoTIFF } from 'geotiff';
+import { fromUrl } from 'geotiff';
 import { bounds, placeAt, type Terrain } from './area.ts';
+import { retry } from './overture.ts';
 
 const BUCKET = 'https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/current/';
 const STEP = 10;
@@ -21,25 +22,13 @@ interface Piece {
   at(lat: number, lon: number): [number, number];
 }
 
-async function open(name: string): Promise<GeoTIFF | null> {
+/** The part of a file inside a box. Null where there is no file, because a whole degree is sea or lies abroad. */
+export async function read(name: string, box: readonly number[], signal: AbortSignal): Promise<Piece | null> {
   const url = `${BUCKET}${name}/USGS_13_${name}.tif`;
-  for (let left = 3; ; left--) {
-    try {
-      const head = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(20_000) });
-      // There is no file where a whole degree is sea or lies abroad.
-      if (head.status === 404) return null;
-      if (!head.ok) throw new Error(`${url}: ${head.status}`);
-      return await fromUrl(url);
-    } catch (e) {
-      if (!left) throw e;
-      await new Promise((done) => setTimeout(done, 1000));
-    }
-  }
-}
-
-async function read(name: string, box: readonly number[]): Promise<Piece | null> {
-  const image = await (await open(name))?.getImage();
-  if (!image) return null;
+  const head = await fetch(url, { method: 'HEAD', signal });
+  if (head.status === 404) return null;
+  if (!head.ok) throw new Error(String(head.status));
+  const image = await (await fromUrl(url, {}, signal)).getImage();
   const [west, north] = image.getOrigin() as [number, number];
   const [dx, dy] = image.getResolution() as [number, number];
   const col = (lon: number): number => (lon - west) / dx - 0.5;
@@ -49,7 +38,7 @@ async function read(name: string, box: readonly number[]): Promise<Piece | null>
   const y0 = clamp(Math.floor(row(box[3]!)) - 1, image.getHeight() - 2);
   const x1 = clamp(Math.ceil(col(box[2]!)) + 2, image.getWidth());
   const y1 = clamp(Math.ceil(row(box[1]!)) + 2, image.getHeight());
-  const [data] = await image.readRasters({ window: [x0, y0, x1, y1] }) as unknown as ArrayLike<number>[];
+  const [data] = await image.readRasters({ window: [x0, y0, x1, y1], signal }) as unknown as ArrayLike<number>[];
   return { data: data!, width: x1 - x0, height: y1 - y0, at: (lat, lon) => [col(lon) - x0, row(lat) - y0] };
 }
 
@@ -58,7 +47,7 @@ export async function readTerrain(lat: number, lon: number, half: number): Promi
   const box = bounds(lat, lon, half);
   const names = new Set([[1, 0], [3, 0], [1, 2], [3, 2]].map(([a, b]) => sheetName(box[a!]!, box[b!]!)));
   if (lon > -60 || lat < 15) return null;
-  const sheets = new Map((await Promise.all([...names].map(async (n) => [n, await read(n, box)] as const))));
+  const sheets = new Map((await Promise.all([...names].map(async (n) => [n, await retry(`Heights ${n}`, (signal) => read(n, box, signal))] as const))));
   if (![...sheets.values()].some(Boolean)) return null;
   const n = 2 * Math.ceil(half / STEP) + 1;
   const from = -((n - 1) * STEP) / 2;

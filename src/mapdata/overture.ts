@@ -24,20 +24,27 @@ export interface Index {
   files: Record<Layer, [key: string, size: number, box: Box][]>;
 }
 
-/** Fetches a whole file or part of one, and tries again when the connection or the server fails. */
-export async function get(url: string, init?: RequestInit): Promise<ArrayBuffer> {
-  for (let wait = 500; ; wait *= 3) {
-    let lasting = false;
+class Lasting extends Error {}
+
+/** Does a job again when the connection or the server fails. Each try has a minute. */
+export async function retry<T>(what: string, job: (signal: AbortSignal) => Promise<T>, pause = 500): Promise<T> {
+  for (let left = 3; ; left--) {
     try {
-      const r = await fetch(url, { ...init, signal: AbortSignal.timeout(60_000) });
-      if (r.ok) return await r.arrayBuffer();
-      lasting = r.status < 500 && r.status !== 429;
-      throw new Error(String(r.status));
+      return await job(AbortSignal.timeout(60_000));
     } catch (e) {
-      if (lasting || wait > 5000) throw new Error(`${url}: ${(e as Error).message}`, { cause: e });
+      if (!left || e instanceof Lasting) throw new Error(`${what}: ${(e as Error).message}`, { cause: e });
     }
-    await new Promise((done) => setTimeout(done, wait));
+    await new Promise((done) => setTimeout(done, pause * 3 ** (3 - left)));
   }
+}
+
+/** Fetches a whole file or part of one. */
+export function get(url: string, init?: RequestInit): Promise<ArrayBuffer> {
+  return retry(url, async (signal) => {
+    const r = await fetch(url, { ...init, signal });
+    if (r.ok) return r.arrayBuffer();
+    throw r.status < 500 && r.status !== 429 ? new Lasting(String(r.status)) : new Error(String(r.status));
+  });
 }
 
 export const getText = async (url: string): Promise<string> => new TextDecoder().decode(await get(url));
