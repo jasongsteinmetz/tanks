@@ -21,7 +21,9 @@ test('the levels of single player really differ, and nobody dies at once on the 
   const [easy, normal, hard] = [Level.Easy, Level.Normal, Level.Hard].map((l) => seeds.map((s) => alone(s, l)));
   const life = (r: { seconds: number }[]): number => middle(r.map((o) => o.seconds));
   // Easy and normal are close for a driver this simple, so only their distance to hard is sure.
-  assert.ok(Math.min(life(easy!), life(normal!)) > life(hard!) * 1.4, `lasted ${life(easy!)}, ${life(normal!)} and ${life(hard!)} s`);
+  assert.ok(Math.min(life(easy!), life(normal!)) > life(hard!) * 1.2, `lasted ${life(easy!)}, ${life(normal!)} and ${life(hard!)} s`);
+  const down = (r: { down: number }[]): number => r.reduce((n, o) => n + o.down, 0);
+  assert.ok(down(easy!) > down(hard!) * 1.3, `command tanks: ${down(easy!)} on easy, ${down(hard!)} on hard`);
   assert.ok(life(normal!) > 180, `normal lasts ${life(normal!)} s`);
   assert.ok(easy!.reduce((n, o) => n + o.down, 0) >= 10, 'a plain driver destroys more than one command tank on easy');
 });

@@ -18,19 +18,25 @@ export interface Arms {
   /** Repair progress from 0 to 1, and seconds until the next one is allowed. */
   repair: number;
   repairWait: number;
+  /** Repairs of the hull that are left. Broken parts can always be mended. */
+  mends: number;
 }
 
 export const Act = { None: 0, Fire: 1, Mg: 2, Smoke: 4, Repaired: 8 } as const;
 
 export const REPAIR_SECONDS = 4;
 export const REPAIR_WAIT = 22;
+/** A repair mends the hull only below this share, so that a scratch does not use one up. */
+export const MEND_BELOW = 0.9;
+/** Each repair of the hull gives this share of the one before. */
+export const MEND_FADE = 0.7;
 export const MG_INTERVAL = 0.1;
 export const SWITCH_SECONDS = 2.6;
 
 export function newArms(): Arms {
   return {
     reload: 0, type: Shell.Ap, ap: START_AP, he: START_HE, smoke: START_SMOKE, smokeWait: 0,
-    mgHeat: 0, mgHot: false, mgWait: 0, repair: 0, repairWait: 0,
+    mgHeat: 0, mgHot: false, mgWait: 0, repair: 0, repairWait: 0, mends: 0,
   };
 }
 
@@ -69,7 +75,7 @@ export function stepArms(cls: TankClass, a: Arms, parts: number, buttons: number
   }
 
   a.repairWait = Math.max(0, a.repairWait - DT);
-  if (buttons & Btn.Repair && a.repairWait === 0 && Math.abs(speed) < 0.6 && (parts !== 0 || hurt)) {
+  if (buttons & Btn.Repair && a.repairWait === 0 && Math.abs(speed) < 0.6 && (parts !== 0 || (hurt && a.mends > 0))) {
     a.repair += DT / REPAIR_SECONDS;
     if (a.repair >= 1) {
       a.repair = 0;

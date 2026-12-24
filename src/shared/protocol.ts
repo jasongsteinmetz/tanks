@@ -278,6 +278,7 @@ export function encodeState(s: StateInput, last: Map<number, Packed>): ArrayBuff
     w.u8(arms.ap);
     w.u8(arms.he);
     w.u8(arms.smoke);
+    w.u8(arms.mends);
     w.u16(Math.max(0, Math.ceil(s.own.hp)));
     w.u8(Math.ceil(s.own.protect * 10));
   }
@@ -333,6 +334,7 @@ export function decodeState(data: ArrayBuffer, last: Map<number, Packed>): State
     arms.ap = r.u8();
     arms.he = r.u8();
     arms.smoke = r.u8();
+    arms.mends = r.u8();
     arms.mgHot = (bits & 32) !== 0;
     own = { body, arms, hp: r.u16(), protect: r.u8() / 10, burning: (bits & 8) !== 0 };
   }

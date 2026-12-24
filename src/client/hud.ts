@@ -168,6 +168,7 @@ export class Hud {
     make('ap', 'shell', mid);
     make('he', 'shell', mid);
     make('smoke', 'shell small', mid);
+    make('mends', 'shell small', mid);
     const mg = make('mgBox', 'shell small', mid);
     mg.append('MG');
     const heat = el('div', 'heat');
@@ -364,7 +365,7 @@ export class Hud {
       bad('.p-eng', (p & (Part.Engine | Part.Fire)) !== 0);
       bad('.p-tur', (p & Part.Turret) !== 0);
       bad('.p-gun', (p & Part.Gun) !== 0);
-      cells.parts!.set(own.arms.repair > 0 ? `REPAIRING ${Math.round(own.arms.repair * 100)}%` : p & Part.Fire ? 'ENGINE ON FIRE' : p ? 'DAMAGED · HOLD E' : own.protect > 0 ? 'PROTECTED' : '');
+      cells.parts!.set(own.arms.repair > 0 ? `REPAIRING ${Math.round(own.arms.repair * 100)}%` : p & Part.Fire ? 'ENGINE ON FIRE' : p ? 'DAMAGED · HOLD E' : own.protect > 0 ? 'PROTECTED' : own.hp < SPECS[own.body.cls]!.hp * 0.5 && own.arms.mends > 0 && own.arms.repairWait === 0 ? 'LOW · HOLD E' : '');
       cells.parts!.flag('good', own.arms.repair > 0 || (!p && own.protect > 0));
       const turn = -(g.drawn.yaw - rig.yaw);
       this.hull.setAttribute('transform', `rotate(${((turn * 180) / Math.PI).toFixed(1)})`);
@@ -380,6 +381,8 @@ export class Hud {
       shell(cells.he!, 'HE', a.he, a.type === Shell.He, '2');
       cells.smoke!.set(`F  SMOKE  ${a.smoke}/${START_SMOKE}`);
       cells.smoke!.flag('none', a.smoke === 0 || a.smokeWait > 0);
+      cells.mends!.set(`E  REPAIR  ${a.mends}`);
+      cells.mends!.flag('none', a.mends === 0 || a.repairWait > 0);
       cells.mg!.style('transform', `scaleX(${a.mgHeat.toFixed(2)})`);
       cells.mgBox!.flag('none', a.mgHot);
       const full = spec.reload * (p & Part.Gun ? 1 / 0.6 : 1);

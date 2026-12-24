@@ -224,7 +224,7 @@ function wander(m: Match, t: Tank, b: Brain): void {
 }
 
 /** How far a team mate may be from the player, in metres, before it comes back. */
-const LEASH = 75;
+const LEASH = 60;
 
 /** Team mates in single player drive behind the player, one on each side and one in the middle. */
 function escort(m: Match, t: Tank, lead: Tank): void {
@@ -360,9 +360,25 @@ function think(m: Match, t: Tank, b: Brain): void {
         else halt(b);
         return;
       }
+      const alone = m.mode === Mode.Solo && t.seat !== null && t.seat === m.lead;
+      if (alone && SPECS[target.body.cls]!.armour.front > SHELLS[Shell.Ap]!.pen) {
+        // Shells bounce off the front of the heaviest tanks. Drive round to the side, as a person
+        // would. Only the balance tests let the computer play the whole match.
+        const seen = wrapAngle(Math.atan2(me.x - target.body.x, me.z - target.body.z) - target.body.yaw);
+        if (Math.abs(seen) < 1.05) {
+          if (b.step < b.path.length) return;
+          const side = seen < 0 ? -1 : 1;
+          for (const [turn, far] of [[1.7 * side, 30], [1.7 * side, 18], [-1.7 * side, 30], [2.4 * side, 24]] as const) {
+            const x = target.body.x + Math.sin(target.body.yaw + turn) * far;
+            const z = target.body.z + Math.cos(target.body.yaw + turn) * far;
+            const p = m.nav.snap(x, z);
+            if (Math.hypot(p.x - x, p.z - z) < 7) return go(m, t, p.x, p.z);
+          }
+        }
+      }
       // Fire, slip into cover while reloading, then come back out.
       const loaded = t.arms.reload < 1.2;
-      if (loaded && b.watched > 5 && t.sinceFire > 6) {
+      if (loaded && b.watched > (alone ? 2.2 : 5) && t.sinceFire > (alone ? 3 : 6)) {
         // The gun cannot reach the target from here, so try another place.
         if (b.step >= b.path.length) {
           const a = m.rng.range(0, 6.28);
@@ -372,7 +388,7 @@ function think(m: Match, t: Tank, b: Brain): void {
         }
         return;
       }
-      if (!loaded && t.arms.reload > 2.5 && b.step >= b.path.length && m.rng.chance(t.seat ? 0.5 : 0.22 + m.anger * 0.2)) {
+      if (!loaded && t.arms.reload > 2.5 && b.step >= b.path.length && !alone && m.rng.chance(t.seat ? 0.5 : 0.22 + m.anger * 0.2)) {
         const c = coverFrom(m, t, target);
         if (c) return go(m, t, c.x, c.z);
       }
@@ -585,7 +601,7 @@ export function runBrain(m: Match, t: Tank): void {
   // Broken tracks have to be mended even under fire, everything else can wait for a quiet moment.
   const lame = (t.body.parts & (Part.TrackL | Part.TrackR)) !== 0 && m.tick - b.hurtAt > TICK_RATE * 2 && t.arms.reload > 1;
   if (t.seat && t.arms.repairWait === 0 && (lame || t.arms.repair > 0)) buttons = (buttons & Btn.Lights) | Btn.Repair;
-  if (t.seat && (t.body.parts || t.hp < spec.hp * 0.75) && !b.visible && m.tick - b.lastSeen > TICK_RATE * 2.5 && t.arms.repairWait === 0) buttons = (buttons & Btn.Lights) | Btn.Repair;
+  if (t.seat && (t.body.parts || (t.arms.mends > 0 && t.hp < spec.hp * 0.75)) && !b.visible && m.tick - b.lastSeen > TICK_RATE * 2.5 && t.arms.repairWait === 0) buttons = (buttons & Btn.Lights) | Btn.Repair;
   buttons |= b.buttons;
   b.buttons = 0;
   t.input = { buttons, aimYaw: wrapAngle(aimYaw), aimPitch: clamp(aimPitch, -0.3, 0.5) };

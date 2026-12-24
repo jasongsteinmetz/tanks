@@ -1,7 +1,7 @@
 // The browser's side of a match: predicts the player's own tank, smooths everyone
 // else, and keeps its copy of the city in step. It draws nothing itself.
 
-import { Act, type Arms, newArms, stepArms } from '../shared/arms.ts';
+import { Act, type Arms, MEND_BELOW, newArms, stepArms } from '../shared/arms.ts';
 import { DT, Mode, SPECS, type TankClass, Team, TICK_RATE } from '../shared/config.ts';
 import type { GameEvent, SeatInfo, SmokeInfo, WreckInfo } from '../shared/events.ts';
 import { type InputFrame, recoilOf, wreckObstacle } from '../shared/match.ts';
@@ -284,7 +284,7 @@ export class NetGame {
       const sign = Math.sign(b.v || 1);
       this.onLocal({ k: 'break', id: s.id, dx: Math.sin(b.yaw) * sign, dz: Math.cos(b.yaw) * sign, speed });
     });
-    const acts = stepArms(b.cls as TankClass, own.arms, b.parts, f.buttons, b.v, own.hp < SPECS[b.cls]!.hp);
+    const acts = stepArms(b.cls as TankClass, own.arms, b.parts, f.buttons, b.v, own.hp < SPECS[b.cls]!.hp * MEND_BELOW);
     if (acts & Act.Fire) {
       if (live) this.onLocal({ k: 'fire', ray: { ...gunRay(b, this.ray) } });
       applyRecoil(b, recoilOf(b.cls));

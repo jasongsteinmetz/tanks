@@ -52,15 +52,17 @@ export type Level = (typeof Level)[keyof typeof Level];
  * harm: share of a hit's damage. crowd: machines more or fewer. wait: seconds added before a
  * first shot. gap: least seconds between two shots at one player. pack: how many machines
  * follow the noise of one player. guards: tanks beside each command tank. boss: damage that
- * command tanks take. mend: share of the hull that a repair gives back.
+ * command tanks take. mend: share of the hull that the first
+ * repair gives back. repairs: how often the hull can be repaired in one life. rack: share of
+ * the hull that a hit on the ammunition costs. Online that destroys the tank.
  */
 export const LEVELS = [
-  { harm: 0.1, crowd: -6, wait: 1.4, gap: 5.5, pack: 1, guards: 1, boss: 3, mend: 0.6 },
-  { harm: 0.22, crowd: -5, wait: 0.9, gap: 4, pack: 1, guards: 1, boss: 2.1, mend: 0.45 },
-  { harm: 0.42, crowd: -2, wait: 0.3, gap: 2.7, pack: 2, guards: 2, boss: 1.5, mend: 0.3 },
+  { harm: 0.05, crowd: -7, wait: 1.4, gap: 7, pack: 1, guards: 1, boss: 4.5, mend: 0.7, repairs: 5, rack: 0.05 },
+  { harm: 0.1, crowd: -7, wait: 0.9, gap: 6, pack: 1, guards: 1, boss: 3.6, mend: 0.6, repairs: 4, rack: 0.08 },
+  { harm: 0.17, crowd: -5, wait: 0.5, gap: 4.5, pack: 1, guards: 1, boss: 2.8, mend: 0.5, repairs: 4, rack: 0.11 },
 ] as const;
 /** Online the harm depends on the mode and the number of players. */
-export const ONLINE = { harm: 1, crowd: 0, wait: 0, gap: 1.7, pack: 5, guards: 2, boss: 1, mend: 0.18 } as const;
+export const ONLINE = { harm: 1, crowd: 0, wait: 0, gap: 1.7, pack: 5, guards: 2, boss: 1, mend: 0.35, repairs: 3, rack: 1 } as const;
 
 /** Teams. Machines fight everybody else. */
 export const Team = { A: 0, B: 1, Machines: 2 } as const;

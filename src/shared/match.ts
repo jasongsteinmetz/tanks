@@ -1,7 +1,7 @@
 // The authoritative match. It runs on the server for online play and in a worker
 // inside the browser for single player, with exactly the same rules.
 
-import { Act, type Arms, newArms, resupply, stepArms } from './arms.ts';
+import { Act, type Arms, MEND_BELOW, MEND_FADE, newArms, resupply, stepArms } from './arms.ts';
 import { type Brain, newBrain, runBrain } from './ai.ts';
 import { flyShell, Outcome, type Pose, type Projectile, rayTank, resolveHit } from './ballistics.ts';
 import {
@@ -62,6 +62,8 @@ export interface Tank {
   dead: boolean;
 }
 
+/** With team mates there are more machines, and all of them are tougher. These are the changes for each mate. */
+export const MATE = { harm: 0.3, boss: 0.15, crowd: 1 };
 /** Team mates hit harder and last longer than machines in the same small tank. */
 const ALLY = { damage: 0.7, pen: 0.95, taken: 0.45 };
 
@@ -231,7 +233,7 @@ export class Match {
     for (const s of this.seats) n += s.human ? 1 : 0.4;
     // Two teams have each other to fight, so fewer machines get in the way.
     const base = this.mode === Mode.Versus ? 6 + n * 0.6 : 8 + n * 2.2;
-    return Math.min(26, Math.round(base + this.level.crowd + this.destroyed * 1.4));
+    return Math.min(26, Math.round(base + this.level.crowd + this.mates * MATE.crowd + this.destroyed * 1.4));
   }
 
   private placeMachines(): void {
@@ -305,6 +307,11 @@ export class Match {
     else this.spawnMachine(TankClass.Drifter, 105);
   }
 
+  /** Team mates of the player in single player. */
+  private get mates(): number {
+    return this.mode === Mode.Solo ? Math.max(0, this.seats.length - 1) : 0;
+  }
+
   // ---- tanks ----
 
   private addTank(cls: TankClass, team: Team, x: number, z: number, yaw: number): Tank {
@@ -346,6 +353,7 @@ export class Match {
     const t = this.addTank(seat.cls, seat.team, best.x, best.z, best.yaw);
     t.seat = seat;
     t.protect = PROTECT_SECONDS;
+    t.arms.mends = this.level.repairs;
     seat.tank = t;
     seat.credit = 4;
     if (!seat.human || !seat.connected) t.brain = newBrain(t, this.rng);
@@ -461,7 +469,7 @@ export class Match {
     const surging = (input.buttons & Btn.Surge) !== 0 && driving && !b.hot;
     t.noise = t.idle > 3.5 ? 0 : driving ? 34 + Math.abs(b.v) * 2.4 + (surging ? 45 : 0) : 20;
 
-    const acts = stepArms(b.cls, t.arms, b.parts, input.buttons, b.v, t.hp < spec.hp);
+    const acts = stepArms(b.cls, t.arms, b.parts, input.buttons, b.v, t.hp < spec.hp * MEND_BELOW);
     t.mgOn = (input.buttons & Btn.Mg) !== 0 && !t.arms.mgHot;
     if (acts & Act.Fire) this.fire(t);
     if (acts & Act.Mg) this.machineGun(t);
@@ -469,7 +477,10 @@ export class Match {
     if (acts & Act.Repaired) {
       b.parts = 0;
       t.burn = 0;
-      t.hp = Math.min(spec.hp, t.hp + spec.hp * (t.seat ? this.level.mend : 0.18));
+      if (t.arms.mends > 0 && t.hp < spec.hp * MEND_BELOW) {
+        t.hp = Math.min(spec.hp, t.hp + spec.hp * this.level.mend * MEND_FADE ** (this.level.repairs - t.arms.mends));
+        t.arms.mends--;
+      }
       this.emit({ k: 'repaired', id: t.id });
     }
   }
@@ -623,7 +634,7 @@ export class Match {
     const r = resolveHit(this.rng, target.body, hit, p);
     const share = this.harm(target, p.team);
     // With a single life, one unlucky hit in the ammunition must not end everything.
-    r.damage = Math.round(r.outcome === Outcome.Rack && this.mode === Mode.Solo && target.seat ? SPECS[target.body.cls]!.hp * (0.15 + share * 0.6) : r.damage * share);
+    r.damage = Math.round(r.outcome === Outcome.Rack && this.mode === Mode.Solo && target.seat ? SPECS[target.body.cls]!.hp * this.level.rack : r.damage * share);
     if (by?.seat && !friendly) by.seat.hits++;
     if (friendly || target.protect > 0) return;
     const before = target.hp;
@@ -639,10 +650,10 @@ export class Match {
     if (t.site >= 0) {
       // Two teams should have time to meet at a command tank. Two friends need it a little softer.
       if (this.mode === Mode.Versus) return 0.5;
-      return this.mode === Mode.Coop ? clamp(1.9 - this.seats.length * 0.22, 1, 1.5) : this.level.boss;
+      return this.mode === Mode.Coop ? clamp(1.9 - this.seats.length * 0.22, 1, 1.5) : this.level.boss / (1 + this.mates * MATE.boss);
     }
     if (team !== Team.Machines || !t.seat) return 1;
-    if (this.mode === Mode.Solo) return this.level.harm * (1 + this.anger * 0.3);
+    if (this.mode === Mode.Solo) return this.level.harm * (1 + this.anger * 0.3) * (1 + this.mates * MATE.harm);
     if (this.mode === Mode.Versus) return 0.7;
     return Math.min(0.85, 0.45 + this.seats.length * 0.1);
   }
