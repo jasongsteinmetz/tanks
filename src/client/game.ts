@@ -24,8 +24,8 @@ import type { View } from './view.ts';
 
 type Over = Extract<GameEvent, { k: 'over' }>;
 
-const FLAMMABLE = new Set<number>([Kind.Car, Kind.Van, Kind.Police, Kind.Bus]);
-const BIG = new Set<number>([Kind.Brick, Kind.Bus, Kind.Tanker, Kind.Column, Kind.Metal, Kind.Barrier]);
+const FLAMMABLE = new Set<number>([Kind.Car, Kind.Van, Kind.Police, Kind.Bus, Kind.Cart, Kind.Hay]);
+const BIG = new Set<number>([Kind.Brick, Kind.Bus, Kind.Tanker, Kind.Column, Kind.Metal, Kind.Barrier, Kind.Plank]);
 
 export class Game {
   readonly net: NetGame;
