@@ -22,7 +22,7 @@ tested in Chrome only.
 | **Co-op** | 2 to 4 players destroy all five command tanks within 12 minutes. |
 | **Versus** | Two teams of up to four. The team that did the most damage gets the command tank. First to three wins. Computer drivers fill empty places and hand over when someone joins. |
 
-Two maps, each different for every match and playable in all modes:
+Three maps, each different for every match and playable in all modes:
 
 - **City**: a grid of streets with a river, a highway on pillars, shops, offices and parks.
 - **German village**: Krähenfurt, a made-up place in 1945. Half-timbered houses along winding
