@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import {
   abs, attribute, cameraPosition, dot, exp, float, floor, fog, fract, Fn, length, max, mix, normalize, positionLocal, positionWorld, pow, saturate, sin, smoothstep, step, texture, varying, vec2, vec3,
 } from 'three/tsl';
+import { MapId } from '../../shared/config.ts';
 import { Rng } from '../../shared/math.ts';
 import { HALF } from '../../shared/world.ts';
 import { env } from './env.ts';
@@ -24,6 +25,8 @@ const airLight = Fn(([dir]: [Vec3]) => {
 export class Sky {
   readonly group = new THREE.Group();
   private readonly dome: THREE.Mesh;
+  private readonly made = new Map<MapId, THREE.Mesh>();
+  private horizon: THREE.Mesh | null = null;
 
   constructor(scene: THREE.Scene, s: Surfaces) {
     const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
@@ -42,7 +45,7 @@ export class Sky {
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1400, 48, 24), mat);
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -10;
-    this.group.add(this.dome, this.skyline());
+    this.group.add(this.dome);
     scene.add(this.group);
 
     // Fog is thicker near the ground and picks up the colour of the air behind it.
@@ -52,6 +55,48 @@ export class Sky {
     const patch = texture(s.noise, positionWorld.xz.mul(0.006).add(drift.mul(3))).r;
     const amount = float(1).sub(exp(dist.mul(env.fogDensity).mul(height.mul(0.8).add(0.2)).mul(patch.mul(0.7).add(0.65)).negate()));
     scene.fogNode = fog(airLight(normalize(toEye) as Vec3), amount);
+  }
+
+  /** Shows what lies beyond the edge of a map. */
+  surround(map: MapId): void {
+    this.horizon?.removeFromParent();
+    this.horizon = this.made.get(map) ?? (map === MapId.Village ? this.hills() : this.skyline());
+    this.made.set(map, this.horizon);
+    this.group.add(this.horizon);
+  }
+
+  /** Wooded hills in three rows. */
+  private hills(): THREE.Mesh {
+    const pos: number[] = [];
+    const rng = new Rng(4343);
+    for (const [r, low, high, tree, step] of [[470, 16, 38, 7, 2.6], [660, 34, 74, 7, 4], [960, 60, 128, 8, 6]] as const) {
+      const n = Math.round((Math.PI * 2 * r) / step);
+      const shift = rng.range(0, 6);
+      const top = (i: number): number => {
+        const a = ((i % n) / n) * Math.PI * 2;
+        const roll = Math.sin(a * 3 + shift) * 0.4 + Math.sin(a * 7 + shift * 2.3) * 0.3 + Math.sin(a * 13 + shift * 5.1) * 0.18 + Math.sin(a * 29 + shift) * 0.08;
+        return low + (high - low) * (roll * 0.5 + 0.5);
+      };
+      const at = (i: number, y: number): [number, number, number] => [Math.sin((i / n) * Math.PI * 2) * r, y, Math.cos((i / n) * Math.PI * 2) * r];
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [top(i), top(i + 1)];
+        pos.push(...at(i, -20), ...at(i + 1, -20), ...at(i + 1, b), ...at(i, -20), ...at(i + 1, b), ...at(i, a));
+        // Tops of single trees against the sky.
+        pos.push(...at(i, a - 1), ...at(i + 1, b - 1), ...at(i + rng.range(0.3, 0.7), Math.max(a, b) + tree * rng.range(0.25, 1)));
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false });
+    const dir = normalize(positionWorld.sub(cameraPosition)) as Vec3;
+    const dist = length(positionWorld.sub(cameraPosition));
+    // Even haze from foot to top, or the tops would seem to float.
+    mat.colorNode = airLight(dir).mul(float(1).sub(exp(dist.mul(env.fogDensity).mul(-0.42)).mul(0.95)));
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = -9;
+    return mesh;
   }
 
   /** Ruined towers beyond the edge of the map, which stand out against flashes. */

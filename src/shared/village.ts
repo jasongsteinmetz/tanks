@@ -799,5 +799,6 @@ export const VILLAGE: Plan = {
   deep: () => false,
   rough: (x, z) => land().rough[at(x, z)]!,
   wet: (x, y, z) => y < STREAM.water + 0.5 && lineDistance(STREAM_LINE, x, z) < 6,
+  covered: () => false,
   build: (w) => new VillageLayout(w, hashInt(w.seed, 1945)).run(),
 };

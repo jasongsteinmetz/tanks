@@ -36,6 +36,8 @@ export interface Plan {
   rough(x: number, z: number): number;
   /** True when a shell that comes down here falls into water. */
   wet(x: number, y: number, z: number): boolean;
+  /** True under something other than a building that keeps the rain off. */
+  covered(x: number, y: number, z: number): boolean;
   /** Puts everything into an empty world. */
   build(w: World): void;
 }

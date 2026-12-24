@@ -32,8 +32,8 @@ const { camera } = view.stage;
 camera.position.set(x + num('cx', 5), world.ground(x, z, 1) + num('cy', 3), z + num('cz', -9));
 camera.lookAt(x + num('lx', 0), world.ground(x, z, 1) + num('ly', 2), z + num('lz', 12));
 // Looks up at one of the people on the roofs.
-if (q.has('person')) {
-  const p = view.survivors!.group.children[num('person', 0)]!;
+const p = q.has('person') ? view.survivors!.group.children[num('person', 0)] : undefined;
+if (p) {
   p.updateMatrixWorld(true);
   const away = num('away', 26);
   const a = Math.round(p.rotation.y / (Math.PI / 2)) * (Math.PI / 2) + num('side', 0.5);
@@ -45,6 +45,8 @@ if (q.has('bright')) view.stage.hemisphere.intensity = num('bright', 6);
 view.stage.resize(innerWidth, innerHeight);
 let frames = 0;
 const w = window as unknown as Record<string, unknown>;
+w.view = view;
+w.world = world;
 w.stats = { init: t1 - t0, load: t2 - t1, backend: view.stage.backend };
 const loop = (): void => {
   view.update(1 / 30);

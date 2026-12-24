@@ -13,7 +13,7 @@ import type { Sound } from './audio.ts';
 import { Director } from './director.ts';
 import type { FlyingShell } from './gfx/effects.ts';
 import { env } from './gfx/env.ts';
-import { sheltered } from './gfx/city.ts';
+import { sheltered } from './gfx/scenery.ts';
 import { Hud } from './hud.ts';
 import type { Input, Key } from './input.ts';
 import type { Link } from './link.ts';

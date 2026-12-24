@@ -1,7 +1,7 @@
 // The scene on screen: map, sky, lights and tanks. Menus and matches both use it.
 
 import * as THREE from 'three/webgpu';
-import { TankClass, Team } from '../shared/config.ts';
+import { MapId, TankClass, Team } from '../shared/config.ts';
 import type { World } from '../shared/world.ts';
 import { City } from './gfx/city.ts';
 import { env } from './gfx/env.ts';
@@ -9,6 +9,7 @@ import { GridLighting } from './gfx/lightgrid.ts';
 import { Lights } from './gfx/lights.ts';
 import { Sky } from './gfx/sky.ts';
 import { Signs } from './gfx/signs.ts';
+import type { Scenery } from './gfx/scenery.ts';
 import { Survivors } from './gfx/survivors.ts';
 import { Spectacle } from './gfx/spectacle.ts';
 import { type Quality, Stage, TIERS } from './gfx/stage.ts';
@@ -17,6 +18,10 @@ import { Beams, markerMaterial, markerShape, Supply, supplyShapes } from './gfx/
 import { Rain } from './gfx/rain.ts';
 import { TankMaterials, TankModel } from './gfx/tankmodel.ts';
 import { makeSurfaces, type Surfaces } from './gfx/textures.ts';
+import { Village } from './gfx/village.ts';
+
+/** What draws each map. */
+const SCENES = { [MapId.City]: City, [MapId.Village]: Village } as const;
 
 export class View {
   readonly stage: Stage;
@@ -30,7 +35,8 @@ export class View {
   private readonly crates = supplyShapes();
   private readonly column = markerShape();
   private readonly columnMats = [markerMaterial(0xffa030), markerMaterial(0x30e090)];
-  city: City | null = null;
+  /** The map with everything on it. */
+  city: Scenery | null = null;
   signs: Signs | null = null;
   survivors: Survivors | null = null;
   private readonly mats: TankMaterials;
@@ -94,20 +100,22 @@ export class View {
   }
 
   /** Shows a map. The same one again only needs to be made whole. */
-  load(world: World): City {
+  load(world: World): Scenery {
     if (this.city?.seed === world.seed && this.city.map === world.map) {
       this.city.renew(world);
       this.signs?.renew();
       this.effects.load(world);
       return this.city;
     }
-    this.city?.group.removeFromParent();
+    this.city?.dispose();
     this.lights.sources.clear();
     this.lights.beams.clear();
-    this.city = new City(world, this.surfaces, this.lights);
+    this.city = new SCENES[world.map](world, this.surfaces, this.lights);
+    this.sky.surround(world.map);
     this.stage.scene.add(this.city.group);
-    this.signs = new Signs(world, this.surfaces, this.lights);
-    this.city.group.add(this.signs.mesh);
+    // Neon signs and people on flat roofs belong to the city.
+    this.signs = world.map === MapId.City ? new Signs(world, this.surfaces, this.lights) : null;
+    if (this.signs) this.city.group.add(this.signs.mesh);
     this.survivors = new Survivors(world, this.mats.armour, this.beams, this.lights);
     this.city.group.add(this.survivors.group);
     this.effects.load(world);

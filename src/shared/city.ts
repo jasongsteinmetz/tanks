@@ -442,5 +442,6 @@ export const CITY: Plan = {
   deep: (_, z, y) => z > RIVER.z0 - 2 && z < RIVER.z1 + 2 && y < -0.6,
   rough: () => 0,
   wet: (_, y, z) => z > RIVER.z0 && z < RIVER.z1 && y < RIVER.water + 1,
+  covered: (x, y, z) => Math.abs(x - HIGHWAY.x) < HIGHWAY.half && y < HIGHWAY.y - 1.5 && z > -200 && z < 204,
   build: (w) => new CityLayout(w, hashInt(w.seed, 77)).run(),
 };

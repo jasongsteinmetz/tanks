@@ -159,6 +159,8 @@ export class FaceBins {
   private id = 0;
   private pivot: [number, number, number] = [0, 0, 0];
   private rnd = 0;
+  /** How black the next faces are from fire, up to 1. Only the village shows it. */
+  soot = 0;
 
   constructor(pieces: boolean) {
     this.pieces = pieces;
@@ -188,7 +190,7 @@ export class FaceBins {
       b.normal.push(n[0] * 127, n[1] * 127, n[2] * 127, 0);
       b.wall.push(uv[i * 2]!, uv[i * 2 + 1]!, kind, Math.round(seed * SEEDS) / SEEDS);
       if (this.pieces) {
-        b.surf.push(0, 0, 0, this.rnd * 255);
+        b.surf.push(this.soot * 255, 0, 0, this.rnd * 255);
         b.piv.push(...this.pivot, this.id);
       }
     }

@@ -8,7 +8,8 @@ import {
 } from 'three/tsl';
 import { env } from './env.ts';
 
-export const Move = { Still: 0, Shatter: 1, Topple: 2, Crumple: 3, Module: 4 } as const;
+/** A tower loses parts like other buildings, and then falls over to one side. */
+export const Move = { Still: 0, Shatter: 1, Topple: 2, Crumple: 3, Module: 4, Tower: 5 } as const;
 export type Move = (typeof Move)[keyof typeof Move];
 
 type Vec3 = THREE.Node<'vec3'>;
@@ -36,12 +37,11 @@ export class StateStore {
     this.data[o] = NEVER;
     this.data[o + 4] = base;
     this.data[o + 5] = move;
-    this.data[o + 6] = move === Move.Module ? NEVER : 0;
-    this.data[o + 7] = move === Move.Module ? NEVER : 0;
+    this.data[o + 6] = this.data[o + 7] = move >= Move.Module ? NEVER : 0;
     this.dirty = true;
   }
 
-  /** `burn` is 1 for things that end up charred. */
+  /** `burn` is 1 for things that end up charred. For a tower, `speed` tells how far along (dx, dz) it stands. */
   break(i: number, time: number, dx: number, dz: number, speed: number, burn = 0): void {
     const o = i * 8;
     if (this.data[o]! < NEVER) return;
@@ -49,7 +49,7 @@ export class StateStore {
     this.data[o + 1] = dx;
     this.data[o + 2] = dz;
     this.data[o + 3] = speed;
-    if (this.data[o + 5] !== Move.Module) this.data[o + 6] = burn;
+    if (this.data[o + 5]! < Move.Module) this.data[o + 6] = burn;
     this.dirty = true;
   }
 
@@ -65,7 +65,7 @@ export class StateStore {
   mend(i: number): void {
     const o = i * 8;
     this.data[o] = NEVER;
-    this.data[o + 6] = this.data[o + 7] = this.data[o + 5] === Move.Module ? NEVER : 0;
+    this.data[o + 6] = this.data[o + 7] = this.data[o + 5]! >= Move.Module ? NEVER : 0;
     this.dirty = true;
   }
 
@@ -108,7 +108,8 @@ export function movingPieces(store: StateStore): { position: Vec3; burn: Float }
     const dir = vec3(a.y, 0, a.z);
     // Buildings lose outer parts in two stages before everything falls.
     const early = rnd.x.lessThan(0.1).select(b.z, rnd.x.lessThan(0.26).select(b.w, float(NEVER)));
-    const start = move.greaterThan(3.5).select(min(early, a.x.add(rnd.y.mul(0.5)).add(p.y.sub(base).mul(0.028))), a.x);
+    const whole = move.greaterThan(4.5).select(a.x, a.x.add(rnd.y.mul(0.5)).add(p.y.sub(base).mul(0.028)));
+    const start = move.greaterThan(3.5).select(min(early, whole), a.x);
     const t = env.time.sub(start).toVar();
     If(t.greaterThan(0), () => {
       const local = p.sub(piv.xyz).toVar();
@@ -150,6 +151,28 @@ export function movingPieces(store: StateStore): { position: Vec3; burn: Float }
         const wide = mix(float(1), float(1.09), k);
         p.assign(vec3(piv.x.add(local.x.mul(wide)).add(dent.mul(0.2).mul(k)), base.add(crushed), piv.z.add(local.z.mul(wide)).add(dent.mul(0.16).mul(k))).add(dir.mul(min(t, 0.4).mul(a.w).mul(0.35))));
         n.assign(n.add(vec3(dent, dent.mul(1.7), dent.negate()).mul(k)).normalize());
+      }).ElseIf(move.greaterThan(4.5).and(early.greaterThan(env.time)), () => {
+        // The foot gives way on one side. The shaft leans over, bends, and breaks up where it lands.
+        const high = piv.y.sub(base).toVar();
+        const lean = min(t.mul(t).mul(0.085).add(t.mul(0.05)), float(1.62)).mul(saturate(high.div(9)).mul(0.22).add(0.78));
+        const sink = min(t.mul(t).mul(0.5), float(3.2)).mul(saturate(high.div(4)));
+        const across = piv.xyz.dot(dir).sub(a.w);
+        const c = cos(lean);
+        const s = sin(lean);
+        const stand = high.sub(sink);
+        // Once it lies there, the walls cave in.
+        const cave = max(t.sub(3.7).sub(rnd.y.mul(0.35)), 0);
+        const y = stand.mul(c).sub(across.mul(s)).sub(cave.mul(cave).mul(4.9));
+        const out = across.mul(c).add(stand.mul(s));
+        const heap = rnd.z.mul(rnd.z).mul(1.9).add(0.3);
+        const hit = smoothstep(heap.add(1.2), heap, y);
+        const spread = vec3(rnd.x.sub(0.5), 0, rnd.y.sub(0.5)).mul(4.4).mul(hit);
+        const tilt = cross(vec3(0, 1, 0), dir);
+        const turned = spin(local as Vec3, tilt as Vec3, lean as Float).toVar();
+        const tumble = rnd.sub(0.5).normalize();
+        turned.assign(spin(turned as Vec3, tumble as Vec3, hit.mul(rnd.x.sub(0.3)).mul(1.8) as Float));
+        n.assign(spin(spin(n as Vec3, tilt as Vec3, lean as Float) as Vec3, tumble as Vec3, hit.mul(rnd.x.sub(0.3)).mul(1.8) as Float));
+        p.assign(vec3(piv.x, base, piv.z).add(dir.mul(out.sub(across))).add(vec3(0, max(y, heap), 0)).add(spread).add(turned.mul(mix(vec3(1), vec3(0.8, 0.5, 0.8), hit))));
       }).Else(() => {
         // Storeys of a building drop, turn and break up on the heap.
         const heap = base.add(rnd.z.mul(1.1)).add(piv.y.sub(base).mul(0.05));
