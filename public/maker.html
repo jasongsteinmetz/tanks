@@ -25,6 +25,12 @@
   .saved { position: absolute; border: 2px solid rgba(20, 96, 60, .75); background: rgba(40, 160, 100, .04); pointer-events: none; }
   #spot { position: absolute; border: 3px solid #c2410c; background: rgba(240, 163, 58, .22); pointer-events: none; }
   #spot::after { content: ''; position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: #c2410c; box-shadow: 0 0 0 2px #fff; }
+  #knob { position: absolute; left: 50%; top: -46px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: #c2410c; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); pointer-events: auto; cursor: grab; touch-action: none; }
+  #knob::before { content: ''; position: absolute; left: 50%; top: 31px; width: 3px; height: 15px; margin-left: -1.5px; background: #c2410c; } #knob::after { content: '↻'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 19px; line-height: 1; color: #fff; }
+  .turn { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 12px 0 0; } .turn input { flex: 1 1 160px; padding: 0; accent-color: var(--hot); } .turn output { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; } button.plain { background: #2a2d33; color: var(--ink); font-weight: 500; padding: 9px 14px; font-size: 15px; }
+  .combo { position: relative; margin-bottom: 12px; max-width: 420px; } .combo input { width: 100%; padding: 11px 14px; }
+  #towns { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; max-height: 330px; overflow-y: auto; background: #212328; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+  #towns li { padding: 9px 12px; border-radius: 6px; color: var(--ink); cursor: pointer; } #towns li::before { content: none; } #towns li span { color: var(--dim); } #towns li[aria-selected=true], #towns li:hover { background: #33363d; } #towns li.none { cursor: default; background: none; color: var(--dim); }
   #zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 6px; } #zoom button { width: 42px; height: 42px; padding: 0; font-size: 22px; background: #fff; color: #222; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
   #credit { position: absolute; right: 0; bottom: 0; padding: 2px 8px; font-size: 12px; background: rgba(255, 255, 255, .85); color: #222; } #credit a { color: #0645ad; }
   .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 12px 0 26px; } .bar p { flex: 1 1 240px; margin: 0; font-size: 15px; }
@@ -35,22 +41,24 @@
 <body>
 <main>
   <h1>Where do you want to fight?</h1>
-  <p class="dim">Type a real place in the United States, or pick a spot on the map below. The battlefield is ready in about a minute.</p>
+  <p class="dim">Type a real place anywhere in the world, or pick a spot on the map below. The battlefield is ready in about a minute.</p>
   <form id="code" hidden><input id="secret" type="password" autocomplete="off" aria-label="Code for this page" placeholder="Code for this page"><button>Open</button></form>
   <form id="ask" hidden><input id="text" maxlength="200" autocomplete="off" aria-label="Place" placeholder="Wrigley Field, Chicago"><button id="make">Make my map</button></form>
   <label id="size" hidden>Size of the map <select id="wide"></select></label>
   <section id="choose" hidden>
     <h2>Or pick a spot</h2>
-    <select id="city" aria-label="Go to a city"><option value="">Go to a city…</option></select>
+    <div class="combo"><input id="city" role="combobox" autocomplete="off" spellcheck="false" aria-label="Go to a city" aria-expanded="false" aria-autocomplete="list" aria-controls="towns" placeholder="Go to a city…"><ul id="towns" role="listbox" aria-label="Cities" hidden></ul></div>
     <div id="pick" tabindex="0" role="application" aria-label="Map. Arrow keys move, plus and minus zoom, Enter picks the middle.">
-      <div id="tiles"></div><div id="marks"></div><div id="spot" hidden></div>
+      <div id="tiles"></div><div id="marks"></div><div id="spot" hidden><div id="knob" title="Drag to turn the map"></div></div>
       <div id="zoom"><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="less" aria-label="Zoom out">−</button></div>
       <div id="credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Report a map issue</a></div>
     </div>
+    <div class="turn" id="turning" hidden><label for="turn">Turn</label><input id="turn" type="range" min="-45" max="45" step="0.5" value="0"><output id="deg" for="turn"></output><button type="button" class="plain" id="align">Line up with the streets</button></div>
     <div class="bar"><p id="hint" class="dim" aria-live="polite"></p><button id="here" type="button" disabled>Make a map here</button></div>
   </section>
   <div id="out" aria-live="polite"></div>
   <details id="log" hidden><summary>Record of all maps</summary><div id="record" class="wide"></div></details>
+  <details><summary>Where the map data comes from</summary><p class="dim">Streets, buildings and water: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, Overture Maps Foundation. Heights of the ground: US Geological Survey in the United States, elsewhere produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p></details>
 </main>
 <script type="module">
 const $ = (id) => document.getElementById(id);
@@ -76,7 +84,7 @@ async function make(text, at) {
   busy = true; $('make').disabled = $('here').disabled = true;
   const list = el('ol'); $('out').replaceChildren(list); if (at) $('out').scrollIntoView({ block: 'center' }); const seen = []; const t0 = Date.now();
   try {
-    const { id } = await call({ t: 'make', text, at, half: wide() });
+    const { id } = await call({ t: 'make', text, at, half: wide(), ...(at && (byHand || streets !== null) && { turn: quarter(turn) }) });
     for (;;) {
       const j = await call({ t: 'look', id });
       if (j.step && seen.at(-1) !== j.step) seen.push(j.step);
@@ -107,18 +115,27 @@ const TILES = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 const CLOSE = 13; const wide = () => Number($('wide').value) || 570;
 const pick = $('pick');
 let z = 4; let mid = [0, 0]; let spot = null; let saved = null; let busy = false;
+// Turn of the square in degrees, whether somebody set it by hand, and how the streets run: null until that is known.
+let turn = 0; let byHand = false; let streets = null; let asking = false; let asked = '';
+const quarter = (t) => 45 - ((((45 - t) % 90) + 90) % 90);
 // Positions run from 0 to 1 across the whole world.
 const toMap = (lat, lon) => { const s = Math.sin(lat * Math.PI / 180); return [lon / 360 + 0.5, 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)]; };
 const toEarth = ([x, y]) => [Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI, (x - 0.5) * 360];
 const span = () => 256 * 2 ** z;
 const part = (lat, metres) => metres / (40075017 * Math.cos(lat * Math.PI / 180));
-const near = (lat, lon) => saved?.cities.find(([, a, b]) => Math.abs(lat - a) * 111320 + wide() + 310 < saved.half && Math.abs(lon - b) * 111320 * Math.cos(a * Math.PI / 180) + wide() + 310 < saved.half);
+const near = (lat, lon) => { const t = quarter(turn) * Math.PI / 180; const reach = (wide() + 150) * (Math.cos(t) + Math.abs(Math.sin(t))) + 161; return saved?.cities.find(([, a, b]) => Math.abs(lat - a) * 111320 + reach < saved.half && Math.abs(lon - b) * 111320 * Math.cos(a * Math.PI / 180) + reach < saved.half); };
 async function openMap() {
   if (!saved) {
     mid = toMap(39, -96); draw();
     saved = await call({ t: 'cities' });
-    for (const [name, lat, lon] of [...saved.cities].sort((a, b) => a[0].localeCompare(b[0]))) { const o = el('option', name); o.value = `${lat},${lon}`; $('city').append(o); }
     for (const h of saved.halves) { const o = el('option', `${(h * 2).toLocaleString('en-US')} m wide`); o.value = h; o.selected = h === saved.usual; $('wide').append(o); }
+    void call({ t: 'world' }).then(({ towns: list }) => {
+      const land = new Intl.DisplayNames(['en'], { type: 'region' });
+      const country = (c) => { if (c.startsWith('US-')) return c.slice(3); try { const n = land.of(c); return n === c ? '' : n; } catch { return ''; } };
+      // Most players are American, so a city there counts as if it were five times as high up in the list.
+      towns = list.map(([name, c, lat, lon, own], i) => { const where = country(c); return { name, where, lat, lon, rank: c.startsWith('US') ? i / 5 : i, key: plain(`${name} ${where} ${c.startsWith('US') ? 'united states usa' : c} ${own ?? ''}`) }; }).sort((a, b) => a.rank - b.rank);
+      if (document.activeElement === $('city')) suggest();
+    }).catch(() => {});
   }
   draw();
 }
@@ -136,9 +153,10 @@ function draw() {
   }
   for (const [key, img] of shown) if (!keep.has(key)) { img.remove(); shown.delete(key); }
   $('marks').replaceChildren(...(saved?.cities ?? []).map(([, lat, lon]) => square(el('div', '', 'saved'), lat, lon, saved.half)).filter((m) => parseFloat(m.style.left) < w && parseFloat(m.style.top) < h && parseFloat(m.style.left) + parseFloat(m.style.width) > 0 && parseFloat(m.style.top) + parseFloat(m.style.height) > 0));
-  $('spot').hidden = !spot; if (spot) square($('spot'), ...spot, wide());
+  $('spot').hidden = $('turning').hidden = !spot; if (spot) { square($('spot'), ...spot, wide()); $('spot').style.transform = `rotate(${turn}deg)`; }
+  const t = quarter(turn); $('turn').value = t; $('deg').textContent = `${Math.round(t)}°`; $('align').disabled = !spot || asking || (!byHand && streets !== null);
   $('here').disabled = !spot || busy;
-  $('hint').textContent = !spot ? 'Click the map to choose the middle of the battle. Places in the green squares are saved already.' : near(...spot) ? 'The orange square is your map. Its data is saved already.' : 'The orange square is your map. Its data is fetched first, which takes a little longer.';
+  $('hint').textContent = !spot ? 'Click the map to choose the middle of the battle. Places in the green squares are saved already.' : `${asking && !byHand ? 'Looking which way the streets run…' : byHand ? 'The orange square is your map.' : streets === null ? 'The orange square is your map. It lines up with the streets when it is made.' : streets ? 'The orange square is your map, lined up with the streets. Drag the round handle to turn it.' : 'The orange square is your map. The streets here run in all directions. Drag the round handle to turn it.'}${near(...spot) ? '' : ' Its data is fetched first, which takes a little longer.'}`;
 }
 function zoom(by, x = pick.clientWidth / 2, y = pick.clientHeight / 2) {
   const to = Math.min(18, Math.max(3, z + by)); if (to === z) return;
@@ -148,12 +166,25 @@ function zoom(by, x = pick.clientWidth / 2, y = pick.clientHeight / 2) {
 function choose(x, y) {
   const at = [mid[0] + (x - pick.clientWidth / 2) / span(), mid[1] + (y - pick.clientHeight / 2) / span()];
   // From far away a click only moves closer, because nobody can hit a neighborhood from there.
-  if (z < CLOSE) { mid = at; z = Math.min(CLOSE, z + 3); } else spot = toEarth(at);
+  if (z < CLOSE) { mid = at; z = Math.min(CLOSE, z + 3); } else place(toEarth(at));
   draw();
 }
+function place(at) { spot = at; byHand = false; streets = null; void align(); }
+// Asks which way the streets run. A click while it still asks is asked right after.
+async function align() {
+  if (asking || !spot) return;
+  asking = true; draw();
+  while (spot && asked !== `${spot},${wide()}`) {
+    const now = asked = `${spot},${wide()}`;
+    const r = await call({ t: 'streets', at: spot, half: wide() }).catch(() => ({ turn: null }));
+    if (now === `${spot},${wide()}`) { streets = r.turn; if (!byHand && streets !== null) turn = streets; }
+  }
+  asking = false; asked = ''; draw();
+}
+function steer(to) { turn = streets !== null && Math.abs(quarter(to - streets)) < 2 ? to - quarter(to - streets) : to; byHand = true; draw(); }
 const fingers = new Map(); let moved = 0; let apart = 0; let rolled = 0;
 const inside = (e) => { const b = pick.getBoundingClientRect(); return [e.clientX - b.left - pick.clientLeft, e.clientY - b.top - pick.clientTop]; };
-pick.onpointerdown = (e) => { if (e.target.closest('#zoom, #credit') || e.button) return; pick.setPointerCapture(e.pointerId); if (!fingers.size) moved = 0; fingers.set(e.pointerId, inside(e)); apart = 0; };
+pick.onpointerdown = (e) => { if (e.target.closest('#zoom, #credit, #knob') || e.button) return; pick.setPointerCapture(e.pointerId); if (!fingers.size) moved = 0; fingers.set(e.pointerId, inside(e)); apart = 0; };
 pick.onpointermove = (e) => {
   const was = fingers.get(e.pointerId); if (!was) return; const now = inside(e); fingers.set(e.pointerId, now);
   if (fingers.size === 2) {
@@ -172,8 +203,29 @@ pick.onkeydown = (e) => {
   e.preventDefault();
 };
 $('in').onclick = () => zoom(1); $('less').onclick = () => zoom(-1); addEventListener('resize', draw);
-$('city').onchange = () => { if (!$('city').value) return; mid = toMap(...$('city').value.split(',').map(Number)); z = 14; spot = null; draw(); };
-$('wide').onchange = draw;
+$('knob').onpointerdown = (e) => { $('knob').setPointerCapture(e.pointerId); e.preventDefault(); };
+$('knob').onpointermove = (e) => { if (!$('knob').hasPointerCapture(e.pointerId)) return; const [x, y] = inside(e); const [a, b] = toMap(...spot); steer(Math.atan2(x - (a - mid[0]) * span() - pick.clientWidth / 2, (b - mid[1]) * span() + pick.clientHeight / 2 - y) * 180 / Math.PI); };
+$('turn').oninput = () => steer(Number($('turn').value));
+$('align').onclick = () => { byHand = false; if (streets !== null) { turn = streets; draw(); } else void align(); };
+$('wide').onchange = () => { if (!spot) return draw(); streets = null; void align(); };
+// ---- the list of cities ----
+let towns = []; let found = []; let on = 0;
+const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+function suggest() {
+  const words = plain($('city').value).split(' ').filter(Boolean); found = []; on = 0;
+  // The list runs from large to small. Names that begin with the first word come before others.
+  if (words.length) { const fits = towns.filter((t) => words.every((w) => t.key.startsWith(w) || t.key.includes(` ${w}`))); found = [...fits.filter((t) => t.key.startsWith(words[0])), ...fits.filter((t) => !t.key.startsWith(words[0]))].slice(0, 8); }
+  $('towns').replaceChildren(...found.map((t, i) => { const li = el('li', t.name); li.id = `town${i}`; li.role = 'option'; if (t.where) li.append(el('span', `, ${t.where}`)); li.onpointerdown = (e) => e.preventDefault(); li.onclick = () => go(t); return li; }), ...(words.length && !found.length && towns.length ? [el('li', 'Not in this list. Type it in the box at the top, or move the map.', 'none')] : []));
+  $('towns').hidden = !$('towns').childElementCount; $('city').setAttribute('aria-expanded', String(!$('towns').hidden)); mark();
+}
+function mark() { [...$('towns').children].forEach((li, i) => found.length && li.setAttribute('aria-selected', String(i === on))); if (found.length) { $('city').setAttribute('aria-activedescendant', `town${on}`); $('towns').children[on].scrollIntoView({ block: 'nearest' }); } else $('city').removeAttribute('aria-activedescendant'); }
+function shut() { $('towns').hidden = true; $('city').setAttribute('aria-expanded', 'false'); $('city').removeAttribute('aria-activedescendant'); }
+function go(t) { $('city').value = t.where ? `${t.name}, ${t.where}` : t.name; shut(); mid = toMap(t.lat, t.lon); z = 15; place([t.lat, t.lon]); draw(); }
+$('city').oninput = suggest; $('city').onfocus = () => { $('city').select(); }; $('city').onblur = shut;
+$('city').onkeydown = (e) => {
+  if (e.key === 'Escape') shut(); else if (e.key === 'Enter') { if (!$('towns').hidden && found[on]) go(found[on]); } else if (/^Arrow(Up|Down)$/.test(e.key)) { if ($('towns').hidden) suggest(); else if (found.length) { on = (on + (e.key === 'ArrowDown' ? 1 : -1) + found.length) % found.length; mark(); } } else return;
+  e.preventDefault();
+};
 $('here').onclick = () => { if (spot) void make('', spot); };
 if (code) await enter(false); else locked(true);
 </script>

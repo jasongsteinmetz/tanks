@@ -10,6 +10,7 @@ import { type Landmark, LANDMARKS } from '../shared/landmarks.ts';
 import { type BridgeData, fillRing, type HouseData, Land, type MarkData, type P, type PlaceData, placePlan, points, QUAY, type StreetData } from '../shared/place.ts';
 import { Kind, type Spot, Style, World } from '../shared/world.ts';
 import type { Area, Way } from './area.ts';
+import { NOTICE, WORLD } from './terrain.ts';
 
 export interface Request {
   key: string;
@@ -321,7 +322,10 @@ function houses(data: Area, streets: readonly Line[], notes: string[], marks: Ma
     if (placed.some((q) => q.size > r.size && q.tall >= r.tall - 2 && inside(q.o, ...mid))) continue;
     placed.push(r);
     const look = r.mark ? (r.mark.look as StyleName) : kept.includes(r.look) ? r.look : (kept.find((n) => STYLES[n].use === STYLES[r.look].use) ?? kept[0]!);
-    const yaw = squareOn(r.o);
+    // Landmarks know which of their walls looks where, so theirs is measured before the map was turned.
+    const spun = ((data.turn ?? 0) * Math.PI) / 180;
+    const back = ([x, z]: P): P => [x * Math.cos(spun) - z * Math.sin(spun), x * Math.sin(spun) + z * Math.cos(spun)];
+    const yaw = r.mark ? squareOn(r.o.map(back)) + Math.round(spun * 1024) : squareOn(r.o);
     // The walls of a landmark have to stop shells exactly where they are drawn.
     let parts = r.mark ? boxes(r.o, yaw, 60, 0.001, 0.3) : boxes(r.o, yaw);
     if (!parts.length) continue;
@@ -470,8 +474,8 @@ export async function makePlace(data: Area, ask: Request): Promise<Made> {
   const land = { step, n, heights: raw.map((h) => Math.round((h - base) * squeeze * 100)) };
   const draft: PlaceData = {
     key: ask.key, name: ask.name, place: ask.place, story: ask.story, region: regionAt(ask.lat, ask.lon),
-    source: { text: 'Map data © OpenStreetMap contributors, Overture Maps Foundation', url: 'https://www.openstreetmap.org/copyright' },
-    half, margin: MARGIN, land, water: waters.length ? -130 : -100000, houses: [], streets, bridges: [], waters: waters.map(flat), rails: [], parking: parking.map((p) => flat(pace(p, 2.9))),
+    source: { text: `Map data © OpenStreetMap contributors, Overture Maps Foundation${data.sources.includes(WORLD) ? `. Heights ${NOTICE}` : ''}`, url: 'https://www.openstreetmap.org/copyright' },
+    half, margin: MARGIN, ...(data.turn && { turn: data.turn }), land, water: waters.length ? -130 : -100000, houses: [], streets, bridges: [], waters: waters.map(flat), rails: [], parking: parking.map((p) => flat(pace(p, 2.9))),
     lawns: data.ground.filter((g) => /^(grass|garden|park|grassland|playground|recreation|meadow|golf)/.test(g.kind) && area(g.rings[0]!) > 25).map((g) => flat(simpleRing(g.rings[0]!, 0.5))),
     plazas: data.ground.filter((g) => g.kind === 'pedestrian').map((g) => flat(simpleRing(g.rings[0]!, 0.4))),
     crossings: data.roads.filter((r) => r.use === 'crosswalk' && !r.bridge && !r.tunnel).map((r) => flat(r.points)),

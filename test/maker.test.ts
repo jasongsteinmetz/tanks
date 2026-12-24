@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Result } from '../src/maker/main.ts';
 import { read } from '../src/maker/ask.ts';
-import { crossing, inUS } from '../src/maker/spot.ts';
+import { crossing, onEarth, TOWNS, townAt } from '../src/maker/spot.ts';
 import { judge, trial } from '../src/maker/trial.ts';
 import { Maker } from '../src/server/maker.ts';
 import { serve } from '../src/server/main.ts';
@@ -18,19 +18,23 @@ const place = { verdict: 'place', name: 'Moab', place: 'Moab, Utah', story: 'Hun
 
 test('an answer is checked before it is used', () => {
   assert.equal(read(JSON.stringify(place)).verdict, 'place');
-  assert.equal(read(JSON.stringify({ ...place, lat: 48.85, lon: 2.35 })).verdict, 'unknown', 'Paris is not in the United States');
+  assert.equal(read(JSON.stringify({ ...place, lat: 48.85, lon: 2.35 })).verdict, 'place', 'Paris counts too');
+  assert.equal(read(JSON.stringify({ ...place, lat: 0, lon: 0 })).verdict, 'unknown');
+  assert.equal(read(JSON.stringify({ ...place, lat: -89, lon: 10 })).verdict, 'unknown');
   assert.equal(read(JSON.stringify({ ...place, lat: 'x' })).verdict, 'unknown');
   assert.equal(read(JSON.stringify({ ...place, place: '<img src=x>' })).place.includes('<'), false);
   const broad = read(JSON.stringify({ ...place, verdict: 'too_broad', reply: 'Too big', ideas: ['a', 'b', 'c', 'd', 'e'] }));
   assert.equal(broad.ideas.length, 4);
 });
 
-test('a picked point is named after the streets in its middle, and stays in the United States', () => {
+test('a picked point is named after the streets in its middle, and after the city around it', () => {
   const road = (name: string | undefined, z: number, kind = 'residential') => ({ name, kind, points: [[-50, z], [50, z]] as [number, number][] });
   assert.deepEqual(crossing({ roads: [road('Far Road', 300), road('Main Street', -4), road('Alley', 1, 'service'), road(undefined, 0), road('Oak Avenue', 30)] }), { name: 'Main Street', place: 'Main Street and Oak Avenue' });
   assert.ok(crossing({ roads: [road('A Very Long Name For A Little Street', 0)] }).name.length <= 24);
   assert.equal(crossing({ roads: [] }).name, 'Your map');
-  assert.ok(inUS(27.95, -82.46) && inUS(21.3, -157.86) && !inUS(48.85, 2.35));
+  assert.ok(onEarth(27.95, -82.46) && onEarth(-33.9, 151.2) && !onEarth(89, 0));
+  for (const [lat, lon, name] of [[48.8584, 2.2945, 'Paris'], [-33.8568, 151.2153, 'Sydney'], [41.3915, 2.165, 'Barcelona'], [0, -30, '']] as const) assert.equal(townAt(lat, lon), name);
+  assert.ok(TOWNS.length > 8000 && TOWNS.every((t) => onEarth(t[2], t[3]) || Math.abs(t[3]) > 179));
 });
 
 test('drivers approve of a known map and complain about a dead one', () => {
@@ -42,15 +46,17 @@ test('the map maker asks for a code, works one by one, stops at the limit and ke
   const dir = await mkdtemp(join(tmpdir(), 'maker-'));
   let [running, most] = [0, 0];
   let picked: unknown;
-  const work = async ({ text, at }: { text: string; at?: [number, number] }): Promise<Result> => {
-    picked = at;
+  let looked = 0;
+  let turned: unknown;
+  const work = async ({ text, at, turn }: { text: string; at?: [number, number]; turn?: number }): Promise<Result> => {
+    [picked, turned] = [at, turn];
     most = Math.max(most, ++running);
     await new Promise((r) => setTimeout(r, 30));
     running--;
     if (text === 'crash') throw new Error('boom');
     return { t: 'done', ok: text === 'Moab', verdict: text === 'Moab' ? 'place' : 'too_broad', reply: 'r', ideas: ['i'], usd: 0.01, steps: [], seconds: 1, memoryMb: 1 };
   };
-  const maker = new Maker({ dir, code: 'open-sesame', daily: 4, work });
+  const maker = new Maker({ dir, code: 'open-sesame', daily: 4, work, streets: async () => { if (++looked > 1) throw new Error('offline'); return -28; } });
   const s = await serve({ port: 0, host: '127.0.0.1', maker });
   const call = async (msg: object): Promise<{ status: number; data: Record<string, never> }> => {
     const r = await fetch(`http://127.0.0.1:${s.port}/api/maker`, { method: 'POST', body: JSON.stringify(msg) });
@@ -59,9 +65,13 @@ test('the map maker asks for a code, works one by one, stops at the limit and ke
   const code = 'open-sesame';
   assert.equal((await call({ code: 'wrong', t: 'make', text: 'Moab' })).status, 403);
   assert.equal((await call({ code, t: 'make', text: 'x' })).status, 400);
-  for (const at of [[48.85, 2.35], ['x', 1], [28], 'here']) assert.equal((await call({ code, t: 'make', at })).status, 400, JSON.stringify(at));
+  for (const at of [[89, 2.35], ['x', 1], [28], 'here']) assert.equal((await call({ code, t: 'make', at })).status, 400, JSON.stringify(at));
   for (const half of [806, 100, 'x']) assert.equal((await call({ code, t: 'make', text: 'Moab', half })).status, 400, 'only widths that are offered here');
   assert.equal(((await call({ code, t: 'cities' })).data.cities as unknown[]).length, 100);
+  assert.ok(((await call({ code, t: 'world' })).data.towns as unknown[]).length > 8000);
+  for (const [at, turn] of [[[36.16, -86.78], -28], [[36.16, -86.78], -28], [[1, 1], null]] as const) assert.deepEqual((await call({ code, t: 'streets', at })).data, { turn }, 'found once, kept, and no harm without a connection');
+  assert.equal((await call({ code, t: 'streets' })).status, 400);
+  assert.equal((await call({ code, t: 'make', at: [36.16, -86.78], turn: 'x' })).status, 400);
   const ids: string[] = [];
   for (const text of ['Moab', 'Texas', 'crash']) ids.push((await call({ code, t: 'make', text })).data.id);
   assert.equal((await call({ code, t: 'make', text: 'Moab' })).status, 429, 'three wait already');
@@ -72,10 +82,10 @@ test('the map maker asks for a code, works one by one, stops at the limit and ke
   assert.deepEqual(look.result.ideas, ['i']);
   const sum = (await call({ code, t: 'record' })).data as unknown as Record<string, number>;
   assert.deepEqual([sum.requests, sum.tried, sum.made, sum.turnedDown], [3, 2, 1, 1]);
-  assert.equal((await call({ code, t: 'make', at: [27.959812, -82.4371] })).status, 200);
+  assert.equal((await call({ code, t: 'make', at: [27.959812, -82.4371], turn: 30.04 })).status, 200);
   await new Promise((r) => setTimeout(r, 80));
   assert.equal((await call({ code, t: 'make', text: 'Moab' })).status, 429, 'enough for today');
-  assert.deepEqual(picked, [27.95981, -82.4371]);
+  assert.deepEqual([picked, turned], [[27.95981, -82.4371], 30]);
   assert.equal((await readFile(join(dir, 'record.jsonl'), 'utf8')).trim().split('\n').length, 4);
   assert.equal((await fetch(`http://127.0.0.1:${s.port}/made/..%2frecord.json`)).status, 404);
   for (let i = 0; i < 10; i++) await call({ code: `guess${i}`, t: 'record' });

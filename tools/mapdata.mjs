@@ -6,13 +6,15 @@ import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from
 import { performance } from 'node:perf_hooks';
 import { gzipSync } from 'node:zlib';
 import { encode } from '../src/mapdata/area.ts';
-import { buildIndex, each, latestRelease, readSpots } from '../src/mapdata/overture.ts';
+import { buildIndex, each, keepFooters, latestRelease, readSpots } from '../src/mapdata/overture.ts';
 import { loadArea, manifest, readLive } from '../src/mapdata/store.ts';
 
 /** Half the side of the square around the middle of a city, in metres. */
 const HALF = 4000;
 /** Cities read at the same time. */
 const WIDTH = 4;
+// Cities close to each other share files, and this machine has the memory.
+keepFooters(24);
 
 const [command, ...rest] = process.argv.slice(2);
 const options = Object.fromEntries(rest.filter((a) => a.startsWith('--')).map((a) => [a.slice(2).split('=')[0], a.split('=')[1] ?? true]));

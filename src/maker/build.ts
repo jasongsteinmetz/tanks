@@ -1,14 +1,14 @@
 // Makes a tested map around a spot. When a spot does not work, places close by are tried.
 
 import { performance } from 'node:perf_hooks';
-import { cut, placeAt } from '../mapdata/area.ts';
+import { alongStreets, cut, placeAt, widen } from '../mapdata/area.ts';
 import { check } from '../mapdata/check.ts';
 import { MARGIN, makePlace, type Request } from '../mapdata/make.ts';
 import { loadArea, manifest } from '../mapdata/store.ts';
 import { MapId } from '../shared/config.ts';
 import { type PlaceData, placePlan } from '../shared/place.ts';
 import { HALF } from './size.ts';
-import { crossing, type Named, neighborhood } from './spot.ts';
+import { crossing, type Named, neighborhood, townAt } from './spot.ts';
 import { judge, type Trial, trial } from './trial.ts';
 
 /** How far the middle may move, in metres. */
@@ -17,6 +17,8 @@ const TRIES = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]] as const;
 
 export interface Built {
   data: PlaceData;
+  /** Degrees clockwise from north. */
+  turn: number;
   from: 'saved' | 'live';
   trials: Trial[];
   /** Metres from the wanted middle. */
@@ -24,14 +26,18 @@ export interface Built {
   problems: string[];
 }
 
-/** Without a name, the map gets that of the neighborhood or of the streets in the middle. */
-export async function buildMap(want: Omit<Request, 'half'> & { half?: number }, dir: string, until: number, say: (step: string) => void): Promise<Built> {
+/**
+ * Without a name, the map gets that of the neighborhood or of the streets in the middle. Without a turn,
+ * it lines up with the streets.
+ */
+export async function buildMap(want: Omit<Request, 'half'> & { half?: number; turn?: number }, dir: string, until: number, say: (step: string) => void): Promise<Built> {
   const { half = HALF } = want;
   say('data');
   const list = await manifest(dir);
-  const [{ area, from, city }, near] = await Promise.all([loadArea({ lat: want.lat, lon: want.lon, half: half + MARGIN + SHIFT }, { dir, manifest: list }), want.name ? null : neighborhood(want.lat, want.lon, dir, list)]);
+  const [{ area, from, city }, near] = await Promise.all([loadArea({ lat: want.lat, lon: want.lon, half: Math.ceil((half + MARGIN) * widen(want.turn ?? 45)) + SHIFT }, { dir, manifest: list }), want.name ? null : neighborhood(want.lat, want.lon, dir, list)]);
   if (area.roads.length < 5) throw new Sparse('There are hardly any streets here.');
-  const named: Named = want.name ? want : near ?? crossing(area, city);
+  const named: Named = want.name ? want : near ?? crossing(area, city ?? townAt(want.lat, want.lon));
+  const turn = want.turn ?? alongStreets(area, half);
   const ask = { ...want, ...(!want.name && { ...named, story: `${named.place}. Five command tanks hold the streets. Hunt them down.` }) };
   const problems: string[] = [];
   let took = 0;
@@ -42,7 +48,7 @@ export async function buildMap(want: Omit<Request, 'half'> & { half?: number }, 
     say(i ? 'again' : 'build');
     const { lat, lon } = placeAt(ask.lat, ask.lon, a * SHIFT, b * SHIFT);
     try {
-      const { data } = await makePlace(cut(area, lat, lon, half + MARGIN), { ...ask, lat, lon, half });
+      const { data } = await makePlace(cut(area, lat, lon, half + MARGIN, turn), { ...ask, lat, lon, half });
       let bad = [...check(data), ...afloat(data)];
       const trials: Trial[] = [];
       if (!bad.length) {
@@ -51,7 +57,7 @@ export async function buildMap(want: Omit<Request, 'half'> & { half?: number }, 
         for (const seed of [5, 11]) trials.push(trial(plan, seed));
         bad = trials.flatMap(judge);
       }
-      if (!bad.length) return { data, from, trials, moved: Math.hypot(a, b) * SHIFT, problems };
+      if (!bad.length) return { data, turn, from, trials, moved: Math.hypot(a, b) * SHIFT, problems };
       problems.push(...bad.slice(0, 3));
     } catch (e) {
       problems.push((e as Error).message);

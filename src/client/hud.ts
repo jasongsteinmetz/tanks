@@ -605,10 +605,11 @@ export class Hud {
     c.textAlign = 'center';
     c.font = '600 13px "Bahnschrift", "Roboto Condensed", "Arial Narrow", sans-serif';
     const x = (a: number): number => w / 2 - (wrapAngle(a - g.rig.yaw) / 1.15) * (w / 2);
-    // North is towards -z.
+    // North is towards -z, unless the map is turned.
+    const north = Math.PI + (g.net.world.plan.turn ?? 0);
     const names: Record<number, string> = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
     for (let d = 0; d < 360; d += 15) {
-      const a = Math.PI - (d * Math.PI) / 180;
+      const a = north - (d * Math.PI) / 180;
       const px = x(a);
       if (px < 4 || px > w - 4) continue;
       const fade = 1 - Math.abs(px - w / 2) / (w / 2);
@@ -705,8 +706,9 @@ export class Hud {
     c.stroke();
     // North, as on the compass.
     const q = n / 2 - 17;
-    const nx = n / 2 - Math.sin(g.rig.yaw) * q;
-    const ny = n / 2 + Math.cos(g.rig.yaw) * q;
+    const off = g.rig.yaw - (g.net.world.plan.turn ?? 0);
+    const nx = n / 2 - Math.sin(off) * q;
+    const ny = n / 2 + Math.cos(off) * q;
     c.fillStyle = 'rgba(8,10,12,.9)';
     c.beginPath();
     c.arc(nx, ny, 15, 0, 7);

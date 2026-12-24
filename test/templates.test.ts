@@ -58,7 +58,9 @@ test('houses are clad like those the Census Bureau counted', () => {
 test('cities fall into the right region', () => {
   const cities: [string, number, number, Region][] = [
     ['Dallas', 32.78, -96.8, 'south'], ['Tampa', 27.95, -82.46, 'south'], ['Boston', 42.36, -71.06, 'northeast'], ['New York', 40.71, -74.01, 'northeast'], ['Chicago', 41.88, -87.63, 'midwest'], ['Phoenix', 33.45, -112.07, 'southwest'],
-    ['Santa Fe', 35.69, -105.94, 'southwest'], ['Los Angeles', 34.05, -118.24, 'west'], ['Seattle', 47.61, -122.33, 'west'], ['Rothenburg', 49.38, 10.18, 'europe'], ['Rome', 41.9, 12.5, 'mediterranean'],
+    ['Santa Fe', 35.69, -105.94, 'southwest'], ['Los Angeles', 34.05, -118.24, 'west'], ['Seattle', 47.61, -122.33, 'west'], ['Rothenburg', 49.38, 10.18, 'europe'], ['London', 51.5, -0.13, 'britain'], ['Calais', 50.95, 1.86, 'europe'], ['Honolulu', 21.3, -157.86, 'west'], ['Miami', 25.77, -80.19, 'south'], ['El Paso', 31.8, -106.4, 'southwest'], ['Mexico City', 19.43, -99.13, 'tropics'], ['Monterrey', 25.67, -100.31, 'tropics'], ['Rio', -22.9, -43.2, 'tropics'],
+    ['Cairo', 30.04, 31.24, 'arid'], ['Tunis', 36.8, 10.18, 'arid'], ['Malaga', 36.72, -4.42, 'mediterranean'], ['Athens', 37.98, 23.73, 'mediterranean'], ['Istanbul', 41, 28.98, 'mediterranean'], ['Mumbai', 19.05, 72.87, 'tropics'], ['Delhi', 28.6, 77.2, 'tropics'], ['Lagos', 6.45, 3.4, 'tropics'],
+    ['Tokyo', 35.68, 139.76, 'asia'], ['Beijing', 39.9, 116.4, 'asia'], ['Singapore', 1.29, 103.85, 'tropics'], ['Sydney', -33.87, 151.2, 'west'], ['Moscow', 55.75, 37.62, 'europe'], ['Rome', 41.9, 12.5, 'mediterranean'],
   ];
   for (const [name, lat, lon, region] of cities) assert.equal(regionAt(lat, lon), region, name);
 });

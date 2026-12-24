@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import cities from '../mapdata/cities.json' with { type: 'json' };
 import { HALF, HALVES } from '../maker/size.ts';
-import { inUS } from '../maker/spot.ts';
+import { onEarth, TOWNS } from '../maker/spot.ts';
 import type { Result } from '../maker/main.ts';
 
 interface Job {
@@ -20,6 +20,8 @@ interface Job {
   at?: [number, number];
   /** Half the side of the map in metres. */
   half: number;
+  /** Degrees clockwise from north. Without it, the map lines up with the streets. */
+  turn?: number;
   state: 'waiting' | 'working' | 'done';
   step: string;
   result?: Result;
@@ -31,6 +33,8 @@ interface Entry extends Omit<Result, 't'> {
   id: string;
   text: string;
 }
+
+type Work = Pick<Job, 'text' | 'at' | 'half' | 'turn'> & { key: string };
 
 export interface MakerOptions {
   /** Folder for maps, map data and the record. */
@@ -44,7 +48,9 @@ export interface MakerOptions {
   widest?: number;
   log?: (text: string) => void;
   /** Runs one job. Tests put their own here. */
-  work?: (job: { text: string; key: string; at?: [number, number]; half: number }, step: (name: string) => void) => Promise<Result>;
+  work?: (job: Work, step: (name: string) => void) => Promise<Result>;
+  /** Finds out how the streets run around a point. */
+  streets?: (at: [number, number], half: number) => Promise<number>;
 }
 
 const DAY = 86_400_000;
@@ -63,6 +69,9 @@ export class Maker {
   private readonly file: string;
   private readonly halves: number[];
   private busy = false;
+  /** Turns found lately, by point and width. */
+  private readonly turns = new Map<string, number>();
+  private aiming = false;
   private wrong: number[] = [];
 
   constructor(opt: MakerOptions) {
@@ -104,16 +113,16 @@ export class Maker {
       body += part;
       if (body.length > 2000) req.destroy();
     });
-    req.on('end', () => {
-      const [status, answer] = this.answer(body);
+    req.on('end', async () => {
+      const [status, answer] = await this.answer(body);
       res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
       res.end(JSON.stringify(answer));
     });
     return true;
   }
 
-  private answer(body: string): [number, object] {
-    let msg: { code?: unknown; t?: unknown; text?: unknown; at?: unknown; half?: unknown; id?: unknown };
+  private answer(body: string): [number, object] | Promise<[number, object]> {
+    let msg: { code?: unknown; t?: unknown; text?: unknown; at?: unknown; half?: unknown; turn?: unknown; id?: unknown };
     try {
       msg = JSON.parse(body) ?? {};
     } catch {
@@ -128,6 +137,7 @@ export class Maker {
       return [403, { error: 'This code is not right.' }];
     }
     if (msg.t === 'cities') return [200, { half: SAVED_HALF, halves: this.halves, usual: HALF, cities: cities.map((c) => [`${c.name}, ${c.state}`, c.lat, c.lon]) }];
+    if (msg.t === 'world') return [200, { towns: TOWNS }];
     if (msg.t === 'record') return [200, this.summary()];
     if (msg.t === 'look') {
       const job = this.jobs.get(String(msg.id));
@@ -135,16 +145,19 @@ export class Maker {
       const before = [...this.jobs.values()].filter((j) => j.state !== 'done' && j.asked < job.asked).length;
       return [200, { id: job.id, state: job.state, step: job.step, before, result: job.result && this.open(job.result) }];
     }
-    if (msg.t !== 'make') return [400, { error: 'That was not understood.' }];
+    if (msg.t !== 'make' && msg.t !== 'streets') return [400, { error: 'That was not understood.' }];
     let at: [number, number] | undefined;
     if (msg.at !== undefined) {
       const p = Array.isArray(msg.at) ? msg.at.map(Number) : [];
       if (p.length !== 2 || !p.every(Number.isFinite)) return [400, { error: 'That was not understood.' }];
-      if (!inUS(p[0]!, p[1]!)) return [400, { error: 'Maps can only be made of places in the United States for now.' }];
+      if (!onEarth(p[0]!, p[1]!)) return [400, { error: 'Maps cannot be made this close to the poles or the date line.' }];
       at = [Number(p[0]!.toFixed(5)), Number(p[1]!.toFixed(5))];
     }
     const half = msg.half === undefined ? HALF : Number(msg.half);
     if (!this.halves.includes(half)) return [400, { error: 'That was not understood.' }];
+    if (msg.t === 'streets') return at ? this.along(at, half) : [400, { error: 'That was not understood.' }];
+    const turn = msg.turn === undefined ? undefined : Number(msg.turn);
+    if (turn !== undefined && !(Math.abs(turn) <= 180)) return [400, { error: 'That was not understood.' }];
     const text = at ? `Point ${at.join(', ')}` : String(msg.text ?? '').replace(/\s+/g, ' ').trim();
     if (text.length < 2 || text.length > 200) return [400, { error: 'Type a place, with at most 200 letters.' }];
     if (!at && this.opt.words === false) return [400, { error: 'Typing a place works only online. Pick a spot on the map instead.' }];
@@ -153,11 +166,33 @@ export class Maker {
     const today = this.record.filter((e) => now - Date.parse(e.at) < DAY).length + open;
     if (today >= (this.opt.daily ?? 60)) return [429, { error: 'That is enough maps for today. Come back tomorrow.' }];
     const id = Array.from({ length: 10 }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[randomInt(32)]).join('');
-    const job: Job = { id, text, at, half, state: 'waiting', step: '', asked: now + this.jobs.size / 1000 };
+    const job: Job = { id, text, half, ...(at && { at }), ...(turn !== undefined && { turn: Math.round(turn * 10) / 10 }), state: 'waiting', step: '', asked: now + this.jobs.size / 1000 };
     this.jobs.set(id, job);
     for (const [k, j] of this.jobs) if (this.jobs.size > 200 && j.state === 'done') this.jobs.delete(k);
     void this.next();
     return [200, { id }];
+  }
+
+  /** How the streets run. Null while a map is being made, since the server has no memory left for both. */
+  private async along(at: [number, number], half: number): Promise<[number, object]> {
+    const key = `${at.map((v) => v.toFixed(4)).join()},${half}`;
+    let turn = this.turns.get(key);
+    if (turn === undefined) {
+      if (this.busy || this.aiming) return [200, { turn: null }];
+      this.aiming = true;
+      try {
+        turn = await (this.opt.streets ?? this.streets)(at, half);
+        this.turns.set(key, turn);
+        if (this.turns.size > 200) this.turns.delete(this.turns.keys().next().value!);
+      } catch (e) {
+        this.opt.log?.(`map maker: no streets for ${key}: ${(e as Error).message}`);
+        return [200, { turn: null }];
+      } finally {
+        this.aiming = false;
+        void this.next();
+      }
+    }
+    return [200, { turn }];
   }
 
   /** What the page may show. */
@@ -178,14 +213,14 @@ export class Maker {
   }
 
   private async next(): Promise<void> {
-    if (this.busy) return;
+    if (this.busy || this.aiming) return;
     const job = [...this.jobs.values()].find((j) => j.state === 'waiting');
     if (!job) return;
     this.busy = true;
     job.state = 'working';
     const start = performance.now();
     try {
-      job.result = await (this.opt.work ?? this.work)({ text: job.text, key: job.id, half: job.half, ...(job.at && { at: job.at }) }, (step) => (job.step = step));
+      job.result = await (this.opt.work ?? this.work)({ text: job.text, key: job.id, half: job.half, ...(job.at && { at: job.at }), ...(job.turn !== undefined && { turn: job.turn }) }, (step) => (job.step = step));
     } catch (e) {
       job.result = { t: 'done', ok: false, verdict: 'error', reply: 'Something went wrong while making this map. Please try again.', usd: 0, steps: [], seconds: Math.round((performance.now() - start) / 10) / 100, notes: (e as Error).message.slice(0, 400), memoryMb: 0 };
     }
@@ -203,22 +238,27 @@ export class Maker {
     void this.next();
   }
 
-  private work = (job: { text: string; key: string; at?: [number, number]; half: number }, step: (name: string) => void): Promise<Result> => new Promise((done, fail) => {
+  private work = (job: Work, step: (name: string) => void): Promise<Result> => this.run<Result>(job, PATIENCE, step);
+
+  private streets = async (at: [number, number], half: number): Promise<number> => (await this.run<{ turn: number }>({ streets: at, half }, 25_000)).turn;
+
+  /** Starts the program that knows map data, and waits for the last line it writes. */
+  private run = <T>(job: object, patience: number, step?: (name: string) => void): Promise<T> => new Promise((done, fail) => {
     const packed = fileURLToPath(new URL('./maker.mjs', import.meta.url));
     const program = existsSync(packed) ? packed : fileURLToPath(new URL('../maker/main.ts', import.meta.url));
     const args = [`--max-old-space-size=${MEMORY_MB}`, program];
     // Matches come first when both want the processor.
     const child = process.platform === 'linux' ? spawn('nice', ['-n', '15', process.execPath, ...args], { stdio: ['pipe', 'pipe', 'pipe'] }) : spawn(process.execPath, args, { stdio: ['pipe', 'pipe', 'pipe'] });
-    const clock = setTimeout(() => child.kill('SIGKILL'), PATIENCE);
-    let result: Result | undefined;
+    const clock = setTimeout(() => child.kill('SIGKILL'), patience);
+    let result: T | undefined;
     let trouble = '';
     child.stderr.on('data', (d: Buffer) => (trouble = (trouble + d).slice(-300)));
     child.stdin.on('error', () => {});
     createInterface({ input: child.stdout }).on('line', (line) => {
       try {
-        const m = JSON.parse(line) as Result | { t: 'step'; step: string };
-        if (m.t === 'step') step(m.step);
-        else result = m;
+        const m = JSON.parse(line) as { t: string; step: string };
+        if (m.t === 'step') step?.(m.step);
+        else result = m as T;
       } catch {
         // Other programs' chatter is no result.
       }

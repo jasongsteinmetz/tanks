@@ -57,6 +57,8 @@ export interface Area {
   lon: number;
   /** Half the side of the square. */
   half: number;
+  /** Which way the top of the square looks, in degrees clockwise from north. Missing where that is north. */
+  turn?: number;
   /** Edition of Overture Maps. */
   release: string;
   /** Where the data comes from, for the credits. */
@@ -67,7 +69,7 @@ export interface Area {
   water: Water[];
   ground: Ground[];
   trees: Point[];
-  /** Missing where there is no survey, which is everywhere outside the United States. */
+  /** Missing where there is no survey. */
   terrain: Terrain | null;
 }
 
@@ -154,10 +156,56 @@ export function heightAt(t: Terrain, x: number, z: number): number {
 const touches = (o: readonly Point[], half: number): boolean =>
   SIDES.every(([axis, sign]) => o.some((p) => sign * p[axis] <= half));
 
-/** A smaller square out of a larger one, with its own middle. Houses on the edge stay whole. */
-export function cut(area: Area, lat: number, lon: number, half: number): Area {
+/** How much larger a square that looks north has to be to hold one that is turned by some degrees. */
+export const widen = (turn: number): number => Math.abs(Math.cos((turn * Math.PI) / 180)) + Math.abs(Math.sin((turn * Math.PI) / 180));
+
+/** The same angle for a square: more than -45 and at most 45 degrees. */
+export const quarter = (turn: number): number => 45 - ((((45 - turn) % 90) + 90) % 90);
+
+const LANES = /^(service|footway|path|steps|cycleway|track|pedestrian|bridleway|motorway|trunk|unknown)$/;
+
+/**
+ * Turn that lines a square up with most of the streets in it, in degrees. Zero where they run in all
+ * directions, as in old towns.
+ */
+export function alongStreets(area: Pick<Area, 'roads'>, half: number): number {
+  const bins = new Float64Array(90);
+  const parts: [deg: number, len: number][] = [];
+  let all = 0;
+  for (const r of area.roads) {
+    if (LANES.test(r.kind) || r.use === 'link') continue;
+    for (let i = 1; i < r.points.length; i++) {
+      const [[ax, az], [bx, bz]] = [r.points[i - 1]!, r.points[i]!];
+      const off = Math.hypot((ax + bx) / 2, (az + bz) / 2) / half;
+      if (off > 1.2) continue;
+      // The streets around the middle count most.
+      const len = Math.hypot(bx - ax, bz - az) * (1.4 - off);
+      const deg = quarter((Math.atan2(bz - az, bx - ax) * 180) / Math.PI);
+      parts.push([deg, len]);
+      all += len;
+      for (let k = -3; k <= 3; k++) bins[(Math.round(deg) + k + 180) % 90]! += len * (4 - Math.abs(k));
+    }
+  }
+  const best = bins.indexOf(Math.max(...bins));
+  let [sum, near] = [0, 0];
+  for (const [deg, len] of parts) {
+    const off = quarter(deg - best);
+    if (Math.abs(off) > 6) continue;
+    sum += off * len;
+    near += len;
+  }
+  return near && near / all > GRID ? Math.round(quarter(best + sum / near) * 10) / 10 || 0 : 0;
+}
+
+/** Share of the streets that have to run along a grid. Without any order it would be 0.13. */
+const GRID = 0.3;
+
+/** A smaller square out of a larger one, with its own middle and turn. Houses on the edge stay whole. */
+export function cut(area: Area, lat: number, lon: number, half: number, turn = 0): Area {
   const [dx, dz] = projector(area.lat, area.lon)([lon, lat]);
-  const move = (l: readonly Point[]): Point[] => l.map((p) => [round(p[0] - dx), round(p[1] - dz)]);
+  const [sin, cos] = [Math.sin((turn * Math.PI) / 180), Math.cos((turn * Math.PI) / 180)];
+  const spin = (x: number, z: number): Point => [round(x * cos + z * sin), round(z * cos - x * sin)];
+  const move = (l: readonly Point[]): Point[] => l.map((p) => spin(p[0] - dx, p[1] - dz));
   const ways = (list: Way[]): Way[] => list.flatMap((w) => clipLine(move(w.points), half).map((points) => ({ ...w, points })));
   const cover = <T extends { rings?: Rings }>(o: T): T[] => {
     const rings = clipRings(o.rings!.map(move), half);
@@ -169,7 +217,10 @@ export function cut(area: Area, lat: number, lon: number, half: number): Area {
     const n = 2 * Math.ceil(half / step) + 1;
     const from = -((n - 1) * step) / 2;
     const heights = new Float32Array(n * n);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) heights[j * n + i] = heightAt(area.terrain, dx + from + i * step, dz + from + j * step);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const [x, z] = [from + i * step, from + j * step];
+      heights[j * n + i] = heightAt(area.terrain, dx + x * cos - z * sin, dz + x * sin + z * cos);
+    }
     terrain = { step, n, heights };
   }
   return {
@@ -177,6 +228,7 @@ export function cut(area: Area, lat: number, lon: number, half: number): Area {
     lat,
     lon,
     half,
+    ...(turn && { turn }),
     buildings: area.buildings.flatMap((b) => {
       const outline = move(b.outline);
       return touches(outline, half) ? [{ ...b, outline, ...(b.holes && { holes: b.holes.map(move) }) }] : [];

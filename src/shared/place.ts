@@ -70,6 +70,8 @@ export interface PlaceData {
   half: number;
   /** How far the data reaches beyond the limit of the map. */
   margin: number;
+  /** Which way the top of the map looks, in degrees clockwise from north. Missing where that is north. */
+  turn?: number;
   /** Ground on a grid of `step` metres around the middle, in centimetres. */
   land: { step: number; n: number; heights: Flat };
   /** Level of the water in centimetres. */
@@ -488,6 +490,7 @@ export function placePlan(id: MapId, data: PlaceData): PlacePlan {
   return {
     id,
     half: data.half,
+    ...(data.turn && { turn: (data.turn * Math.PI) / 180 }),
     sky: { time: Time.Day, weather: Weather.Clear },
     weathers: climate({ snow: data.snow }),
     fight: [80, 200],

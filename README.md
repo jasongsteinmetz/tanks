@@ -177,8 +177,12 @@ const { area } = await loadArea({ lat: 32.7763, lon: -96.7969, half: 400 }, { di
 - The 100 largest cities of the United States (Census estimates for July 2025) are saved, each as a
   square of 8 km around its centre. The list is `src/mapdata/cities.json`. A city is downloaded the
   first time it is wanted and then kept in `dir`, which may be emptied at any time.
-- Any other place is read straight from the sources, which takes a few seconds longer. Outside the
-  United States there are no heights.
+- Any other place is read straight from the sources, which takes 5 to 15 seconds longer. Heights outside
+  the United States come from the Copernicus elevation model, with roofs and trees taken off
+  (`terrain.ts`).
+- `world.json` lists every city with more than 60,000 people, and every capital. `node tools/cities.mjs`
+  writes it again.
+- `cut` can turn the square, and `alongStreets` finds the turn that lines it up with a grid of streets.
 - `loadSpots` gives the neighborhoods and boroughs of each city with a point inside, to suggest places
   from. Boroughs are marked `district`, because they are too large for one map.
 - Buildings carry OpenStreetMap tags, as `templates/styles.ts` reads them, and `osm` names the
@@ -227,4 +231,4 @@ On an ordinary desktop processor:
 
 ## Maps of real places on request
 
-`/maker` takes a place in the United States in plain words and makes a map of it. Claude finds the spot or turns the request down with suggestions (`src/maker/ask.ts`), the map data comes from the saved cities or live from Overture Maps, and eight computer drivers fight two short matches before the map counts as playable (`src/maker/trial.ts`). All this runs in a program of its own, one map at a time, with a limit for each day. `record.jsonl` in the state folder keeps the time, cost and result of every request, and the page shows them. A made map opens with `?made=` and its number, for single player. A spot can also be picked on a map from OpenStreetMap, which needs no AI: the map is then named after its neighborhood or its closest streets (`src/maker/spot.ts`). The free map pictures are for light use only, so a paid service needs another provider (`TILES` in `public/maker.html`).
+`/maker` takes a place anywhere in the world in plain words and makes a map of it. Claude finds the spot or turns the request down with suggestions (`src/maker/ask.ts`), the map data comes from the saved cities or live from Overture Maps, and eight computer drivers fight two short matches before the map counts as playable (`src/maker/trial.ts`). All this runs in a program of its own, one map at a time, with a limit for each day. `record.jsonl` in the state folder keeps the time, cost and result of every request, and the page shows them. A made map opens with `?made=` and its number, for single player. Maps line up with the streets around their middle, unless somebody turns the square by hand; the compass and the large map know where north is. A spot can also be picked on a map from OpenStreetMap, which needs no AI: the map is then named after its neighborhood or its closest streets (`src/maker/spot.ts`). The free map pictures are for light use only, so a paid service needs another provider (`TILES` in `public/maker.html`).

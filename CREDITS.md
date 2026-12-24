@@ -49,5 +49,7 @@ available under the [Open Database License](https://opendatacommons.org/licenses
 The saved cities (`src/mapdata`, kept in the release `mapdata`) come from [Overture Maps](https://overturemaps.org),
 which joins OpenStreetMap with buildings and heights from Microsoft, Esri Community Maps (CC BY 4.0) and the US Geological Survey. They are a
 derived database under the ODbL too. Heights of the ground are from the 3D Elevation Program of the US
-Geological Survey, which is in the public domain. A map made from them has to show the OpenStreetMap credit.
+Geological Survey, which is in the public domain. Heights outside the United States are produced using Copernicus
+WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the
+European Union and ESA; all rights reserved. The list of cities in `src/mapdata/world.json` comes from Overture Maps. A map made from them has to show the OpenStreetMap credit.
 `src/places/tampa.json` is such a map, made by `tools/place.mjs`, and is available under the ODbL as well.

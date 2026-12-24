@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
-import { type Area, bounds, clipLine, clipRing, cut, decode, encode, heightAt, placeAt, type Point, projector } from '../src/mapdata/area.ts';
+import { alongStreets, type Area, bounds, clipLine, clipRing, cut, decode, encode, heightAt, placeAt, type Point, projector, quarter } from '../src/mapdata/area.ts';
 import cities from '../src/mapdata/cities.json' with { type: 'json' };
 import { assemble, buildingTags, pieces, type Row, retry, spotsOf } from '../src/mapdata/overture.ts';
 import { cityFor, loadArea, type Manifest } from '../src/mapdata/store.ts';
-import { sheetName } from '../src/mapdata/terrain.ts';
+import { bare, sheetName, tileName } from '../src/mapdata/terrain.ts';
 
 const DALLAS = { lat: 32.7763, lon: -96.7969 };
 const BOX = { xmin: 0, ymin: 0, xmax: 0, ymax: 0 };
@@ -144,4 +144,34 @@ test('the list has 100 different places in the United States', () => {
   for (const c of cities) assert.ok(c.lat > 18 && c.lat < 62 && c.lon > -160 && c.lon < -66, c.name);
   assert.equal(sheetName(32.7763, -96.7969), 'n33w097');
   assert.equal(sheetName(61.2, -149.9), 'n62w150');
+});
+
+test('a square turns with the streets, and everything in it with the square', () => {
+  const at = placeAt(DALLAS.lat, DALLAS.lon, 500, 0);
+  // Turned to the east, the street that ran across runs up, and the ground rises towards the top.
+  const a = cut(sample(), at.lat, at.lon, 100, 90);
+  assert.deepEqual(a.roads.map((r) => r.points), [[[0, 100], [0, -100]]]);
+  assert.deepEqual(a.trees, [[40, 0]]);
+  assert.ok(heightAt(a.terrain!, 0, -90) > heightAt(a.terrain!, 0, 90) + 1.7);
+  assert.equal(a.turn, 90);
+  const rad = (d: number): number => (d * Math.PI) / 180;
+  const street = (deg: number, off: number, kind = 'residential') => ({ kind, points: [-400, 400].map((s): Point => [Math.cos(rad(deg)) * s - Math.sin(rad(deg)) * off, Math.sin(rad(deg)) * s + Math.cos(rad(deg)) * off]) });
+  const grid = [-200, -100, 0, 100, 200].flatMap((off) => [street(-28, off), street(62, off)]);
+  assert.ok(Math.abs(alongStreets({ roads: [...grid, street(10, 0), street(0, 5, 'motorway')] }, 570) + 28) < 0.2);
+  const straight = cut({ ...sample(), roads: grid }, DALLAS.lat, DALLAS.lon, 570, -28);
+  assert.ok(Math.abs(alongStreets(straight, 570)) < 0.2, 'nothing is left to turn');
+  assert.equal(alongStreets({ roads: Array.from({ length: 18 }, (_, i) => street(i * 10, 0)) }, 570), 0, 'an old town keeps north at the top');
+  assert.equal(alongStreets({ roads: [] }, 570), 0);
+  assert.deepEqual([50, -45, 45, 180, -100].map(quarter), [-40, 45, 45, 0, -10]);
+});
+
+test('files of heights abroad are named after their south-west corner, and roofs are taken off', () => {
+  assert.equal(tileName(48.86, 2.29), 'Copernicus_DSM_COG_10_N48_00_E002_00_DEM');
+  assert.equal(tileName(-33.86, -70.6), 'Copernicus_DSM_COG_10_S34_00_W071_00_DEM');
+  const n = 101;
+  const hill = (i: number): number => i % n * 0.5;
+  const heights = Float32Array.from({ length: n * n }, (_, i) => hill(i) + (Math.abs(i % n - 50) < 5 && Math.abs(Math.floor(i / n) - 50) < 5 ? 60 : 0));
+  const t = bare({ step: 10, n, heights });
+  assert.ok(Math.abs(heightAt(t, 0, 0) - 25) < 3, 'the tower is gone');
+  assert.ok(heightAt(t, 400, 0) - heightAt(t, -400, 0) > 35, 'the slope stays');
 });

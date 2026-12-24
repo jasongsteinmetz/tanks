@@ -1,4 +1,4 @@
-// The large map on M: the whole place from above, north at the top, with the names of streets
+// The large map on M: the whole place from above, north at the top unless the map is turned, with the names of streets
 // and landmarks, squares to call out, and a key. Tanks and other marks move on it.
 
 import { type Building, Style } from '../shared/things.ts';
@@ -157,6 +157,28 @@ export class BigMap {
       for (const y of [edge / 2, n - edge / 2]) c.fillText(letter, at, y);
       for (const x of [edge / 2, n - edge / 2]) c.fillText(String(count), x, at);
     }
+    const { turn } = this.g.net.world.plan;
+    if (!turn) return;
+    // An arrow to the north, in the corner.
+    const r = edge * 1.1;
+    c.save();
+    c.translate(n - edge - r * 1.35, edge + r * 1.35);
+    c.fillStyle = 'rgba(236,226,196,.92)';
+    c.strokeStyle = '#2a241b';
+    c.beginPath();
+    c.arc(0, 0, r, 0, 7);
+    c.fill();
+    c.stroke();
+    c.rotate(-turn);
+    c.fillStyle = '#a5311f';
+    c.beginPath();
+    c.moveTo(0, -r * 0.88);
+    c.lineTo(r * 0.3, 0);
+    c.lineTo(-r * 0.3, 0);
+    c.fill();
+    c.fillStyle = '#2a241b';
+    c.fillText('N', 0, r * 0.42);
+    c.restore();
   }
 
   /** Names of places first, then of the longest streets. A name that has no room is left out. */

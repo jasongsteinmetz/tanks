@@ -73,14 +73,18 @@ function remote(key: string, byteLength: number): AsyncBuffer {
 }
 
 const footers = new Map<string, Promise<FileMetaData>>();
-/** The table of contents at the end of a file. The last few are kept, since places near each other share files. */
+let kept = 0;
+/** Keeps the last tables of contents for places close to each other. Each needs about 40 MB of memory. */
+export const keepFooters = (count: number): void => void (kept = count);
+
+/** The table of contents at the end of a file. */
 function footer(key: string, size: number): Promise<FileMetaData> {
   let f = footers.get(key);
   if (!f) {
     f = parquetMetadataAsync(remote(key, size), { initialFetchSize: 2_500_000 });
     f.catch(() => footers.delete(key));
     footers.set(key, f);
-    if (footers.size > 24) footers.delete(footers.keys().next().value!);
+    if (footers.size > kept) footers.delete(footers.keys().next().value!);
   }
   return f;
 }
@@ -128,11 +132,22 @@ type Geometry =
   | { type: 'LineString' | 'MultiPoint'; coordinates: number[][] }
   | { type: 'Polygon' | 'MultiLineString'; coordinates: number[][][] }
   | { type: 'MultiPolygon'; coordinates: number[][][][] };
+interface Names {
+  primary?: string | null;
+  common?: Record<string, string> | null;
+}
+
+/** The name on the signs, or the English one where players could not read those. */
+export function nameOf(names: Names | null | undefined): string | undefined {
+  const own = names?.primary || undefined;
+  return own && !/\p{Script=Latin}|^[\d\s-]+$/u.test(own) ? names?.common?.en || own : own;
+}
+
 /** The columns of a row that are used here. */
 export interface Row {
   bbox: { xmin: number; ymin: number; xmax: number; ymax: number };
   geometry: Geometry;
-  names?: { primary?: string | null } | null;
+  names?: Names | null;
   sources?: { property?: string | null; dataset: string; record_id?: string | null }[] | null;
   subtype?: string | null;
   class?: string | null;
@@ -154,25 +169,46 @@ export interface Row {
   width_rules?: Ruled<{ value: number }>;
 }
 
-async function rows(index: Index, layer: Layer, box: Box): Promise<Row[]> {
+/** Parts that are unpacked at the same time. Each needs about 40 MB, and a dense city has up to 30. */
+const WIDTH = 3;
+let working = 0;
+const waiting: (() => void)[] = [];
+async function turnBy<T>(job: () => Promise<T>): Promise<T> {
+  if (working >= WIDTH) await new Promise<void>((go) => waiting.push(go));
+  else working++;
+  try {
+    return await job();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else working--;
+  }
+}
+
+/** Reads the rows inside a box. Each part goes through `use` at once, because the rows need far more memory than what is made of them. */
+async function rows<T>(index: Index, layer: Layer, box: Box, use: (rows: Row[]) => T): Promise<T[]> {
   const files = index.files[layer].filter((f) => meet(f[2], box));
   const parts = await Promise.all(files.map(async ([key, size]) => {
-    const metadata = await footer(key, size);
-    const groups = metadata.row_groups.filter((g) => meet(boxOf(g), box));
+    // Only the entries that are needed stay in memory.
+    const metadata = await turnBy(async () => {
+      const m = await footer(key, size);
+      return { ...m, row_groups: m.row_groups.filter((g) => meet(boxOf(g), box)) };
+    });
+    const groups = metadata.row_groups;
     const have = new Set(metadata.schema.map((s) => s.name));
-    return Promise.all(groups.map(async (g) => {
+    return Promise.all(groups.map((g) => turnBy(async () => {
       const part = { file: remote(key, size), metadata: { ...metadata, row_groups: [g], num_rows: g.num_rows }, compressors };
       // The bounds of a group often cross the square while none of its rows does. The boxes of the rows
       // are small, so they are read first, and then only the rows from the first to the last hit.
       const boxes = await parquetReadObjects({ ...part, columns: ['bbox'] }) as unknown as Pick<Row, 'bbox'>[];
       const hits = boxes.flatMap(({ bbox: b }, i) => (meet([b.xmin, b.ymin, b.xmax, b.ymax], box) ? [i] : []));
-      if (!hits.length) return [];
+      if (!hits.length) return use([]);
       const from = hits[0]!;
       const all = await parquetReadObjects({ ...part, columns: LAYERS[layer].columns.filter((c) => c !== 'bbox' && have.has(c)), rowStart: from, rowEnd: hits.at(-1)! + 1 }) as unknown as Row[];
-      return hits.map((i) => ({ ...all[i - from]!, bbox: boxes[i]!.bbox }));
-    }));
+      return use(hits.map((i) => ({ ...all[i - from]!, bbox: boxes[i]!.bbox })));
+    })));
   }));
-  return parts.flat(2);
+  return parts.flat() as T[];
 }
 
 /** `building` in OpenStreetMap for buildings of which only the use is known. */
@@ -183,7 +219,7 @@ export function buildingTags(r: Row): Record<string, string> {
   const put = (key: string, v: string | number | null | undefined): void => {
     if (v !== null && v !== undefined && v !== '') tags[key] = String(typeof v === 'number' ? Math.round(v * 10) / 10 : v);
   };
-  put('name', r.names?.primary);
+  put('name', nameOf(r.names));
   put('height', r.height);
   put('min_height', r.min_height);
   put('building:levels', r.num_floors);
@@ -214,6 +250,7 @@ export function pieces(r: Row, line: Point[]): Way[] {
     return [0, 1].map((k) => Math.round((line[i - 1]![k]! + (line[i]![k]! - line[i - 1]![k]!) * t) * 10) / 10) as Point;
   };
   const out: Way[] = [];
+  const name = nameOf(r.names);
   for (let i = 1; i < stops.length; i++) {
     const [a, b] = [stops[i - 1]!, stops[i]!];
     const holds = (rule: { between?: [number, number] | null }): boolean => !rule.between || (rule.between[0] <= a && rule.between[1] >= b);
@@ -228,7 +265,7 @@ export function pieces(r: Row, line: Point[]): Way[] {
     out.push({
       points,
       kind: r.class ?? 'unknown',
-      ...(r.names?.primary && { name: r.names.primary }),
+      ...(name && { name }),
       ...(r.subclass && { use: r.subclass }),
       ...(marks.includes('is_bridge') && { bridge: true as const }),
       ...(marks.includes('is_tunnel') && { tunnel: true as const }),
@@ -243,8 +280,19 @@ export function pieces(r: Row, line: Point[]): Way[] {
 /** Everything but the heights of the ground. */
 export async function readPlace(index: Index, lat: number, lon: number, half: number): Promise<Omit<Area, 'terrain'>> {
   const box = bounds(lat, lon, half);
-  const [buildings, segments, water, use, land] = await Promise.all((Object.keys(LAYERS) as Layer[]).map((l) => rows(index, l, box)));
-  return assemble({ lat, lon, half, release: index.release }, { buildings: buildings!, segments: segments!, water: water!, use: use!, land: land! });
+  const at = { lat, lon, half, release: index.release };
+  const none = { buildings: [], segments: [], water: [], use: [], land: [] };
+  // Trees and ground cover of `land` lie below those of `use`.
+  const layers: Layer[] = ['buildings', 'segments', 'water', 'land', 'use'];
+  const parts = (await Promise.all(layers.map((l) => rows(index, l, box, (found) => assemble(at, { ...none, [l]: found }))))).flat();
+  const all = <K extends 'buildings' | 'roads' | 'rails' | 'water' | 'ground' | 'trees'>(k: K): Omit<Area, 'terrain'>[K] => parts.flatMap((p) => p[k] as never[]) as Omit<Area, 'terrain'>[K];
+  return { ...at, sources: [...new Set(parts.flatMap((p) => p.sources))].sort(), buildings: all('buildings'), roads: all('roads'), rails: all('rails'), water: all('water'), ground: all('ground'), trees: all('trees') };
+}
+
+/** Streets alone, which is much quicker than everything. */
+export async function readStreets(index: Index, lat: number, lon: number, half: number): Promise<Way[]> {
+  const at = { lat, lon, half, release: index.release };
+  return (await rows(index, 'segments', bounds(lat, lon, half), (segments) => assemble(at, { buildings: [], segments, water: [], use: [], land: [] }).roads)).flat();
 }
 
 export function assemble(at: Pick<Area, 'lat' | 'lon' | 'half' | 'release'>, found: Record<Layer, Row[]>): Omit<Area, 'terrain'> {
@@ -262,7 +310,10 @@ export function assemble(at: Pick<Area, 'lat' | 'lon' | 'half' | 'release'>, fou
   };
   const lines = (g: Geometry): Point[][] => (g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : []).map((l) => l.map(put));
   const covers = (g: Geometry): Rings[] => polygons(g).map((p) => p.map((r) => clipRing(r, half)).filter((r, i) => !i || r.length)).filter((p) => p[0]!.length);
-  const label = (r: Row): { name?: string } => (r.names?.primary ? { name: r.names.primary } : {});
+  const label = (r: Row): { name?: string } => {
+    const name = nameOf(r.names);
+    return name ? { name } : {};
+  };
   const sources = new Set<string>();
   for (const r of Object.values(found).flat()) for (const s of r.sources ?? []) sources.add(s.dataset);
 
@@ -357,4 +408,47 @@ export async function readSpots(release: string, cities: readonly { name: string
     });
   }
   return spotsOf(rows, cities);
+}
+
+/** A city to choose from: English name, country (with the state in the United States), middle, and its own name if that is different. */
+export type Town = [name: string, country: string, lat: number, lon: number, own?: string];
+
+interface Settlement extends Division {
+  names?: Names | null;
+  region?: string | null;
+  population?: number | null;
+  capital_of_divisions?: { subtype: string }[] | null;
+}
+
+/** Whole regions that count as settlements in the source, though nobody would look for them as a city. */
+const REGIONS = /\b(urban hromada|metropolitan area|subdistrict|refugee camp|kelurahan)\b/i;
+
+/** One entry for each name in a country, largest first. */
+export function townsOf(rows: readonly Settlement[], least: number): Town[] {
+  const out = new Map<string, Town>();
+  const people = (r: Settlement): number => Number(r.population ?? 0);
+  const wanted = rows.filter((r) => r.subtype === 'locality' && (r.country === 'US' || /^(city|town)$/.test(r.class ?? '')) && r.names?.primary && r.country && !REGIONS.test(r.names.common?.en ?? r.names.primary) && (people(r) >= least || r.capital_of_divisions?.some((c) => c.subtype === 'country')));
+  for (const r of wanted.sort((a, b) => people(b) - people(a))) {
+    const own = r.names!.primary!;
+    const name = r.names!.common?.en ?? own;
+    const country = r.country === 'US' && r.region ? r.region : r.country!;
+    const [lon, lat] = r.geometry.coordinates.map((v) => Math.round(v * 1e4) / 1e4) as [number, number];
+    const key = `${name}, ${country}`;
+    if (!out.has(key)) out.set(key, own === name ? [name, country, lat, lon] : [name, country, lat, lon, own]);
+  }
+  return [...out.values()];
+}
+
+export async function readTowns(release: string, least: number): Promise<Town[]> {
+  const files = (await list(`prefix=release/${release}/theme=divisions/type=division/`)).flatMap((t) => [...t.matchAll(/<Key>(.*?)<\/Key>[\s\S]*?<Size>(\d+)</g)]);
+  const rows: Settlement[] = [];
+  for (const [, key, size] of files) {
+    const metadata = await footer(key!, Number(size));
+    await each(metadata.row_groups, 6, async (g) => {
+      const part = { file: remote(key!, Number(size)), metadata: { ...metadata, row_groups: [g], num_rows: g.num_rows }, compressors };
+      const some = await parquetReadObjects({ ...part, columns: ['population'] }) as unknown as Settlement[];
+      if (some.some((r) => Number(r.population ?? 0) > 0)) for (const r of await parquetReadObjects({ ...part, columns: ['id', 'names', 'country', 'region', 'subtype', 'class', 'population', 'capital_of_divisions', 'geometry'] }) as unknown as Settlement[]) if (r.subtype === 'locality' && r.population) rows.push(r);
+    });
+  }
+  return townsOf(rows, least);
 }

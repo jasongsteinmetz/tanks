@@ -48,6 +48,8 @@ export interface Plan {
   fight: readonly [near: number, far: number];
   /** Half the side of the square that can be played on, in metres. */
   half: number;
+  /** Which way the top of the map looks, clockwise from north. Missing where that is north. */
+  turn?: number;
   /** Ground without decks or fallen buildings. */
   height(x: number, z: number): number;
   /** True when a tank at this height would drown. */

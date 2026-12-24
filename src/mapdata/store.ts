@@ -7,8 +7,8 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
-import { type Area, cut, decode, projector } from './area.ts';
-import { buildIndex, get, getText, type Index, latestRelease, readPlace, type Spot } from './overture.ts';
+import { alongStreets, type Area, cut, decode, projector } from './area.ts';
+import { buildIndex, get, getText, type Index, latestRelease, readPlace, readStreets, type Spot } from './overture.ts';
 import { readTerrain } from './terrain.ts';
 
 /** Where the monthly job puts the files. */
@@ -81,7 +81,20 @@ export async function loadSpots(list: Manifest, dir: string, url = SAVED): Promi
 
 export async function readLive(index: Index, lat: number, lon: number, half: number): Promise<Area> {
   const [place, terrain] = await Promise.all([readPlace(index, lat, lon, half), readTerrain(lat, lon, half)]);
-  return { ...place, terrain };
+  return { ...place, sources: [...place.sources, ...(terrain?.from ? [terrain.from] : [])], terrain: terrain?.ground ?? null };
+}
+
+const index = async (known: Manifest | null, dir: string, url: string): Promise<Index> =>
+  // Overture keeps an edition for about two months, so without a saved index a new one is made.
+  known ? JSON.parse(await text(await file(known.index, dir, url))) : buildIndex(await latestRelease());
+
+/** Turn that lines a square up with the streets around a spot, in degrees. */
+export async function streetTurn(at: { lat: number; lon: number; half: number }, dir: string, url = SAVED): Promise<number> {
+  const { lat, lon, half } = at;
+  const known = await manifest(dir, url);
+  const city = cityFor(known, lat, lon, half);
+  if (city) return alongStreets(cut(decode(await text(await file(city.file, dir, url))), lat, lon, half), half);
+  return alongStreets({ roads: await readStreets(await index(known, dir, url), lat, lon, half) }, half);
 }
 
 export async function loadArea(at: { lat: number; lon: number; half: number }, from: { dir: string; url?: string; manifest?: Manifest | null }): Promise<Loaded> {
@@ -90,7 +103,5 @@ export async function loadArea(at: { lat: number; lon: number; half: number }, f
   const known = from.manifest === undefined ? await manifest(from.dir, url) : from.manifest;
   const city = cityFor(known, lat, lon, half);
   if (city) return { area: cut(decode(await text(await file(city.file, from.dir, url))), lat, lon, half), from: 'saved', city: `${city.name}, ${city.state}` };
-  // Overture keeps an edition for about two months, so without a saved index a new one is made.
-  const index: Index = known ? JSON.parse(await text(await file(known.index, from.dir, url))) : await buildIndex(await latestRelease());
-  return { area: await readLive(index, lat, lon, half), from: 'live' };
+  return { area: await readLive(await index(known, from.dir, url), lat, lon, half), from: 'live' };
 }

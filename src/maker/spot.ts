@@ -1,7 +1,12 @@
 // Names for a point that somebody picked on the map, so that no AI is needed for it.
 
 import { type Area, projector } from '../mapdata/area.ts';
+import type { Town } from '../mapdata/overture.ts';
 import { cityFor, loadSpots, type Manifest } from '../mapdata/store.ts';
+import world from '../mapdata/world.json' with { type: 'json' };
+
+/** Every city with more than 60,000 people, and every capital, largest first. */
+export const TOWNS = world as unknown as readonly Town[];
 
 export interface Named {
   /** Short, for the button. */
@@ -13,9 +18,20 @@ export interface Named {
 const NEAR = 350;
 const SHORT = 24;
 
-/** Rough borders of the United States: the lower 48, Alaska, Hawaii and Puerto Rico. */
-export const inUS = (lat: number, lon: number): boolean =>
-  (lat > 24 && lat < 49.5 && lon > -125 && lon < -66) || (lat > 51 && lat < 71.5 && lon > -180 && lon < -129) || (lat > 18.5 && lat < 22.5 && lon > -160.5 && lon < -154.5) || (lat > 17.6 && lat < 18.6 && lon > -67.5 && lon < -64.5);
+/** Where maps can be made: everywhere but close to the poles and to the line where the date changes. */
+export const onEarth = (lat: number, lon: number): boolean => Math.abs(lat) < 75 && Math.abs(lon) < 179.8;
+
+/** The city around a point, as it follows the name of a street. A large city reaches farther than a small one. */
+export function townAt(lat: number, lon: number): string {
+  let best = { score: 1, name: '' };
+  TOWNS.forEach(([name, , a, b], rank) => {
+    if (Math.abs(a - lat) > 0.3) return;
+    const reach = rank < 100 ? 25_000 : rank < 1000 ? 14_000 : 7000;
+    const score = Math.hypot(...projector(lat, lon)([b, a])) / reach;
+    if (score < best.score) best = { score, name };
+  });
+  return best.name;
+}
 
 const short = (name: string): string => (name.length <= SHORT ? name : `${name.slice(0, SHORT - 1).trimEnd()}…`);
 

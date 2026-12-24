@@ -5,18 +5,41 @@ import { hashInt } from '../../shared/math.ts';
 
 export type Tags = Readonly<Record<string, string | undefined>>;
 export type RoofShape = 'flat' | 'gable' | 'hip';
-/** Building tradition of a place. The first five are parts of the United States, and `america` is any of them. */
-export type Region = 'northeast' | 'midwest' | 'south' | 'southwest' | 'west' | 'america' | 'europe' | 'mediterranean';
+/**
+ * Building tradition of a place. The first five are parts of the United States, and `america` is any of
+ * them. `tropics` stands for Latin America, southern Africa and southern Asia, `arid` for the Sahara and
+ * the Middle East, and `asia` for the east of that continent.
+ */
+export type Region = 'northeast' | 'midwest' | 'south' | 'southwest' | 'west' | 'america' | 'europe' | 'mediterranean' | 'britain' | 'tropics' | 'arid' | 'asia';
+
+/** The border between Mexico and the United States, from west to east. */
+const BORDER = [[-117.1, 32.53], [-114.8, 32.5], [-111, 31.33], [-106.5, 31.76], [-104.5, 29.6], [-101.4, 29.77], [-99.5, 27.5], [-97.1, 25.85], [-80, 24.3], [-65, 18.6], [-30, 18.6]] as const;
+
+function latin(lat: number, lon: number): boolean {
+  const i = BORDER.findIndex(([x]) => x > lon);
+  if (i < 1) return false;
+  const [[ax, ay], [bx, by]] = [BORDER[i - 1]!, BORDER[i]!];
+  return lat < ay + ((by - ay) * (lon - ax)) / (bx - ax);
+}
 
 /** Region of a place on the map. Only rough, because styles do not stop at state lines. */
 export function regionAt(lat: number, lon: number): Region {
   if (lon < -30) {
+    if (latin(lat, lon)) return 'tropics';
     if (lon < -130 || lon < -114.6 || (lat > 41 && lon < -111)) return 'west';
     if (lon < -103 && lat < 38) return 'southwest';
     if (lon < -102) return 'west';
     if (lat < 37 || (lat < 39.5 && lon > -82)) return 'south';
     return lon > -80.5 ? 'northeast' : 'midwest';
   }
+  // Australia and New Zealand build much like California.
+  if (lat < -10 && lon > 112) return 'west';
+  if (lat > 50 && lat < 61 && lon < 1.8 && !(lat < 51.05 && lon > 1.4)) return 'britain';
+  if (lat < 12 && lon < 60) return 'tropics';
+  const island = (lon > 23 && lon < 27 && lat > 34.7) || (lon > 32 && lon < 34.7 && lat > 34.5);
+  if (lon < 68 && !island && lat < (lon > -1 && lon < 11.3 ? 37.4 : lon > 38 ? 38 : 35.95)) return 'arid';
+  if (lon > 68 && (lat < 20 || (lat < 35 && lon < 97))) return 'tropics';
+  if (lon > 73 && lat < 50) return 'asia';
   return lat < 44 && lon > -10 && lon < 42 ? 'mediterranean' : 'europe';
 }
 
@@ -142,6 +165,11 @@ const CLAD: Record<string, Weights> = {
   southwest: [['stucco', 62], ['cement', 22], ['brick', 10], ['wood', 4], ['vinyl', 2]],
   west: [['stucco', 55], ['cement', 30], ['wood', 11], ['vinyl', 3], ['brick', 1]],
   america: [['vinyl', 28], ['stucco', 25], ['cement', 23], ['brick', 18], ['wood', 6]],
+  // Abroad these are guesses.
+  britain: [['brick', 78], ['stucco', 20], ['wood', 2]],
+  tropics: [['stucco', 92], ['brick', 8]],
+  arid: [['stucco', 100]],
+  asia: [['stucco', 70], ['cement', 30]],
 };
 
 /** Houses by region. No survey counts styles, so these are judgements from field guides. */
@@ -251,10 +279,14 @@ export function pickStyle(tags: Tags, area: number, region: Region, seed: number
   if (material === 'timber_framing') return region === 'europe' || region === 'mediterranean' ? 'half-timbered' : 'tudor';
   if (kind === 'static_caravan') return 'mobile-home';
   if (kind === 'cabin' || material === 'log' || material === 'logs') return 'log-cabin';
+  if (kind === 'mosque') return 'moorish-hotel';
+  if (/^(temple|shrine|pagoda)$/.test(kind) && (region === 'asia' || region === 'tropics')) return 'classical-bank';
   if (PRAYER.test(kind) || (kind === 'yes' && tags.amenity === 'place_of_worship')) return 'gothic-church';
   if (kind === 'parking' || (kind === 'yes' && tags.amenity === 'parking')) return 'parking-garage';
   if (FARMS.test(kind)) return 'barn';
   if (region === 'europe' || region === 'mediterranean') return abroad(tags, area, region, levels, kind, material, one);
+
+  if (region in LOOKS) return elsewhere(tags, area, LOOKS[region as keyof typeof LOOKS], levels, kind, material, one);
 
   const year = Number.parseInt(tags.start_date ?? '', 10) || 0;
   const amenity = tags.amenity ?? '';
@@ -326,6 +358,55 @@ function abroad(tags: Tags, area: number, region: Region, levels: number, kind: 
   if (levels > 6) return one('panel-block', 'boulevard', 'concrete-office');
   if (south) return area > 1500 ? 'concrete-office' : 'mediterranean';
   return area > 1500 ? one('concrete-office', 'brick-warehouse') : ROWS.test(kind) || area < 260 ? one('old-town', 'half-timbered') : one('old-town', 'boulevard');
+}
+
+interface Looks {
+  home: readonly StyleName[];
+  flats: readonly StyleName[];
+  /** Flats of eight storeys and more. */
+  blocks: readonly StyleName[];
+  shop: readonly StyleName[];
+  office: readonly StyleName[];
+  tower: readonly StyleName[];
+  civic: readonly StyleName[];
+}
+
+/** What is usual in other parts of the world, out of the styles there are. */
+const LOOKS = {
+  britain: {
+    home: ['new-traditional', 'new-traditional', 'brownstone', 'colonial', 'tudor'], flats: ['brick-apartment', 'brownstone', 'modern-apartment'], blocks: ['panel-block', 'modern-apartment'],
+    shop: ['main-street', 'cast-iron', 'main-street'], office: ['stone-office', 'chicago-school', 'concrete-office'], tower: ['glass-tower', 'curtain-wall', 'brutalist'], civic: ['classical-bank', 'school'],
+  },
+  tropics: {
+    home: ['mediterranean', 'spanish-revival', 'pueblo', 'mediterranean'], flats: ['modern-apartment', 'modern-apartment', 'concrete-office'], blocks: ['modern-apartment', 'panel-block', 'hotel-tower'],
+    shop: ['midcentury-shop', 'one-part-shop', 'mediterranean'], office: ['concrete-office', 'brutalist', 'curtain-wall'], tower: ['curtain-wall', 'glass-tower', 'brutalist'], civic: ['classical-bank', 'mediterranean'],
+  },
+  arid: {
+    home: ['pueblo', 'pueblo', 'modern-apartment'], flats: ['modern-apartment', 'panel-block'], blocks: ['panel-block', 'hotel-tower', 'modern-apartment'],
+    shop: ['midcentury-shop', 'modern-apartment'], office: ['concrete-office', 'stone-office'], tower: ['glass-tower', 'curtain-wall', 'postmodern-office'], civic: ['classical-bank', 'moorish-hotel'],
+  },
+  asia: {
+    home: ['new-traditional', 'midcentury-modern', 'new-traditional'], flats: ['modern-apartment', 'concrete-office'], blocks: ['panel-block', 'modern-apartment', 'hotel-tower'],
+    shop: ['midcentury-shop', 'modern-apartment', 'one-part-shop'], office: ['concrete-office', 'curtain-wall'], tower: ['glass-tower', 'curtain-wall', 'postmodern-office'], civic: ['concrete-office', 'school'],
+  },
+} as const satisfies Partial<Record<Region, Looks>>;
+
+function elsewhere(tags: Tags, area: number, l: Looks, levels: number, kind: string, material: string, one: One): StyleName {
+  if (material === 'glass' && levels !== 1) return levels && levels < 6 ? 'curtain-wall' : 'glass-tower';
+  if (kind === 'apartments') return levels > 7 ? one(...l.blocks) : one(...l.flats);
+  if (kind === 'hotel') return levels > 5 ? 'hotel-tower' : one(...l.office);
+  if (levels > 7) return one(...l.tower);
+  if (SHEDS.test(kind) || material === 'metal') return 'metal-shed';
+  if (kind === 'warehouse') return material === 'brick' ? 'brick-warehouse' : one('tilt-up', 'metal-shed');
+  if (kind === 'supermarket' || (kind === 'retail' && area > 1500 && levels < 3)) return 'big-store';
+  if (HOMES.test(kind) || kind === 'terrace') return levels > 3 ? one(...l.flats) : one(...l.home);
+  if (kind === 'school' || kind === 'kindergarten') return 'school';
+  if (PUBLIC.test(kind)) return levels > 4 ? one(...l.office) : one(...l.civic);
+  if (kind === 'office' || (kind === 'commercial' && (levels > 3 || area > 700))) return one(...l.office);
+  if (kind === 'retail' || kind === 'commercial' || kind === 'kiosk' || tags.shop) return one(...l.shop);
+  if (area > 1500) return one(...l.office);
+  if (levels > 3 || area > 420) return one(...l.flats);
+  return area > 170 ? one(...l.shop, ...l.home) : area < 20 ? 'metal-shed' : one(...l.home);
 }
 
 const SHAPES: Record<string, RoofShape> = { flat: 'flat', gabled: 'gable', saltbox: 'gable', gambrel: 'gable', 'half-hipped': 'gable', hipped: 'hip', pyramidal: 'hip', mansard: 'hip' };
