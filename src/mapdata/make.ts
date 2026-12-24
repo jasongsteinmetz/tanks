@@ -6,10 +6,11 @@ import { pickStyle, regionAt, STYLES, type StyleName, known, metres } from '../c
 import { MapId } from '../shared/config.ts';
 import { hashInt } from '../shared/math.ts';
 import { Nav } from '../shared/nav.ts';
+import type { Entry } from '../landmarks/library.ts';
 import { type Landmark, LANDMARKS } from '../shared/landmarks.ts';
 import { type BridgeData, fillRing, type HouseData, Land, type MarkData, type P, type PlaceData, placePlan, points, QUAY, type StreetData } from '../shared/place.ts';
 import { Kind, type Spot, Style, World } from '../shared/world.ts';
-import type { Area, Way } from './area.ts';
+import { type Area, projector, type Way } from './area.ts';
 import { NOTICE, WORLD } from './terrain.ts';
 
 export interface Request {
@@ -21,6 +22,8 @@ export interface Request {
   lon: number;
   /** Half the side of the map in metres. */
   half: number;
+  /** Finished models of famous buildings around here. */
+  landmarks?: readonly Entry[];
 }
 
 /** Metres of the real place that can be seen beyond the limit of the map. */
@@ -195,7 +198,7 @@ const length = (l: readonly P[]): number => l.reduce((s, p, i) => (i ? s + dist(
 // ---- buildings ----
 
 /** Direction of most walls, as the angle of a box. */
-function squareOn(o: readonly P[]): number {
+export function squareOn(o: readonly P[]): number {
   const bins = new Float64Array(90);
   o.forEach((p, i) => {
     const q = o[(i + 1) % o.length]!;
@@ -282,7 +285,48 @@ const USES: Record<string, Style> = { home: Style.House, flats: Style.Apartment,
 const FACADES = 12;
 const FLOOR = 3.5;
 
-function houses(data: Area, streets: readonly Line[], notes: string[], marks: MarkData[]): HouseData[] {
+/** Puts models from the library on the map, and says which buildings make way for them. */
+function models(data: Area, list: readonly Entry[], limit: number, marks: MarkData[]): { out: HouseData[]; covers: (b: { osm?: string; outline: readonly P[] }) => boolean; names: { text: string; at: number[] }[] } {
+  const spun = ((data.turn ?? 0) * Math.PI) / 180;
+  const placed = list.map((e) => {
+    const [a, b] = projector(data.lat, data.lon)([e.lon, e.lat]);
+    const [x, z] = [a * Math.cos(spun) + b * Math.sin(spun), b * Math.cos(spun) - a * Math.sin(spun)];
+    const yaw = e.yaw / 1024 + spun;
+    const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+    return { e, x, z, yaw, at: (p: number, q: number): P => [x + p * c + q * s, z - p * s + q * c], back: ([p, q]: P): P => [(p - x) * c - (q - z) * s, (p - x) * s + (q - z) * c] };
+  });
+  const out = placed.flatMap(({ e, x, z, yaw, at }): HouseData[] => {
+    const { boxes, decks, foot, reach } = e.firm;
+    const turned = Math.round(yaw * 1024);
+    marks.push({
+      key: e.id, at: [dm(x), dm(z)], yaw: turned, decks: decks.map(([a, b, hx, hz, h]) => [...at(a, b), hx, hz, h].map(dm)), clear: [x, z, Math.min(70, reach * 0.9 + 3)].map(dm),
+      model: e.model, foot: [...boxes, ...decks].filter((b) => b[2] * b[3] > 0.5).map((b) => b.slice(0, 4).map(dm)),
+    });
+    const near = boxes.map(([a, b, hx, hz, h]) => [...at(a, b), hx, hz, h]).filter(([a, b]) => Math.max(Math.abs(a!), Math.abs(b!)) < limit + 5);
+    if (!near.length) return [];
+    const [x0, x1, z0, z1] = [Math.min(...foot.map((b) => b[0] - b[2])), Math.max(...foot.map((b) => b[0] + b[2])), Math.min(...foot.map((b) => b[1] - b[3])), Math.max(...foot.map((b) => b[1] + b[3]))];
+    const outline = data.buildings.find((b) => e.osm && b.osm === e.osm)?.outline ?? [at(x0, z0), at(x1, z0), at(x1, z1), at(x0, z1)];
+    return [{ look: 'classical-bank', style: Style.Office, tall: dm(Math.max(...near.map((b) => b[4]!))), yaw: turned, outline: flat(simpleRing(outline, 0.45)), boxes: near.map((b) => b.map(dm)), own: 1 }];
+  });
+  return {
+    out, names: placed.map(({ e, x, z }) => ({ text: e.name, at: [dm(x), dm(z)] })),
+    covers: (b) => placed.some(({ e, back }) => {
+      if (e.osm && b.osm === e.osm) return true;
+      const mid = b.outline.reduce((s, p): P => [s[0] + p[0] / b.outline.length, s[1] + p[1] / b.outline.length], [0, 0] as P);
+      const under = (p: P): boolean => {
+        const [u, v] = back(p);
+        return e.firm.foot.some(([a, q, hx, hz]) => Math.abs(u - a) <= hx + 0.5 && Math.abs(v - q) <= hz + 0.5);
+      };
+      // Kiosks and huts between the parts of a landmark would only stand in its way.
+      const [u, v] = back(mid);
+      const { foot } = e.firm;
+      if (area(b.outline) < 300 && foot.length && u > Math.min(...foot.map((f) => f[0] - f[2])) && u < Math.max(...foot.map((f) => f[0] + f[2])) && v > Math.min(...foot.map((f) => f[1] - f[3])) && v < Math.max(...foot.map((f) => f[1] + f[3]))) return true;
+      return under(mid) && b.outline.filter(under).length > b.outline.length * 0.4;
+    }),
+  };
+}
+
+function houses(data: Area, streets: readonly Line[], notes: string[], marks: MarkData[], covers: ReturnType<typeof models>['covers']): HouseData[] {
   const region = regionAt(data.lat, data.lon);
   const { half } = data;
   const limit = half - MARGIN;
@@ -290,7 +334,7 @@ function houses(data: Area, streets: readonly Line[], notes: string[], marks: Ma
   const raw: Raw[] = [];
   const covered = new Set(data.buildings.flatMap((b) => LANDMARKS[b.osm ?? '']?.own?.parts ?? []));
   data.buildings.forEach((b, i) => {
-    if (covered.has(b.osm ?? '')) return;
+    if (covered.has(b.osm ?? '') || covers(b)) return;
     if (/^(roof|carport|shelter|canopy)$/.test(b.tags.building ?? '')) return;
     const o = simpleRing(b.outline, 0.45);
     const size = area(o);
@@ -573,7 +617,9 @@ export async function makePlace(data: Area, ask: Request): Promise<Made> {
   lap('streets, river and bridges');
 
   const marks: MarkData[] = [];
-  draft.houses = houses(data, lines, notes, marks);
+  const famed = models(data, ask.landmarks ?? [], half, marks);
+  // Landmarks come last, so that the others keep their looks when one is added.
+  draft.houses = [...houses(data, lines, notes, marks, famed.covers), ...famed.out];
   if (marks.length) draft.marks = marks;
   const names = new Map<string, P[]>();
   for (const l of lines) if (l.rank > 0 && l.name) {
@@ -582,9 +628,9 @@ export async function makePlace(data: Area, ask: Request): Promise<Made> {
   }
   const famous = data.buildings.flatMap((b) => {
     const m = b.outline.reduce((s, p): P => [s[0] + p[0] / b.outline.length, s[1] + p[1] / b.outline.length], [0, 0] as P);
-    return b.tags.name && Math.max(Math.abs(m[0]), Math.abs(m[1])) < half - 10 && !/garage|parking/i.test(b.tags.name) ? [{ text: b.tags.name, m, worth: (metres(b.tags.height) ?? 6) * 40 + area(b.outline) }] : [];
+    return b.tags.name && !famed.covers(b) && Math.max(Math.abs(m[0]), Math.abs(m[1])) < half - 10 && !/garage|parking/i.test(b.tags.name) ? [{ text: b.tags.name, m, worth: (metres(b.tags.height) ?? 6) * 40 + area(b.outline) }] : [];
   }).sort((a, b) => b.worth - a.worth).slice(0, 16);
-  draft.names = [...famous.map((f) => ({ text: f.text, at: flat([f.m]) })), ...[...names].map(([text, at]) => ({ text, at: flat(at.filter((_, i) => i % 3 === 0 || i === at.length - 1)) }))];
+  draft.names = [...famed.names, ...famous.map((f) => ({ text: f.text, at: flat([f.m]) })), ...[...names].map(([text, at]) => ({ text, at: flat(at.filter((_, i) => i % 3 === 0 || i === at.length - 1)) }))];
   lap('buildings');
 
   fair(draft, lines, notes);

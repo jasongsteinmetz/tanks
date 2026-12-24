@@ -10,11 +10,12 @@
 //   echo '{"streets":[36.16,-86.78]}' | node …                         only says how the streets run there
 //   echo '{"spot":{"name":"Moab","lat":38.57,"lon":-109.55}}' | node …   needs no key
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { text as all } from 'node:stream/consumers';
 import { type Answer, type Asked, ask } from './ask.ts';
+import { Library } from '../landmarks/library.ts';
 import { streetTurn } from '../mapdata/store.ts';
 import { buildMap, Sparse } from './build.ts';
 import { HALF } from './size.ts';
@@ -66,11 +67,14 @@ async function run(): Promise<Partial<Result>> {
   const { verdict, name, place, lat, lon, reply, ideas } = a;
   if (verdict !== 'place') return { verdict, reply, ideas, usd, tokens };
   if (find) return { ok: true, verdict: 'found', name, place, story: a.story, lat, lon, usd, tokens };
-  const known = { name, place: place || 'the spot you picked', lat, lon, usd, tokens };
+  const known = { name, story: a.story, place: place || 'the spot you picked', lat, lon, usd, tokens };
   try {
-    const m = await buildMap({ key: key ?? 'made', name, place, story: a.story, lat, lon, ...(half && { half }), ...(turn !== undefined && { turn }) }, join(dir, 'mapdata'), start + (TIME - 5) * 1000, say);
+    const m = await buildMap({ key: key ?? 'made', name, place, story: a.story, lat, lon, ...(half && { half }), ...(turn !== undefined && { turn }) }, join(dir, 'mapdata'), start + (TIME - 5) * 1000, say, new Library(join(dir, 'landmarks')));
     await mkdir(join(dir, 'made'), { recursive: true });
-    await writeFile(join(dir, 'made', `${key ?? 'made'}.json`), JSON.stringify(m.data));
+    // Somebody may be loading the map while it is made again.
+    const file = join(dir, 'made', `${key ?? 'made'}.json`);
+    await writeFile(`${file}.part`, JSON.stringify(m.data));
+    await rename(`${file}.part`, file);
     const t = m.trials[0]!;
     return { ...known, name: m.data.name, place: m.data.place, ok: true, verdict, notes: [`${m.from} data`, m.turn && `turned ${m.turn}°`, m.moved && `moved ${m.moved} m`, `bots: ${t.hits} hits, ${t.kills} destroyed, ${Math.round(t.still * 100)} % still`, ...m.problems].filter(Boolean).join('; ') };
   } catch (e) {

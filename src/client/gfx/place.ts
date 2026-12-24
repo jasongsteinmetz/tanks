@@ -3,7 +3,7 @@
 
 import * as THREE from 'three/webgpu';
 import { hashInt, Rng } from '../../shared/math.ts';
-import { CityTree, isPlace, type Land, type P, points, QUAY } from '../../shared/place.ts';
+import { CityTree, isPlace, type Land, type P, type PlaceData, points, QUAY } from '../../shared/place.ts';
 import { LANDMARKS } from '../../shared/landmarks.ts';
 import { Kind, type Solid, type World } from '../../shared/world.ts';
 import { sheetOf, startArt, type TemplateArt } from '../templates/art.ts';
@@ -14,6 +14,7 @@ import { City } from './city.ts';
 import { Face, type FaceBins } from './facade.ts';
 import type { Ground } from './ground.ts';
 import { landmark } from './landmarks.ts';
+import { shaped } from './shaped.ts';
 import type { Lights } from './lights.ts';
 import { matrixOf } from './buildings.ts';
 import { type Broken, Panes } from './panes.ts';
@@ -71,8 +72,9 @@ export class Place extends City {
       if (made) list.push({ site, plan: made, id: h.weak && b ? b.id : -1, blocks: h.boxes.map(([x, z, hx, hz]) => ({ x: x! / 10, z: z! / 10, hx: hx! / 10, hz: hz! / 10 })), yaw: h.yaw / 1024 });
     });
     const own = (data.marks ?? []).flatMap((m) => Object.values(LANDMARKS).find((l) => l.key === m.key)?.own?.pictures ?? []);
-    const pictures = { facades: own.flatMap((p) => p.facades), walls: own.flatMap((p) => p.walls), roofs: own.flatMap((p) => p.roofs) };
-    const key = `${data.key}/${data.houses.length}`;
+    const paints = [...new Set((data.marks ?? []).flatMap((m) => Object.values(m.model?.paints ?? {})).filter((p) => typeof p === 'string'))];
+    const pictures = { facades: [...own.flatMap((p) => p.facades), ...(paints.length ? ['church-windows'] : [])], walls: [...own.flatMap((p) => p.walls), ...paints.filter((p) => p.startsWith('wall'))], roofs: [...own.flatMap((p) => p.roofs), ...paints.filter((p) => p.startsWith('roof'))] };
+    const key = placeKey(data);
     if (kept && kept.key !== key) kept.art.dispose();
     const art = kept?.key === key ? kept.art : startArt(list.map((e) => e.plan), pictures);
     kept = null;
@@ -90,8 +92,10 @@ export class Place extends City {
     }
     for (const mark of data.marks ?? []) {
       const [x, z, yaw] = [mark.at[0]! / 10, mark.at[1]! / 10, mark.yaw / 1024];
-      const [sin, cos, y] = [Math.sin(yaw), Math.cos(yaw), land.heightAt(x, z)];
-      const model = landmark(mark.key, firm, (p) => [x + p[0] * cos + p[2] * sin, y + p[1], z - p[0] * sin + p[2] * cos]);
+      const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+      const foot = (mark.foot ?? []).map(([a, b]) => land.heightAt(x + (a! * cos + b! * sin) / 10, z + (b! * cos - a! * sin) / 10));
+      const y = foot.length ? foot.reduce((s, h) => s + h, 0) / foot.length : land.heightAt(x, z);
+      const model = (mark.model ? shaped.bind(null, mark) : landmark.bind(null, mark.key))(firm, (p) => [x + p[0] * cos + p[2] * sin, y + p[1], z - p[0] * sin + p[2] * cos]);
       if (model) pieces.place(model, new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z), this.rubbleEntry, 0, 0.5);
     }
     this.walls.finish();
@@ -224,7 +228,7 @@ export class Place extends City {
     super.dispose();
     this.walls.tex.dispose();
     const { data } = landOf(this.world);
-    const mine = (kept = { key: `${data.key}/${data.houses.length}`, art: this.art });
+    const mine = (kept = { key: placeKey(data), art: this.art });
     setTimeout(() => {
       if (kept !== mine) return;
       mine.art.dispose();
@@ -234,6 +238,8 @@ export class Place extends City {
 }
 
 type V3 = [number, number, number];
+
+const placeKey = (d: PlaceData): string => `${d.key}/${d.houses.length}/${(d.marks ?? []).map((m) => m.key).join()}`;
 
 /** Four corners in any order round, as a face that looks along `n`. */
 function face(f: FaceBins, c: V3[], n: readonly [number, number, number], kind: number): void {

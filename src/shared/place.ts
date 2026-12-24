@@ -6,6 +6,7 @@ import type { MapId } from './config.ts';
 import type { PlaceName, Plan, Views } from './layout.ts';
 import { heading, LotLayout, snap } from './lots.ts';
 import { clamp, hashInt, lerp } from './math.ts';
+import type { Model } from './shapes.ts';
 import { climate, Time, Weather } from './sky.ts';
 import { type Building, Kind, type Path, type Solid, type Spot, Style } from './things.ts';
 import type { World } from './world.ts';
@@ -58,6 +59,9 @@ export interface MarkData {
   decks: readonly Flat[];
   /** Place without trees: middle and radius in decimetres. */
   clear?: Flat;
+  /** A model from the library, with its foundations: middle and half sizes in decimetres, in its own axes. */
+  model?: Model;
+  foot?: readonly Flat[];
 }
 
 export interface PlaceData {

@@ -12,6 +12,7 @@ import cities from '../mapdata/cities.json' with { type: 'json' };
 import { HALF, HALVES } from '../maker/size.ts';
 import { onEarth, TOWNS } from '../maker/spot.ts';
 import type { Result } from '../maker/main.ts';
+import { Landmarks } from './landmarks.ts';
 
 interface Job {
   id: string;
@@ -59,6 +60,8 @@ export interface MakerOptions {
   /** Half the side of the widest map that may be asked for. */
   widest?: number;
   log?: (text: string) => void;
+  /** Dollars that models of landmarks may cost in 30 days. Without it, there are none. */
+  landmarks?: number;
   /** Runs one job. Tests put their own here. */
   work?: (job: Work, step: (name: string) => void) => Promise<Result>;
   /** Finds out how the streets run around a point. */
@@ -87,6 +90,7 @@ export class Maker {
   private readonly turns = new Map<string, number>();
   private aiming = false;
   private wrong: number[] = [];
+  private readonly landmarks: Landmarks | undefined;
 
   constructor(opt: MakerOptions) {
     this.opt = opt;
@@ -94,6 +98,16 @@ export class Maker {
     this.file = join(opt.dir, 'record.jsonl');
     mkdirSync(join(opt.dir, 'made'), { recursive: true });
     this.record = existsSync(this.file) ? readFileSync(this.file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Entry) : [];
+    if (opt.landmarks) {
+      this.landmarks = new Landmarks({
+        dir: opt.dir, monthly: opt.landmarks, log: opt.log, alone: this.alone, run: (job, minutes) => this.run(job, minutes * 60_000, undefined, 'landmarks'),
+        again: ({ id, at, half, turn, spot }) => this.alone(async () => {
+          const r = await (opt.work ?? this.work)({ text: '', key: id, at, half, ...(turn !== undefined && { turn }), ...(spot && { spot }) }, () => {});
+          if (!r.ok) opt.log?.(`landmarks: the map ${id} did not work with them, so it stays as it was: ${r.notes}`);
+          return r.ok;
+        }),
+      });
+    }
   }
 
   static fromEnv(log: (text: string) => void): Maker | undefined {
@@ -101,7 +115,7 @@ export class Maker {
     const file = process.env.MAKER_CODE_FILE ?? join(process.env.CREDENTIALS_DIRECTORY ?? '', 'maker-code');
     if (!dir || !existsSync(file)) return undefined;
     const code = readFileSync(file, 'utf8').trim();
-    return code.length < 8 ? undefined : new Maker({ dir, code, daily: Number(process.env.MAKER_DAILY ?? 60), widest: Number(process.env.MAKER_WIDEST ?? HALF), log });
+    return code.length < 8 ? undefined : new Maker({ dir, code, daily: Number(process.env.MAKER_DAILY ?? 60), widest: Number(process.env.MAKER_WIDEST ?? HALF), landmarks: Number(process.env.MAKER_LANDMARKS ?? 50), log });
   }
 
   /** Answers what belongs to the map maker. False for everything else. */
@@ -109,9 +123,13 @@ export class Maker {
     const made = /^\/made\/([a-z0-9]{4,20})\.json$/.exec(path);
     if (made && req.method === 'GET') {
       const file = join(this.opt.dir, 'made', `${made[1]}.json`);
-      if (!existsSync(file)) res.writeHead(404).end();
+      const stat = statSync(file, { throwIfNoEntry: false });
+      // Landmarks change a map later on, so browsers have to ask whether theirs is the latest.
+      const tag = stat && `"${stat.size.toString(36)}-${Math.round(stat.mtimeMs).toString(36)}"`;
+      if (!stat || !tag) res.writeHead(404).end();
+      else if (req.headers['if-none-match']?.includes(tag)) res.writeHead(304, { etag: tag, 'cache-control': 'no-cache' }).end();
       else {
-        res.writeHead(200, { 'content-type': 'application/json', 'content-length': statSync(file).size, 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' });
+        res.writeHead(200, { 'content-type': 'application/json', 'content-length': stat.size, etag: tag, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
         createReadStream(file).on('error', () => res.destroy()).pipe(res);
       }
       return true;
@@ -152,7 +170,9 @@ export class Maker {
     }
     if (msg.t === 'cities') return [200, { half: SAVED_HALF, halves: this.halves, usual: HALF, cities: cities.map((c) => [`${c.name}, ${c.state}`, c.lat, c.lon]) }];
     if (msg.t === 'world') return [200, { towns: TOWNS }];
-    if (msg.t === 'record') return [200, this.summary()];
+    if (msg.t === 'record') return this.summary().then((s): [number, object] => [200, s]);
+    // Landmarks go on being made long after the map is ready.
+    if (msg.t === 'marks') return [200, this.landmarks?.progress(String(msg.id)) ?? { state: 'done', best: [], ready: [] }];
     if (msg.t === 'look') {
       const job = this.jobs.get(String(msg.id));
       if (!job) return [404, { error: 'This request is gone. Please ask again.' }];
@@ -224,7 +244,8 @@ export class Maker {
     return { ok, verdict, name, place, lat, lon, reply, ideas, seconds, usd };
   }
 
-  private summary(): object {
+  private async summary(): Promise<object> {
+    const models = await this.landmarks?.library.entries() ?? [];
     const asked = this.record.filter((e) => e.verdict !== 'found');
     const tried = asked.filter((e) => e.ok || e.verdict === 'no_map' || e.verdict === 'error');
     const good = tried.filter((e) => e.ok);
@@ -233,9 +254,22 @@ export class Maker {
       requests: asked.length, tried: tried.length, made: good.length, turnedDown: asked.length - tried.length,
       usd: this.record.reduce((s, e) => s + e.usd, 0), middle: times[times.length >> 1] ?? 0, slowest: times.at(-1) ?? 0,
       inTime: good.filter((e) => e.seconds <= 60).length,
+      ...(this.landmarks && { landmarks: { usd: await this.landmarks.library.spent(3650), names: models.sort((a, b) => b.links - a.links).map((e) => `${e.name} ($${e.usd.toFixed(2)})`) } }),
       last: asked.slice(-50).reverse().map(({ at, id, text, ok, verdict, place, seconds, usd, notes }) => ({ at, id, text, ok, verdict, place, seconds, usd, notes })),
     };
   }
+
+  /** Runs something that needs much memory between two maps. Players' requests go first. */
+  private alone = async <T>(work: () => Promise<T>): Promise<T> => {
+    while (this.busy || this.aiming || [...this.jobs.values()].some((j) => j.state === 'waiting')) await new Promise((r) => setTimeout(r, 500).unref());
+    this.busy = true;
+    try {
+      return await work();
+    } finally {
+      this.busy = false;
+      void this.next();
+    }
+  };
 
   private async next(): Promise<void> {
     if (this.busy || this.aiming) return;
@@ -248,6 +282,12 @@ export class Maker {
       job.result = await (this.opt.work ?? this.work)({ text: job.text, key: job.id, half: job.half, ...(job.find && { find: job.find }), ...(job.spot && { spot: job.spot }), ...(job.at && { at: job.at }), ...(job.turn !== undefined && { turn: job.turn }) }, (step) => (job.step = step));
     } catch (e) {
       job.result = { t: 'done', ok: false, verdict: 'error', reply: job.find ? 'The search did not work. Please try again, or pick the spot on the map.' : 'Something went wrong while making this map. Please try again.', usd: 0, steps: [], seconds: Math.round((performance.now() - start) / 10) / 100, notes: (e as Error).message.slice(0, 400), memoryMb: 0 };
+    }
+    const { ok, lat, lon, verdict, name = '', place = '', story = '' } = job.result;
+    if (ok && verdict === 'place' && lat !== undefined && lon !== undefined) {
+      // A map made from words keeps its name when it is made again.
+      const spot = job.spot ?? (job.at ? undefined : { name, place, story, lat, lon });
+      this.landmarks?.add({ id: job.id, at: [lat, lon], half: job.half, ...(job.turn !== undefined && { turn: job.turn }), place, ...(spot && { spot }) });
     }
     job.state = 'done';
     this.busy = false;
@@ -268,9 +308,9 @@ export class Maker {
   private streets = async (at: [number, number], half: number): Promise<number> => (await this.run<{ turn: number }>({ streets: at, half }, 25_000)).turn;
 
   /** Starts the program that knows map data, and waits for the last line it writes. */
-  private run = <T>(job: object, patience: number, step?: (name: string) => void): Promise<T> => new Promise((done, fail) => {
-    const packed = fileURLToPath(new URL('./maker.mjs', import.meta.url));
-    const program = existsSync(packed) ? packed : fileURLToPath(new URL('../maker/main.ts', import.meta.url));
+  private run = <T>(job: object, patience: number, step?: (name: string) => void, name: 'maker' | 'landmarks' = 'maker'): Promise<T> => new Promise((done, fail) => {
+    const packed = fileURLToPath(new URL(`./${name}.mjs`, import.meta.url));
+    const program = existsSync(packed) ? packed : fileURLToPath(new URL(`../${name}/main.ts`, import.meta.url));
     const args = [`--max-old-space-size=${MEMORY_MB}`, program];
     // Matches come first when both want the processor.
     const child = process.platform === 'linux' ? spawn('nice', ['-n', '15', process.execPath, ...args], { stdio: ['pipe', 'pipe', 'pipe'] }) : spawn(process.execPath, args, { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -292,7 +332,7 @@ export class Maker {
     child.on('close', (code, signal) => {
       clearTimeout(clock);
       if (result) done(result);
-      else fail(new Error(`The map maker stopped (${signal ?? code}) ${trouble}`));
+      else fail(new Error(`The program for ${name === 'maker' ? 'maps' : name} stopped (${signal ?? code}) ${trouble}`));
     });
     child.stdin.end(JSON.stringify(job));
   });

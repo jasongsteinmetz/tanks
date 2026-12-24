@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { build } from 'esbuild';
 
-for (const [from, to] of [['server', 'server'], ['maker', 'maker']]) await build({
+for (const [from, to] of [['server', 'server'], ['maker', 'maker'], ['landmarks', 'landmarks']]) await build({
   entryPoints: [`src/${from}/main.ts`], outfile: `dist/${to}.mjs`, bundle: true, platform: 'node', target: 'node24', format: 'esm', legalComments: 'none',
   // Vite is only loaded when developing.
   external: ['vite'],

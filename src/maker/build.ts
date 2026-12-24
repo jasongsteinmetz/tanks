@@ -3,6 +3,7 @@
 import { performance } from 'node:perf_hooks';
 import { alongStreets, cut, placeAt, widen } from '../mapdata/area.ts';
 import { check } from '../mapdata/check.ts';
+import type { Library } from '../landmarks/library.ts';
 import { MARGIN, makePlace, type Request } from '../mapdata/make.ts';
 import { loadArea, manifest } from '../mapdata/store.ts';
 import { MapId } from '../shared/config.ts';
@@ -30,7 +31,7 @@ export interface Built {
  * Without a name, the map gets that of the neighborhood or of the streets in the middle. Without a turn,
  * it lines up with the streets.
  */
-export async function buildMap(want: Omit<Request, 'half'> & { half?: number; turn?: number }, dir: string, until: number, say: (step: string) => void): Promise<Built> {
+export async function buildMap(want: Omit<Request, 'half'> & { half?: number; turn?: number }, dir: string, until: number, say: (step: string) => void, library?: Library): Promise<Built> {
   const { half = HALF } = want;
   say('data');
   const list = await manifest(dir);
@@ -48,7 +49,7 @@ export async function buildMap(want: Omit<Request, 'half'> & { half?: number; tu
     say(i ? 'again' : 'build');
     const { lat, lon } = placeAt(ask.lat, ask.lon, a * SHIFT, b * SHIFT);
     try {
-      const { data } = await makePlace(cut(area, lat, lon, half + MARGIN, turn), { ...ask, lat, lon, half });
+      const { data } = await makePlace(cut(area, lat, lon, half + MARGIN, turn), { ...ask, lat, lon, half, ...(library && { landmarks: await library.inside(lat, lon, half, turn) }) });
       let bad = [...check(data), ...afloat(data)];
       const trials: Trial[] = [];
       if (!bad.length) {
