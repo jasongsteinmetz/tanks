@@ -1,5 +1,6 @@
 // Builds the game and puts it on the server: npm run deploy
 // The first time, or after a change to deploy/setup.sh: npm run deploy -- --setup
+// After a change to game.config.json, to switch only the addresses: npm run deploy -- --address
 // Where to connect is kept out of the repository, in a file named .env.deploy:
 //   TANKS_SSH=root@the-server
 //   TANKS_KEY=~/.ssh/the-key          (optional)
@@ -8,7 +9,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
 
-const { address } = JSON.parse(readFileSync('game.config.json', 'utf8'));
+const { address, also = [] } = JSON.parse(readFileSync('game.config.json', 'utf8'));
 if (existsSync('.env.deploy')) process.loadEnvFile('.env.deploy');
 const target = process.env.TANKS_SSH;
 if (!target) {
@@ -28,7 +29,12 @@ const ssh = (command, input) => {
 
 if (process.argv.includes('--setup')) {
   console.log('Preparing the server');
-  ssh(`bash -s -- ${address}`, readFileSync('deploy/setup.sh', 'utf8').replaceAll('\r\n', '\n'));
+  ssh(`bash -s -- ${[address, ...also].join(' ')}`, readFileSync('deploy/setup.sh', 'utf8').replaceAll('\r\n', '\n'));
+}
+if (process.argv.includes('--address')) {
+  // Matches go on: only the web server in front of the game learns its new names.
+  ssh(`bash -s -- ${[address, ...also].join(' ')}`, readFileSync('deploy/address.sh', 'utf8').replaceAll('\r\n', '\n'));
+  process.exit(0);
 }
 console.log('Building');
 for (const [file, ...args] of [['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'warn'], ['tools/build-server.mjs']]) execFileSync(process.execPath, [file, ...args], { stdio: 'inherit' });

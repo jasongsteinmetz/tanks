@@ -12,7 +12,7 @@ const nearby = (host: string): boolean => host === 'localhost' || /^(127|10|192\
 
 export function serverUrl(): string {
   const { protocol, host, hostname } = location;
-  if (hostname === config.address || nearby(hostname)) return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}/ws`;
+  if (hostname === config.address || config.also.includes(hostname) || nearby(hostname)) return `${protocol === 'https:' ? 'wss' : 'ws'}://${host}/ws`;
   return `wss://${config.address}/ws`;
 }
 

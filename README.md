@@ -74,8 +74,10 @@ Hit the side and the rear. Angled armour bounces shells.
 The game needs one small Linux machine (1 processor, 1 GB of memory, Ubuntu 24.04). You
 build here, and only the finished files are copied.
 
-1. **Address.** The public address is set in one place, `game.config.json`.
-2. **DNS.** Add an A record for that address with the machine's public IP. When the machine
+1. **Address.** The public address is set in one place, `game.config.json`. Under `also` stand
+   older addresses that keep working. After a change, `npm run deploy -- --address` tells the
+   machine, and the next update tells the page.
+2. **DNS.** Add an A record for each address with the machine's public IP. When the machine
    changes, change this record and nothing else.
    With Cloudflare, "DNS only" gives the shortest delay. Its country and bot rules can also
    stop the certificate check, which comes from several countries. If its proxy stays on, set the

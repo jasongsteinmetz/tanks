@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Prepares a fresh Ubuntu machine for the tank game. Safe to run again.
 # tools/deploy.mjs copies this file over and runs it: npm run deploy -- --setup
-# Usage: setup.sh PUBLIC_ADDRESS
+# Usage: setup.sh PUBLIC_ADDRESS [ANOTHER_ADDRESS ...]
 set -euo pipefail
 address="${1:?Give the public address, for example game.example.com}"
-[[ "$address" =~ ^[a-z0-9.-]+$ ]] || { echo "Not an address: $address" >&2; exit 1; }
+for a in "$@"; do [[ "$a" =~ ^[a-z0-9.-]+$ ]] || { echo "Not an address: $a" >&2; exit 1; }; done
+names="$*"
 [[ $EUID -eq 0 ]] || { echo "Run this as root" >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 
@@ -101,6 +102,7 @@ echo "== Web address"
 # Caddy gets and renews the certificate by itself. It passes WebSockets through.
 # When Cloudflare's proxy stands in front, only its own machines may name the real visitor.
 proxies="$( { curl -fsSL -m 10 https://www.cloudflare.com/ips-v4; echo; curl -fsSL -m 10 https://www.cloudflare.com/ips-v6; } 2> /dev/null | grep -E '^[0-9a-f.:]+/[0-9]+$' | tr '\n' ' ' || true)"
+install -d -m 755 /etc/caddy/sites
 cat > /etc/caddy/Caddyfile <<CADDY
 {
 	servers {
@@ -108,12 +110,13 @@ cat > /etc/caddy/Caddyfile <<CADDY
 		client_ip_headers Cf-Connecting-Ip X-Forwarded-For
 	}
 }
-$address {
+${names// /, } {
 	reverse_proxy 127.0.0.1:8080 {
 		header_up X-Forwarded-For {client_ip}
 	}
 	header Strict-Transport-Security "max-age=31536000"
 }
+import sites/*.caddy
 CADDY
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile > /dev/null
 
@@ -126,4 +129,4 @@ systemctl daemon-reload
 systemctl enable -q tanks tanks-check.timer caddy
 systemctl start tanks-check.timer
 systemctl reload-or-restart caddy
-echo "Ready for a release. The address $address must point to this machine."
+echo "Ready for a release. These addresses must point to this machine: $names"
