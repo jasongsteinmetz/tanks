@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 700" data-paint="#ddd0b4">
+<title>Half-timbered gable</title>
+<defs>
+<linearGradient id="gl" x1="0" y1="0" x2="0" y2="1" class="glass"><stop offset="0" stop-color="#5d6f7b"/><stop offset="0.35" stop-color="#33414b"/><stop offset="1" stop-color="#1b242b"/></linearGradient>
+<g id="w0"><rect x="-3" y="-3" width="102" height="136" fill="#2a2723" class="in"/><rect x="0" y="0" width="96" height="130" fill="#e3dccb" class="in"/><rect x="6" y="6" width="40" height="37.3" fill="url(#gl)"/><rect x="50" y="6" width="40" height="37.3" fill="url(#gl)"/><rect x="6" y="47.3" width="40" height="35.3" fill="url(#gl)"/><rect x="50" y="47.3" width="40" height="35.3" fill="url(#gl)"/><rect x="6" y="86.7" width="40" height="37.3" fill="url(#gl)"/><rect x="50" y="86.7" width="40" height="37.3" fill="url(#gl)"/><rect x="6" y="59.1" width="84" height="64.9" fill="#d8d4c8" class="ink" opacity=".45"/><rect x="0" y="0" width="96" height="11.7" fill="#000" class="ink" opacity="0.45"/><rect x="0" y="0" width="5.8" height="130" fill="#000" class="ink" opacity="0.25"/></g>
+<g id="w2"><rect x="-3" y="-3" width="102" height="126" fill="#2a2723" class="in"/><rect x="0" y="0" width="96" height="120" fill="#e3dccb" class="in"/><rect x="6" y="6" width="40" height="34" fill="url(#gl)"/><rect x="50" y="6" width="40" height="34" fill="url(#gl)"/><rect x="6" y="44" width="40" height="32" fill="url(#gl)"/><rect x="50" y="44" width="40" height="32" fill="url(#gl)"/><rect x="6" y="80" width="40" height="34" fill="url(#gl)"/><rect x="50" y="80" width="40" height="34" fill="url(#gl)"/><rect x="0" y="0" width="96" height="10.8" fill="#000" class="ink" opacity="0.45"/><rect x="0" y="0" width="5.8" height="120" fill="#000" class="ink" opacity="0.25"/></g>
+</defs>
+<rect x="0" y="0" width="800" height="700" fill="#ddd0b4" class="paint"/>
+<rect x="0" y="676" width="800" height="24" fill="#4a3323" class="high"/><rect x="0" y="700" width="800" height="6" fill="#000" class="ink" opacity="0.3"/>
+<rect x="0" y="456" width="800" height="24" fill="#523928" class="high"/><rect x="0" y="480" width="800" height="6" fill="#000" class="ink" opacity="0.3"/>
+<rect x="0" y="236" width="800" height="24" fill="#432e20" class="high"/><rect x="0" y="260" width="800" height="6" fill="#000" class="ink" opacity="0.3"/>
+<rect x="-9" y="0" width="18" height="700" fill="#4a3323" class="high"/>
+<rect x="91" y="0" width="18" height="700" fill="#523928" class="high"/>
+<rect x="191" y="0" width="18" height="700" fill="#432e20" class="high"/>
+<rect x="291" y="0" width="18" height="700" fill="#573d2b" class="high"/>
+<rect x="391" y="0" width="18" height="700" fill="#4a3323" class="high"/>
+<rect x="491" y="0" width="18" height="700" fill="#523928" class="high"/>
+<rect x="591" y="0" width="18" height="700" fill="#432e20" class="high"/>
+<rect x="691" y="0" width="18" height="700" fill="#573d2b" class="high"/>
+<rect x="791" y="0" width="18" height="700" fill="#4a3323" class="high"/>
+<path d="M3.1 667 L83.1 482 L96.9 488 L16.9 673Z" fill="#523928" class="high"/><path d="M3.1 452 L83.1 267 L96.9 273 L16.9 458Z" fill="#432e20" class="high"/>
+<path d="M203.1 667 L283.1 482 L296.9 488 L216.9 673Z" fill="#523928" class="high"/><path d="M203.1 452 L283.1 267 L296.9 273 L216.9 458Z" fill="#432e20" class="high"/>
+<path d="M516.9 482 L596.9 667 L583.1 673 L503.1 488Z" fill="#523928" class="high"/><path d="M516.9 267 L596.9 452 L583.1 458 L503.1 273Z" fill="#432e20" class="high"/>
+<path d="M716.9 482 L796.9 667 L783.1 673 L703.1 488Z" fill="#523928" class="high"/><path d="M716.9 267 L796.9 452 L783.1 458 L703.1 273Z" fill="#432e20" class="high"/>
+<use href="#w0" x="302" y="510"/>
+<use href="#w0" x="402" y="510"/>
+<rect x="343" y="280" width="114" height="160" fill="#ddd0b4" class="paint"/><use href="#w2" x="352" y="300"/><rect x="343" y="422" width="114" height="14" fill="#573d2b" class="high"/>
+</svg>

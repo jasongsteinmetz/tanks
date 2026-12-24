@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+<title>Log gable</title>
+<defs>
+<linearGradient id="gl" x1="0" y1="0" x2="0" y2="1" class="glass"><stop offset="0" stop-color="#5d6f7b"/><stop offset="0.35" stop-color="#33414b"/><stop offset="1" stop-color="#1b242b"/></linearGradient>
+<pattern id="wall" width="120" height="48" patternUnits="userSpaceOnUse"><rect x="0" y="0" width="120" height="24" fill="#cbbd9f" class="deep"/><rect x="0" y="2" width="120" height="20" fill="#68492d" class="in"/><rect x="0" y="4" width="120" height="16" fill="#956840"/><rect x="0" y="6" width="120" height="10" fill="#9d744f" class="out"/><rect x="0" y="8" width="120" height="5" fill="#a6805f" class="high"/><rect x="20.4" y="16.3" width="23.5" height="0.8" fill="#61442a"/><rect x="42.6" y="9" width="37.5" height="0.8" fill="#61442a"/><rect x="54.7" y="12.9" width="38.4" height="0.8" fill="#61442a"/><rect x="0" y="24" width="120" height="24" fill="#cbbd9f" class="deep"/><rect x="0" y="26" width="120" height="20" fill="#583b24" class="in"/><rect x="0" y="28" width="120" height="16" fill="#7e5433"/><rect x="0" y="30" width="120" height="10" fill="#886243" class="out"/><rect x="0" y="32" width="120" height="5" fill="#936f54" class="high"/><rect x="22.7" y="35.1" width="43" height="0.8" fill="#523721"/><rect x="47.7" y="36.7" width="47.5" height="0.8" fill="#523721"/><rect x="56.8" y="32.1" width="20.3" height="0.8" fill="#523721"/></pattern>
+<g id="w0"><rect x="-3" y="-3" width="122" height="152" fill="#2a2723" class="in"/><rect x="0" y="0" width="116" height="146" fill="#4c7a4c" class="in"/><rect x="6" y="6" width="49.5" height="64.5" fill="url(#gl)"/><rect x="60.5" y="6" width="49.5" height="64.5" fill="url(#gl)"/><rect x="6" y="75.5" width="49.5" height="64.5" fill="url(#gl)"/><rect x="60.5" y="75.5" width="49.5" height="64.5" fill="url(#gl)"/><path d="M6 6h27q-2.7 67 -9.5 134h-17.6Z" fill="#cfc6b4" class="ink" opacity=".55"/><path d="M110 6h-27q2.7 67 9.5 134h17.6Z" fill="#cfc6b4" class="ink" opacity=".55"/><rect x="0" y="0" width="116" height="13.1" fill="#000" class="ink" opacity="0.45"/><rect x="0" y="0" width="7" height="146" fill="#000" class="ink" opacity="0.25"/></g>
+</defs>
+<rect x="0" y="0" width="800" height="600" fill="url(#wall)" class="wall"/>
+<rect x="0" y="580" width="800" height="20" fill="#5a3a22" class="high"/>
+<rect x="330" y="340" width="140" height="170" fill="#5a3a22" class="high"/>
+<use href="#w0" x="342" y="352"/>
+</svg>

@@ -122,6 +122,30 @@ To add a map, write its plan (`src/shared/village.ts` is an example), put it on 
 `src/shared/maps.ts`, and give it a scene in `src/client/view.ts`. The tests in
 `test/world.test.ts` then check its spawns, routes and size.
 
+### Template buildings
+
+`src/client/templates` holds ready-made building artwork for maps of real cities. It is not used by
+the maps yet. See it with `npm run dev` at `/templates.html?view=downtown`, `homes`, `styles`,
+`materials` or `europe`, with `&region=northeast`, `midwest`, `south`, `southwest` or `west`, and
+`&light=night` for the dark.
+
+- `svg/` has 129 pictures: 56 facades, 43 wall materials, 16 roof coverings and 14 gables. Each
+  facade shows a small building in centimetres: a cornice, storeys that repeat, and the ground
+  floor. The `data-` numbers at its top say where these begin, and `data-door` which bay belongs on
+  the street. Class names tell the game what parts are made of: `glass` or `metal`, `deep`, `in`,
+  `out` or `high` for depth, `paint` for what takes the building's own colour, `wall` for what is
+  filled with a wall material, and `ink` for shadows and curtains.
+- Facades and wall materials are separate pictures that the graphics card puts together, so one
+  facade can be brick, vinyl or stucco without a second copy.
+- `styles.ts` picks style, material, colour and roof from OpenStreetMap tags and the region. The
+  main shares of house siding follow the
+  [2025 Survey of Construction](https://eyeonhousing.org/2026/07/exterior-material-trends-in-single-family-homes/);
+  how common each house style is has no such count and is a judgement.
+- `shell.ts` builds walls and a roof on any outline, or on the boxes that the maps use. Height and
+  storeys may be missing. `planAll` keeps the number of different facades on a map down, because
+  each takes about 11 MB on the graphics card. Every other picture takes about 3 MB.
+- To add a style, draw its SVG and give it a line in `STYLES`. `test/templates.test.ts` checks it.
+
 ## Measured
 
 On an ordinary desktop processor:
