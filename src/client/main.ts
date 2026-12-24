@@ -1,7 +1,8 @@
 // Starts the page and moves between the start screen, lobbies and matches.
 
 import * as THREE from 'three/webgpu';
-import { Mode, TankClass, Team } from '../shared/config.ts';
+import { type MapId, Mode, TankClass, Team } from '../shared/config.ts';
+import { mapOf, MAPS } from '../shared/maps.ts';
 import { clamp } from '../shared/math.ts';
 import type { MatchStart, ServerMessage } from '../shared/protocol.ts';
 import { World } from '../shared/world.ts';
@@ -29,9 +30,10 @@ if (query.has('shot')) await import('./shots.ts');
 else await start();
 
 async function start(): Promise<void> {
+  settings.map = mapOf(query.get('map') ?? settings.map);
   const loading = document.createElement('div');
   loading.className = 'loading';
-  loading.innerHTML = '<span>Entering the city</span><div class="pulse"></div>';
+  loading.innerHTML = `<span>Entering ${MAPS[settings.map]!.place}</span><div class="pulse"></div>`;
   ui.append(loading);
   /** Lets the browser draw before long work begins. */
   const breathe = (): Promise<void> => new Promise((done) => setTimeout(done, 30));
@@ -60,9 +62,10 @@ async function start(): Promise<void> {
   let director: Director | null = null;
   let parked: Actor | null = null;
   let endTimer = 0;
+  let building = 0;
   let quitting = false;
   const pickSeed = (): number => Number(query.get('seed')) || 1 + Math.floor(Math.random() * 2 ** 30);
-  let world = new World(pickSeed());
+  let world = new World(pickSeed(), settings.map);
 
   const menu = new Menu(ui, online, {
     solo: () => {
@@ -80,6 +83,7 @@ async function start(): Promise<void> {
         menu.show(online.state === 'closed' ? 'start' : 'list');
       }
     },
+    map: () => prepare(),
     quality: (q) => {
       view.setQuality(q);
       resize();
@@ -90,8 +94,24 @@ async function start(): Promise<void> {
   const resize = (): void => view.stage.resize(innerWidth, innerHeight);
   addEventListener('resize', resize);
 
-  /** Shows a city behind the menus. */
-  function showCity(): void {
+  /** The map of the next match: the one of the lobby, or the one chosen for single player. */
+  const wanted = (): { seed: number; map: MapId } => online.lobby ?? { seed: world.seed, map: settings.map };
+  const outdated = (): boolean => wanted().seed !== world.seed || wanted().map !== world.map;
+
+  /** Builds the next map behind the menus, for example while people get ready. */
+  function prepare(): void {
+    if (game || !outdated()) return;
+    clearTimeout(building);
+    // Let the page show the click first.
+    building = window.setTimeout(() => {
+      if (game || !outdated()) return;
+      world = new World(wanted().seed, wanted().map);
+      showScene();
+    }, 60);
+  }
+
+  /** Shows the map behind the menus. */
+  function showScene(): void {
     view.load(world);
     director?.close();
     director = new Director(view, sound, null, world, () => {});
@@ -101,7 +121,7 @@ async function start(): Promise<void> {
     parked.lights = true;
   }
 
-  function hideCity(): void {
+  function hideScene(): void {
     director?.close();
     director = null;
     parked?.remove();
@@ -111,7 +131,7 @@ async function start(): Promise<void> {
   function begin(msg: MatchStart, to: Link): void {
     clearTimeout(endTimer);
     game?.close();
-    hideCity();
+    hideScene();
     link = to;
     game = new Game(view, sound, input, to, msg, ui);
     world = game.net.world;
@@ -175,9 +195,8 @@ async function start(): Promise<void> {
     game = null;
     link = null;
     quitting = false;
-    if (online.lobby && online.lobby.seed !== world.seed) world = new World(online.lobby.seed);
-    else world = new World(world.seed);
-    showCity();
+    world = new World(wanted().seed, wanted().map);
+    showScene();
   }
 
   function solo(seed: number): Promise<void> {
@@ -187,7 +206,7 @@ async function start(): Promise<void> {
       if (game.net.mode === Mode.Solo) link?.close();
     }
     return new Promise((done) => {
-      const l = new WorkerLink(seed, settings.name || 'You', settings.level);
+      const l = new WorkerLink(seed, settings.map, settings.name || 'You', settings.level);
       l.onMessage = (data) => {
         if (typeof data !== 'string') {
           if (link === l) game?.receiveState(data);
@@ -211,11 +230,17 @@ async function start(): Promise<void> {
   input.onRelease = () => {
     if (!quitting) pause();
   };
+  // In full screen the browser would keep Escape for itself. Chrome and Edge can hand it over.
+  document.addEventListener('fullscreenchange', () => {
+    const { keyboard } = navigator as { keyboard?: { lock?: (keys: string[]) => Promise<void>; unlock?: () => void } };
+    if (document.fullscreenElement) keyboard?.lock?.(['Escape']).catch(() => {});
+    else keyboard?.unlock?.();
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && game?.net.mode === Mode.Solo && !testing) pause();
   });
   addEventListener('keydown', (e) => {
-    if (e.code !== 'Escape' || menu.showing !== 'pause' || input.enabled || e.repeat || e.defaultPrevented) return;
+    if ((e.code !== 'Escape' && e.code !== 'KeyM') || menu.showing !== 'pause' || input.enabled || e.repeat || e.defaultPrevented) return;
     resume();
   });
   addEventListener('beforeunload', (e) => {
@@ -227,13 +252,7 @@ async function start(): Promise<void> {
     menu.refresh();
     const { lobby } = online;
     if (lobby) history.replaceState(null, '', `${location.pathname}${location.search}#${lobby.code}`);
-    // Build the city of the next match while people get ready.
-    if (lobby && !game && lobby.seed !== world.seed) {
-      world = new World(lobby.seed);
-      setTimeout(() => {
-        if (!game && world.seed === online.lobby?.seed) showCity();
-      }, 60);
-    }
+    prepare();
   };
   online.onStart = (msg, to) => begin(msg, to);
   online.onEvents = (msg) => game?.receive(msg);
@@ -248,18 +267,17 @@ async function start(): Promise<void> {
   // Prepare everything once behind the loading screen, so that nothing stutters later.
   await breathe();
   resize();
-  showCity();
+  showScene();
   menu.backend = view.stage.backend;
   const { camera } = view.stage;
   let drift = 0;
 
-  /** Slow flight around a parked tank on a wet avenue. */
+  /** Slow flight around a parked tank. */
   function idle(dt: number): void {
     drift += dt;
-    const x = -70.5;
-    const z = 22;
+    const { x, z, yaw } = world.plan.views.menu;
     const y = world.ground(x, z, 2);
-    const a = 0.5 + Math.sin(drift * 0.045) * 0.55;
+    const a = yaw + 0.25 + Math.sin(drift * 0.045) * 0.55;
     const d = 9.5 + Math.sin(drift * 0.031) * 1.5;
     camera.position.set(x + Math.sin(a) * d, y + 1.7 + Math.sin(drift * 0.05) * 0.5, z + Math.cos(a) * d);
     camera.lookAt(x - 3.4 * Math.cos(a), y + 2.1, z + 3.4 * Math.sin(a) - 1);
@@ -268,7 +286,7 @@ async function start(): Promise<void> {
       camera.updateProjectionMatrix();
     }
     const turret = Math.sin(drift * 0.11) * 0.7;
-    parked?.update(dt, { x, y, z, yaw: 0.25, pitch: 0, roll: 0, turret, gun: 0.04, v: 0, parts: 0 }, world, d);
+    parked?.update(dt, { x, y, z, yaw, pitch: 0, roll: 0, turret, gun: 0.04, v: 0, parts: 0 }, world, d);
     view.rain.open.value = 1;
     view.lights.aimLead(0, -50, 0, 0, -1, 0, 0);
     view.stage.sight.value = view.stage.hurt.value = 0;

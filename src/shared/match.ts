@@ -5,14 +5,14 @@ import { Act, type Arms, newArms, resupply, stepArms } from './arms.ts';
 import { type Brain, newBrain, runBrain } from './ai.ts';
 import { flyShell, Outcome, type Pose, type Projectile, rayTank, resolveHit } from './ballistics.ts';
 import {
-  Btn, COMMAND_TANKS, DT, Level, LEVELS, MATCH_SECONDS, MAX_REWIND_TICKS, Mode, ONLINE, overtimeOf, Part, PROTECT_SECONDS, RECONNECT_SECONDS,
+  Btn, COMMAND_TANKS, DT, Level, LEVELS, type MapId, MATCH_SECONDS, MAX_REWIND_TICKS, Mode, ONLINE, overtimeOf, Part, PROTECT_SECONDS, RECONNECT_SECONDS,
   RESPAWN_SECONDS, Shell, SHELLS, SPECS, TankClass, Team, TICK_RATE, VERSUS_TARGET,
 } from './config.ts';
 import { Cause, type GameEvent, Met, type SeatInfo, type SmokeInfo, type WreckInfo } from './events.ts';
 import { clamp, hashInt, Rng } from './math.ts';
 import { Nav } from './nav.ts';
 import { applyRecoil, type Body, gunRay, type GunRay, newBody, type Obstacle, stepTank, type TankInput } from './tank.ts';
-import { Kind, RIVER, RULES, type Solid, World } from './world.ts';
+import { Kind, RULES, type Solid, World } from './world.ts';
 
 export interface InputFrame extends TankInput {
   seq: number;
@@ -91,6 +91,8 @@ export interface SupplyState {
 
 export interface MatchOptions {
   seed: number;
+  /** The city when left out. */
+  map?: MapId;
   mode: Mode;
   /** Shortens matches in tests. */
   seconds?: number;
@@ -133,7 +135,7 @@ export class Match {
     this.mode = opt.mode;
     this.limit = opt.mode === Mode.Solo ? Infinity : (opt.seconds ?? MATCH_SECONDS);
     this.level = opt.mode === Mode.Solo ? LEVELS[opt.level ?? Level.Normal]! : ONLINE;
-    this.world = new World(this.seed);
+    this.world = new World(this.seed, opt.map);
     this.nav = new Nav(this.world);
     this.rng = new Rng(hashInt(this.seed, 501));
     this.hp = Float32Array.from(this.world.solids, (s) => RULES[s.kind]!.hp);
@@ -576,7 +578,7 @@ export class Match {
         return false;
       }
       if (!wall) return p.age < 8 * TICK_RATE && Math.abs(p.x) < 420 && Math.abs(p.z) < 420;
-      const met = wall.id >= 0 ? Met.Solid : ez > RIVER.z0 && ez < RIVER.z1 && ey < RIVER.water + 1 ? Met.Water : Met.Ground;
+      const met = wall.id >= 0 ? Met.Solid : this.world.plan.wet(ex, ey, ez) ? Met.Water : Met.Ground;
       const solid = wall.id >= 0 ? this.world.solids[wall.id]! : null;
       const kind = solid ? solid.kind : 0;
       if (p.type === Shell.He || !solid || RULES[kind]!.hp === Infinity || kind === Kind.Collapse || kind === Kind.Container) {

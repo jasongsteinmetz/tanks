@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { WebSocket } from 'ws';
 import { Pipe } from '../src/client/link.ts';
 import { NetGame } from '../src/client/netgame.ts';
-import { Btn, DT, Mode, Team, TICK_RATE } from '../src/shared/config.ts';
+import { Btn, DT, MapId, Mode, Team, TICK_RATE } from '../src/shared/config.ts';
 import type { GameEvent } from '../src/shared/events.ts';
 import { type ClientMessage, decodeInput, decodeState, encodeInput, encodeState, type Packed, packTank, PROTOCOL, roundAim, type ServerMessage, type TankView } from '../src/shared/protocol.ts';
 import { cleanName } from '../src/server/names.ts';
@@ -175,7 +175,7 @@ test('friends can find, join and leave lobbies', async () => {
   const { join } = await host();
   const a = await join('Caleb');
   const b = await join('Max');
-  a.send({ t: 'create', mode: Mode.Versus, private: false });
+  a.send({ t: 'create', mode: Mode.Versus, map: MapId.City, private: false });
   await until(() => a.lobby !== null && b.lobbies.length === 1, 'the lobby to be listed');
   b.send({ t: 'join', code: a.lobby!.code.toLowerCase() });
   await until(() => a.lobby?.members.length === 2, 'the second player');
@@ -200,7 +200,7 @@ test('driving stays smooth and exact with 150 ms of delay and late messages', as
   const { join } = await host();
   const a = await join('Laggy', 150);
   const b = await join('Quick');
-  a.send({ t: 'create', mode: Mode.Coop, private: true });
+  a.send({ t: 'create', mode: Mode.Coop, map: MapId.City, private: true });
   await until(() => a.lobby !== null, 'a lobby');
   assert.equal(b.lobbies.length, 0, 'private lobbies are not listed');
   b.send({ t: 'join', code: a.lobby!.code });
@@ -228,7 +228,7 @@ test('driving stays smooth and exact with 150 ms of delay and late messages', as
 test('a player can lose the connection and return to the same tank, and others can join late', async () => {
   const { join, port } = await host();
   const a = await join('Anna');
-  a.send({ t: 'create', mode: Mode.Versus, private: false });
+  a.send({ t: 'create', mode: Mode.Versus, map: MapId.City, private: false });
   await until(() => a.lobby !== null, 'a lobby');
   a.send({ t: 'start' });
   await until(() => !!a.game?.own, 'the match');
@@ -256,7 +256,7 @@ test('a player can lose the connection and return to the same tank, and others c
 test('after a match everyone is back in the same lobby and can play again', async () => {
   const { join } = await host({ seed: 6, matchSeconds: 3 });
   const [a, b] = await Promise.all([join('One'), join('Two')]);
-  a.send({ t: 'create', mode: Mode.Coop, private: false });
+  a.send({ t: 'create', mode: Mode.Coop, map: MapId.City, private: false });
   await until(() => a.lobby !== null, 'a lobby');
   b.send({ t: 'join', code: a.lobby!.code });
   for (let round = 0; round < 2; round++) {
@@ -281,7 +281,7 @@ test('floods and nonsense do not disturb the server', async () => {
   p.sock.send('null');
   p.sock.send(JSON.stringify({ t: 'team', team: 'x' }));
   p.sock.send(Buffer.from([1, 2, 3]));
-  for (let i = 0; i < 400; i++) p.sock.send(JSON.stringify({ t: 'create', mode: Mode.Coop, private: true }));
+  for (let i = 0; i < 400; i++) p.sock.send(JSON.stringify({ t: 'create', mode: Mode.Coop, map: MapId.City, private: true }));
   await sleep(200);
   const health = (await (await fetch(`http://127.0.0.1:${port}/healthz`)).json()) as { ok: boolean; lobbies: number };
   assert.ok(health.ok);

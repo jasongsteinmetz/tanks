@@ -2,13 +2,13 @@
 // binary, everything else is JSON. Nothing here depends on WebSockets.
 
 import type { Arms } from './arms.ts';
-import type { Mode, Team } from './config.ts';
+import type { MapId, Mode, Team } from './config.ts';
 import type { GameEvent, SeatInfo, SmokeInfo, WreckInfo } from './events.ts';
 import type { InputFrame } from './match.ts';
 import { clamp, TAU } from './math.ts';
 import type { Body } from './tank.ts';
 
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 const MSG_INPUT = 1;
 const MSG_STATE = 2;
 
@@ -23,6 +23,7 @@ export interface LobbyMember {
 export interface LobbySummary {
   code: string;
   mode: Mode;
+  map: MapId;
   players: number;
   max: number;
   playing: boolean;
@@ -31,12 +32,13 @@ export interface LobbySummary {
 export type ClientMessage =
   | { t: 'hello'; v: number; name: string; token?: string }
   | { t: 'list' }
-  | { t: 'create'; mode: Mode; private: boolean }
+  | { t: 'create'; mode: Mode; map: MapId; private: boolean }
   | { t: 'join'; code: string }
   | { t: 'leave' }
   | { t: 'team'; team: Team }
   | { t: 'ready'; on: boolean }
   | { t: 'mode'; mode: Mode }
+  | { t: 'map'; map: MapId }
   | { t: 'start' }
   | { t: 'say'; line: number }
   | { t: 'mark'; x: number; z: number }
@@ -46,6 +48,7 @@ export type ClientMessage =
 export interface MatchStart {
   t: 'start';
   seed: number;
+  map: MapId;
   mode: Mode;
   tick: number;
   limit: number;
@@ -69,7 +72,7 @@ export interface MatchStart {
 export type ServerMessage =
   | { t: 'welcome'; id: number; token: string; name: string }
   | { t: 'lobbies'; list: LobbySummary[] }
-  | { t: 'lobby'; code: string; private: boolean; seed: number; mode: Mode; host: number; you: number; playing: boolean; members: LobbyMember[] }
+  | { t: 'lobby'; code: string; private: boolean; seed: number; map: MapId; mode: Mode; host: number; you: number; playing: boolean; members: LobbyMember[] }
   | { t: 'left'; reason: string }
   | { t: 'error'; text: string }
   | { t: 'lag'; n: number }
@@ -155,7 +158,7 @@ export function decodeInput(data: ArrayBuffer): InputFrame | null {
   if (data.byteLength !== 15) return null;
   const r = new Reader(data);
   if (r.u8() !== MSG_INPUT) return null;
-  return { seq: r.u32(), seen: r.u32(), buttons: r.u16() & 4095, aimYaw: unpackAngle(r.u16()), aimPitch: clamp(r.i16() / 20000, -1.4, 1.4) };
+  return { seq: r.u32(), seen: r.u32(), buttons: r.u16() & 16383, aimYaw: unpackAngle(r.u16()), aimPitch: clamp(r.i16() / 20000, -1.4, 1.4) };
 }
 
 /** Rounds the aim as the wire does, so that prediction uses the same numbers as the server. */

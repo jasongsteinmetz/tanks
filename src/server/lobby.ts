@@ -2,7 +2,8 @@
 
 import { randomBytes, randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
-import { DT, MAX_COOP, MAX_PLAYERS, Mode, RECONNECT_SECONDS, Team } from '../shared/config.ts';
+import { DT, type MapId, MAX_COOP, MAX_PLAYERS, Mode, RECONNECT_SECONDS, Team } from '../shared/config.ts';
+import { mapOf } from '../shared/maps.ts';
 import type { Seat } from '../shared/match.ts';
 import { type ClientMessage, decodeInput, PROTOCOL, type ServerMessage } from '../shared/protocol.ts';
 import { fillTeams, Session } from '../shared/session.ts';
@@ -36,7 +37,8 @@ interface Room {
   private: boolean;
   host: Client;
   members: Client[];
-  /** City of the next match. Browsers build it while everybody gets ready. */
+  /** Map of the next match and its seed. Browsers build it while everybody gets ready. */
+  map: MapId;
   seed: number;
   session: Session | null;
 }
@@ -44,7 +46,7 @@ interface Room {
 export interface HubOptions {
   /** Shortens matches in tests. */
   matchSeconds?: number;
-  /** Fixes the city in tests. */
+  /** Fixes the seed of the map in tests. */
   seed?: number;
   log?: (text: string) => void;
 }
@@ -264,7 +266,7 @@ export class Hub {
         if (room) return;
         if (!c.creates.take() || this.rooms.size >= MAX_ROOMS) return this.tell(c, { t: 'error', text: 'Too many lobbies right now. Try again in a moment.' });
         const mode = msg.mode === Mode.Versus ? Mode.Versus : Mode.Coop;
-        const made: Room = { code: this.newCode(), mode, private: msg.private === true, host: c, members: [], seed: this.newSeed(), session: null };
+        const made: Room = { code: this.newCode(), mode, map: mapOf(msg.map), private: msg.private === true, host: c, members: [], seed: this.newSeed(), session: null };
         this.rooms.set(made.code, made);
         return this.enter(c, made);
       }
@@ -299,6 +301,11 @@ export class Hub {
         });
         return this.announce(room);
       }
+      case 'map':
+        if (!room || room.session || room.host !== c || mapOf(msg.map) === room.map) return;
+        room.map = mapOf(msg.map);
+        for (const m of room.members) m.ready = false;
+        return this.announce(room);
       case 'start':
         if (!room || room.session || room.host !== c) return;
         if (room.members.some((m) => m !== c && m.sock && !m.ready)) return this.tell(c, { t: 'error', text: 'Everyone has to be ready first.' });
@@ -342,7 +349,7 @@ export class Hub {
   }
 
   private begin(room: Room): void {
-    const session = new Session({ seed: room.seed, mode: room.mode, seconds: this.opt.matchSeconds });
+    const session = new Session({ seed: room.seed, map: room.map, mode: room.mode, seconds: this.opt.matchSeconds });
     room.session = session;
     // Everybody needs a seat before the first update, so that all of them see the same teams.
     for (const c of room.members) c.seat = session.match.addSeat(c.id, c.name, c.team, true);
@@ -386,14 +393,14 @@ export class Hub {
   private announce(room: Room): void {
     const members = room.members.map((m) => ({ id: m.id, name: m.name, team: m.team, ready: m.ready, connected: m.sock !== null }));
     for (const c of room.members) {
-      this.tell(c, { t: 'lobby', code: room.code, private: room.private, seed: room.seed, mode: room.mode, host: room.host.id, you: c.id, playing: room.session !== null, members });
+      this.tell(c, { t: 'lobby', code: room.code, private: room.private, seed: room.seed, map: room.map, mode: room.mode, host: room.host.id, you: c.id, playing: room.session !== null, members });
     }
     this.listAll();
   }
 
   private list(): ServerMessage {
     const open = [...this.rooms.values()].filter((r) => !r.private);
-    return { t: 'lobbies', list: open.map((r) => ({ code: r.code, mode: r.mode, players: r.members.length, max: capacity(r.mode), playing: r.session !== null })) };
+    return { t: 'lobbies', list: open.map((r) => ({ code: r.code, mode: r.mode, map: r.map, players: r.members.length, max: capacity(r.mode), playing: r.session !== null })) };
   }
 
   private sendList(c: Client): void {

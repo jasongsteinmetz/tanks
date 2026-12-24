@@ -1,6 +1,6 @@
 // The player's choices, kept in this browser.
 
-import { Level } from '../shared/config.ts';
+import { Level, MapId } from '../shared/config.ts';
 import type { Quality } from './gfx/stage.ts';
 
 export interface Settings {
@@ -8,6 +8,8 @@ export interface Settings {
   quality: Quality;
   /** Difficulty of single player. */
   level: Level;
+  /** Map of single player and of new lobbies. */
+  map: MapId;
   /** Lower the resolution by itself when frames take too long. */
   auto: boolean;
   volume: number;
@@ -19,7 +21,7 @@ export interface Settings {
 }
 
 const KEY = 'tanks.settings';
-const defaults: Settings = { name: '', quality: 2, level: Level.Normal, auto: true, volume: 0.8, music: 0.6, sensitivity: 1, invert: false, shake: 1, calmFlashes: false };
+const defaults: Settings = { name: '', quality: 2, level: Level.Normal, map: MapId.City, auto: true, volume: 0.8, music: 0.6, sensitivity: 1, invert: false, shake: 1, calmFlashes: false };
 
 function read(): Settings {
   try {

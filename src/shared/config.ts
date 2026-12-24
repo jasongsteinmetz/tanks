@@ -31,11 +31,17 @@ export const Btn = {
   Smoke: 512,
   Lights: 1024,
   He: 2048,
+  /** Two bits that hold the engine back: 0 full, or 1 to 3 quarters. */
+  Quarter: 4096,
 } as const;
 export const BTN_MASK = 4095;
 
 export const Mode = { Solo: 0, Coop: 1, Versus: 2 } as const;
 export type Mode = (typeof Mode)[keyof typeof Mode];
+
+/** Maps that can be played. Their plans are listed in maps.ts. */
+export const MapId = { City: 0, Village: 1 } as const;
+export type MapId = (typeof MapId)[keyof typeof MapId];
 
 /** How hard single player is. */
 export const Level = { Easy: 0, Normal: 1, Hard: 2 } as const;

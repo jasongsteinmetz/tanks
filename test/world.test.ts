@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HALF, HIGHWAY, Kind, World } from '../src/shared/world.ts';
+import { HIGHWAY } from '../src/shared/city.ts';
+import { HALF, Kind, World } from '../src/shared/world.ts';
 
 const seeds = [1, 2, 3, 77, 4096];
 const worlds = seeds.map((s) => new World(s));

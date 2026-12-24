@@ -1,7 +1,8 @@
-// Start screen, lobbies, settings, pause and the end of a match. Plain page elements over the city.
+// Start screen, lobbies, settings, pause and the end of a match. Plain page elements over the scene.
 
-import { type Level, Mode, Team } from '../shared/config.ts';
+import { type Level, type MapId, Mode, Team } from '../shared/config.ts';
 import type { GameEvent } from '../shared/events.ts';
+import { mapOf, MAPS } from '../shared/maps.ts';
 import type { Quality } from './gfx/stage.ts';
 import { scoreTable, TEAM_CSS, TEAM_NAME } from './hud.ts';
 import type { Online } from './online.ts';
@@ -17,6 +18,8 @@ export interface Actions {
   /** Back to the start screen, leaving whatever is running. */
   quit: () => void;
   quality: (q: Quality) => void;
+  /** Another map was chosen for single player. */
+  map: () => void;
   click: (name: string) => void;
 }
 
@@ -39,8 +42,8 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Record<
 }
 
 const CONTROLS: readonly (readonly [string, string])[] = [
-  ['W S · ↑ ↓', 'Drive'], ['A D · ← →', 'Turn the hull'], ['Mouse', 'Aim the turret'], ['Left button', 'Main gun'], ['Right button', 'Hold for the sight'], ['Wheel', 'Magnification'],
-  ['Space', 'Machine gun'], ['Shift', 'Engine surge'], ['1 · 2', 'AP or HE shells'], ['F', 'Smoke'], ['L', 'Headlights'], ['E', 'Hold still and repair'], ['Q', 'Mark a place'], ['C', 'Quick messages'], ['Tab', 'Scores'], ['Esc', 'Menu'],
+  ['W S · ↑ ↓', 'Throttle up or down a quarter, hold to go on'], ['A D · ← →', 'Turn the hull'], ['Mouse', 'Aim the turret'], ['Left button', 'Main gun'], ['Right button', 'Hold for the sight'], ['Wheel', 'Into the sight, magnification'],
+  ['Space', 'Machine gun'], ['Shift', 'Engine surge'], ['1 · 2', 'AP or HE shells'], ['F', 'Smoke'], ['L', 'Headlights'], ['E', 'Hold still and repair'], ['Q', 'Mark a place'], ['C', 'Quick messages'], ['Tab', 'Scores'], ['M · Esc', 'Menu'],
 ];
 
 export class Menu {
@@ -145,9 +148,9 @@ export class Menu {
   private start(): HTMLElement {
     return h('div', { class: 'title' },
       h('h1', {}, 'TANKS'),
-      h('p', {}, 'Five command tanks hold a burning city. Hunt them down.'),
+      h('p', {}, MAPS[settings.map]!.story),
       h('div', { class: 'stack' },
-        this.button('Single player', this.act.solo, 'big'), this.levels(),
+        this.button('Single player', this.act.solo, 'big'), this.maps(), this.levels(),
         this.button('Join a lobby', () => this.show('name'), 'big')),
       this.extras());
   }
@@ -192,9 +195,9 @@ export class Menu {
       if (code.value.trim()) online.send({ t: 'join', code: code.value });
     };
     const hidden = h('input', { type: 'checkbox', id: 'private' });
-    const make = (mode: Mode): void => online.send({ t: 'create', mode, private: hidden.checked });
+    const make = (mode: Mode): void => online.send({ t: 'create', mode, map: settings.map, private: hidden.checked });
     const rows = online.lobbies.map((l) => h('button', { type: 'button', class: 'lobby', disabled: l.players >= l.max, onclick: () => online.send({ t: 'join', code: l.code }) },
-      h('b', {}, l.code), h('span', {}, MODE_NAME[l.mode]), h('span', {}, `${l.players} of ${l.max} players`), h('i', {}, l.players >= l.max ? 'Full' : l.playing ? 'Playing · join now' : 'Waiting')));
+      h('b', {}, l.code), h('span', {}, MODE_NAME[l.mode]), h('span', {}, MAPS[mapOf(l.map)]!.name), h('span', {}, `${l.players} of ${l.max} players`), h('i', {}, l.players >= l.max ? 'Full' : l.playing ? 'Playing · join now' : 'Waiting')));
     return h('div', { class: 'panel' }, h('h2', {}, 'Lobbies'),
       h('div', { class: 'lobbies' }, ...(rows.length ? rows : [h('p', { class: 'dim' }, 'No open lobbies. Create one and share its link.')])),
       h('form', { class: 'row', onsubmit: join }, code, h('button', { type: 'submit' }, 'Join with code')),
@@ -231,6 +234,10 @@ export class Menu {
       online.lost && h('p', { class: 'warn' }, 'The connection broke. Trying to come back.'),
       h('div', { class: 'modes' }, ...[Mode.Coop, Mode.Versus].map((m) => h('button', { type: 'button', class: l.mode === m ? 'on' : '', disabled: !host || l.playing, onclick: () => online.send({ t: 'mode', mode: m }) },
         h('b', {}, MODE_NAME[m]), h('small', {}, m === Mode.Coop ? 'Destroy all five command tanks together in 12 minutes' : 'First team credited with three command tanks wins')))),
+      this.pickMap(mapOf(l.map), (map) => {
+        change({ map });
+        online.send({ t: 'map', map });
+      }, !host || l.playing),
       h('div', { class: 'teams' }, team(Team.A), versus && team(Team.B)),
       h('div', { class: 'row' },
         this.button('Leave', () => {
@@ -262,12 +269,28 @@ export class Menu {
       h('h1', { class: won ? 'won' : 'lost' }, won ? 'VICTORY' : e.winner === -1 ? 'DRAW' : 'DEFEAT'),
       h('p', {}, `${e.reason}. ${mode === Mode.Versus ? `${score[0]} to ${score[1]}` : `${destroyed} of 5 command tanks`} in ${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}.`),
       scoreTable(e.seats, mode, score, you),
+      solo && this.maps(),
       solo && this.levels(),
       h('div', { class: 'row' },
         solo ? this.button('Play again', this.act.restart, 'main big') : this.button('Back to the lobby', () => {
           this.act.quit();
         }, 'main big'),
         solo && this.button('Leave', this.act.quit)));
+  }
+
+  private pickMap(now: MapId, pick: (id: MapId) => void, off = false): HTMLElement {
+    return h('div', { class: 'choice maps', role: 'group', 'aria-label': 'Map' }, ...MAPS.map((m) => this.button(m.name, () => {
+      if (m.id !== now) pick(m.id);
+    }, m.id === now ? 'on' : '', off)));
+  }
+
+  /** Map of the next single-player match. */
+  private maps(): HTMLElement {
+    return this.pickMap(settings.map, (map) => {
+      change({ map });
+      this.act.map();
+      this.draw(true);
+    });
   }
 
   /** Difficulty of the next single-player match. */

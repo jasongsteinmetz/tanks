@@ -1,4 +1,4 @@
-// The scene on screen: city, sky, lights and tanks. Menus and matches both use it.
+// The scene on screen: map, sky, lights and tanks. Menus and matches both use it.
 
 import * as THREE from 'three/webgpu';
 import { TankClass, Team } from '../shared/config.ts';
@@ -93,9 +93,9 @@ export class View {
     await this.stage.init();
   }
 
-  /** Shows a city. The same one again only needs to be made whole. */
+  /** Shows a map. The same one again only needs to be made whole. */
   load(world: World): City {
-    if (this.city?.seed === world.seed) {
+    if (this.city?.seed === world.seed && this.city.map === world.map) {
       this.city.renew(world);
       this.signs?.renew();
       this.effects.load(world);

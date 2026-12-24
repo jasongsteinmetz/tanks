@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Btn, DT, Part, SPECS, TankClass } from '../src/shared/config.ts';
 import { applyRecoil, type Body, gunRay, newBody, overlap, stepTank } from '../src/shared/tank.ts';
-import { Kind, RIVER, World } from '../src/shared/world.ts';
+import { RIVER } from '../src/shared/city.ts';
+import { Kind, World } from '../src/shared/world.ts';
 
 function drive(w: World, b: Body, seconds: number, buttons: number, aimYaw = b.yaw, each?: () => void): number {
   let crushed = 0;

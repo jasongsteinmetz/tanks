@@ -1,7 +1,7 @@
 // Route finding for machines and computer-controlled players on a coarse grid.
 
 import { clamp } from './math.ts';
-import { HALF, RIVER, RULES, type Solid, type World } from './world.ts';
+import { HALF, RULES, type Solid, type World } from './world.ts';
 
 const CELL = 4;
 const N = Math.ceil((HALF * 2) / CELL);
@@ -44,8 +44,8 @@ export class Nav {
   private measure(x: number, z: number): number {
     const w = this.world;
     const y = w.ground(x, z, 1.5 + Math.max(0, w.terrain(x, z)));
-    if (z > RIVER.z0 - 2 && z < RIVER.z1 + 2 && y < -0.6) return BLOCKED;
-    let cost = 1;
+    if (w.plan.deep(x, z, y)) return BLOCKED;
+    let cost = 1 + w.plan.rough(x, z);
     let blocked = false;
     w.near(x, z, CELL / 2 + MARGIN, (s) => {
       if (blocked || s.y1 < y + 0.6 || s.y0 > y + 2.2) return;

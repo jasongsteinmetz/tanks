@@ -5,7 +5,8 @@ import {
   cameraPosition, cameraViewMatrix, clamp as tslClamp, float, floor, Fn, fract, length, mix, normalWorldGeometry, positionWorld, sin, smoothstep, texture, vec2, vec3, vec4,
 } from 'three/tsl';
 import { Rng } from '../../shared/math.ts';
-import { HALF, RIVER, type World, type Zone } from '../../shared/world.ts';
+import { RIVER } from '../../shared/city.ts';
+import { HALF, type World, type Zone } from '../../shared/world.ts';
 import { env } from './env.ts';
 import { overlay } from './overlay.ts';
 import type { Surfaces } from './textures.ts';

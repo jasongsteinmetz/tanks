@@ -4,8 +4,10 @@ import * as THREE from 'three/webgpu';
 import {
   abs, attribute, cameraProjectionMatrix, cameraViewMatrix, float, floor, Fn, int, ivec2, length, max, mix, normalLocal, normalWorld, positionLocal, positionView, positionWorld, pow, saturate, sin, smoothstep, step, texture, textureLoad, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import type { MapId } from '../../shared/config.ts';
 import { hashInt, Rng } from '../../shared/math.ts';
-import { baseHeight, HIGHWAY, Kind, RIVER, type Solid, Style, type World } from '../../shared/world.ts';
+import { HIGHWAY, RIVER } from '../../shared/city.ts';
+import { Kind, type Solid, Style, type World } from '../../shared/world.ts';
 import { blinkNode, blinkValue } from './blink.ts';
 import { fallingBuilding, massBuilding, matrixOf, ruinedEdge, shellTemplate } from './buildings.ts';
 import { env } from './env.ts';
@@ -170,7 +172,7 @@ export class City {
     for (const s of world.solids) {
       if (s.y1 < -20) continue;
       const rnd = ((s.variant * 7919) % 1000) / 1000;
-      const y = baseHeight(s.x, s.z);
+      const y = world.plan.height(s.x, s.z);
       const pick = <T>(list: readonly T[]): T => list[s.variant % list.length]!;
       const on = s.variant % 11 === 0;
       const put = (t: Template, move: Move, paint = 0, at = y, base = y): void => {
@@ -311,7 +313,7 @@ export class City {
     const t = get(`${type}${half.toFixed(2)}/${h.toFixed(2)}/${look}/${window}/${paint}`, () => models.panel(type, half, h, look, window, paint));
     const out = !b ? 1 : alongX ? Math.sign(s.z - b.z) : Math.sign(s.x - b.x);
     m.makeRotationY(alongX ? (out > 0 ? 0 : Math.PI) : (out * Math.PI) / 2).setPosition(s.x, s.y0, s.z);
-    this.state.define(s.id, baseHeight(s.x, s.z), Move.Shatter);
+    this.state.define(s.id, this.world.plan.height(s.x, s.z), Move.Shatter);
     pieces.place(t, m, s.id, paint, rnd);
   }
 
@@ -503,6 +505,10 @@ export class City {
       this.state.mend(world.solids.length + b.id);
       if (old.buildingState[b.id] === 3) this.ground.refresh(b.x, b.z, Math.max(b.hx, b.hz) + 3);
     }
+  }
+
+  get map(): MapId {
+    return this.world.map;
   }
 
   get seed(): number {
