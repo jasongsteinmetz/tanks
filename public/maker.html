@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Play your map: test page</title>
+<style>
+  :root { color-scheme: dark; --ink: #ece6d8; --dim: #a59d8c; --line: #3d3a33; --hot: #f0a33a; }
+  * { box-sizing: border-box; } [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100vh; background: #16171a; color: var(--ink); font: 17px/1.5 system-ui, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 9vh 20px 60px; }
+  h1 { font-size: clamp(30px, 7vw, 46px); line-height: 1.1; margin: 0 0 10px; }
+  p { margin: 0 0 18px; } .dim { color: var(--dim); }
+  form { display: flex; gap: 10px; flex-wrap: wrap; margin: 26px 0; }
+  input { flex: 1 1 260px; min-width: 0; padding: 14px 16px; font: inherit; color: inherit; background: #212328; border: 1px solid var(--line); border-radius: 8px; }
+  button, .go { padding: 14px 22px; font: inherit; font-weight: 650; border: 0; border-radius: 8px; background: var(--hot); color: #1c1407; cursor: pointer; text-decoration: none; display: inline-block; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.idea { background: #2a2d33; color: var(--ink); font-weight: 500; padding: 10px 14px; margin: 0 8px 8px 0; }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  ol { list-style: none; padding: 0; margin: 0 0 18px; } li { padding: 5px 0; color: var(--dim); } li.on { color: var(--ink); } li.on::before { content: '▸ '; color: var(--hot); } li.ok::before { content: '✓ '; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; } td, th { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; } .wide { overflow-x: auto; }
+  details { margin-top: 50px; } summary { cursor: pointer; color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Where do you want to fight?</h1>
+  <p class="dim">Type a real place in the United States. A map of it is ready in about a minute.</p>
+  <form id="code" hidden><input id="secret" type="password" autocomplete="off" aria-label="Code for this page" placeholder="Code for this page"><button>Open</button></form>
+  <form id="ask" hidden><input id="text" maxlength="200" autocomplete="off" aria-label="Place" placeholder="Wrigley Field, Chicago"><button id="make">Make my map</button></form>
+  <div id="out" aria-live="polite"></div>
+  <details id="log" hidden><summary>Record of all maps</summary><div id="record" class="wide"></div></details>
+</main>
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const el = (tag, text = '', cls = '') => { const e = document.createElement(tag); e.textContent = text; e.className = cls; return e; };
+let code = location.hash.slice(1) || (localStorage.getItem('maker.code') ?? '');
+if (location.hash) history.replaceState(null, '', location.pathname);
+const call = async (msg) => {
+  const r = await fetch('./api/maker', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, ...msg }) });
+  const data = await r.json().catch(() => ({ error: 'The map maker is switched off here.' }));
+  if (!r.ok) throw Object.assign(new Error(data.error), { status: r.status });
+  return data;
+};
+const NAMES = { ask: 'Finding the place', data: 'Reading streets and buildings', build: 'Building the map', again: 'Trying a spot close by', trial: 'Letting computer drivers test it' };
+const locked = (yes) => { $('code').hidden = !yes; $('ask').hidden = $('log').hidden = yes; };
+$('code').onsubmit = async (e) => { e.preventDefault(); code = $('secret').value.trim(); await enter(true); };
+async function enter(tell) {
+  try { await call({ t: 'record' }); localStorage.setItem('maker.code', code); locked(false); $('out').replaceChildren(); $('text').focus(); }
+  catch (e) { locked(true); if (tell) $('out').replaceChildren(el('p', e.message)); }
+}
+$('ask').onsubmit = (e) => { e.preventDefault(); void make($('text').value); };
+async function make(text) {
+  $('text').value = text; $('make').disabled = true;
+  const list = el('ol'); $('out').replaceChildren(list); const seen = []; const t0 = Date.now();
+  try {
+    const { id } = await call({ t: 'make', text });
+    for (;;) {
+      const j = await call({ t: 'look', id });
+      if (j.step && seen.at(-1) !== j.step) seen.push(j.step);
+      list.replaceChildren(...(j.state === 'waiting' ? [el('li', `Waiting for ${j.before} other ${j.before === 1 ? 'map' : 'maps'}`, 'on')] : seen.map((s, i) => el('li', NAMES[s] ?? s, i === seen.length - 1 && j.state !== 'done' ? 'on' : 'ok'))), el('li', `${Math.round((Date.now() - t0) / 1000)} seconds`));
+      if (j.state === 'done') { show(j.result, id); break; }
+      await new Promise((r) => setTimeout(r, 700));
+    }
+  } catch (e) { $('out').replaceChildren(el('p', e.message)); }
+  $('make').disabled = false; if ($('log').open) void record();
+}
+function show(r, id) {
+  if (r.ok) {
+    const go = el('a', `Play ${r.name}`, 'go'); go.href = `./?made=${id}`;
+    const p = el('p', `${r.place} is ready after ${r.seconds.toFixed(0)} seconds.`); $('out').replaceChildren(p, go); go.focus(); return;
+  }
+  $('out').replaceChildren(el('p', r.reply || 'That did not work.'), ...(r.ideas ?? []).map((i) => { const b = el('button', i, 'idea'); b.type = 'button'; b.onclick = () => make(i); return b; }));
+}
+$('log').ontoggle = () => $('log').open && record();
+async function record() {
+  const s = await call({ t: 'record' }); const table = el('table'); const row = (cells, tag = 'td') => { const tr = el('tr'); tr.append(...cells.map((c) => (c instanceof Node ? c : el(tag, c)))); table.append(tr); };
+  row(['Request', 'Result', 'Seconds', 'Cost', 'Notes'], 'th');
+  for (const e of s.last) { let what = el('td', { place: 'Failed', no_map: 'No good battle', too_broad: 'Too broad', outside_us: 'Outside the US', unknown: 'Not recognized', error: 'Error' }[e.verdict]); if (e.ok) { what = el('td'); const a = el('a', e.place); a.href = `./?made=${e.id}`; a.style.color = 'inherit'; what.append(a); } row([e.text, what, e.seconds.toFixed(1), `$${e.usd.toFixed(3)}`, e.notes ?? '']); }
+  $('record').replaceChildren(el('p', `${s.made} of ${s.tried} maps worked, ${s.inTime} within 60 seconds. ${s.turnedDown} requests were turned down. Typical time ${s.middle.toFixed(0)} s, slowest ${s.slowest.toFixed(0)} s. AI cost $${s.usd.toFixed(2)} in all${s.made ? `, $${(s.usd / s.made).toFixed(3)} for each map that worked` : ''}.`), table);
+}
+if (code) await enter(false); else locked(true);
+</script>
+</body>
+</html>

@@ -40,7 +40,7 @@ console.log('Building');
 for (const [file, ...args] of [['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'warn'], ['tools/build-server.mjs']]) execFileSync(process.execPath, [file, ...args], { stdio: 'inherit' });
 const name = `${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}`;
 const pack = 'dist/release.tgz';
-execFileSync('tar', ['-czf', pack, '-C', 'dist', 'server.mjs', 'client'], { stdio: 'inherit' });
+execFileSync('tar', ['-czf', pack, '-C', 'dist', 'server.mjs', 'maker.mjs', 'client'], { stdio: 'inherit' });
 console.log(`Sending ${(readFileSync(pack).length / 1024).toFixed(0)} KB`);
 const dir = `/opt/tanks/releases/${name}`;
 ssh(`set -e; mkdir -p ${dir}; tar -xzf - -C ${dir} --no-same-owner; chmod -R a+rX ${dir}`, readFileSync(pack));

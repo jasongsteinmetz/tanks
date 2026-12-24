@@ -2,8 +2,9 @@
 
 import * as THREE from 'three/webgpu';
 import { MapId, Mode, TankClass, Team } from '../shared/config.ts';
-import { mapOf, MAPS } from '../shared/maps.ts';
+import { addMade, mapOf, MAPS } from '../shared/maps.ts';
 import { clamp } from '../shared/math.ts';
+import type { PlaceData } from '../shared/place.ts';
 import type { MatchStart, ServerMessage } from '../shared/protocol.ts';
 import { sameSky, type Sky, skyOf } from '../shared/sky.ts';
 import { World } from '../shared/world.ts';
@@ -31,11 +32,16 @@ if (query.has('shot')) await import('./shots.ts');
 else await start();
 
 async function start(): Promise<void> {
-  settings.map = mapOf(query.get('map') ?? settings.map);
+  // A map that somebody had made, by its number: ?made=k3v9x2mq
+  const id = query.get('made') ?? '';
+  const made = /^[a-z0-9]{4,20}$/.test(id) ? await fetch(`./made/${id}.json`).then((r) => (r.ok ? (r.json() as Promise<PlaceData>) : undefined), () => undefined) : undefined;
+  if (made) addMade(made);
+  settings.map = made ? MapId.Made : mapOf(query.get('map') ?? settings.map);
   if (query.has('time') || query.has('weather')) settings.skies[MAPS[settings.map]!.key] = skyOf(MAPS[settings.map]!, skyIn(query));
   const loading = document.createElement('div');
   loading.className = 'loading';
-  loading.innerHTML = `<span>Entering ${MAPS[settings.map]!.place}</span><div class="pulse"></div>`;
+  loading.innerHTML = '<span></span><div class="pulse"></div>';
+  loading.querySelector('span')!.textContent = `Entering ${MAPS[settings.map]!.place}`;
   ui.append(loading);
   /** Lets the browser draw before long work begins. */
   const breathe = (): Promise<void> => new Promise((done) => setTimeout(done, 30));
@@ -210,7 +216,7 @@ async function start(): Promise<void> {
       if (game.net.mode === Mode.Solo) link?.close();
     }
     return new Promise((done) => {
-      const l = new WorkerLink(seed, settings.map, skyFor(settings.map), settings.name || 'You', settings.level, settings.mates);
+      const l = new WorkerLink(seed, settings.map, skyFor(settings.map), settings.name || 'You', settings.level, settings.mates, settings.map === MapId.Made ? made : undefined);
       l.onMessage = (data) => {
         if (typeof data !== 'string') {
           if (link === l) game?.receiveState(data);

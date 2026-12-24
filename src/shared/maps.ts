@@ -10,7 +10,14 @@ import { ROTHENBURG } from './rothenburg.ts';
 import { VILLAGE } from './village.ts';
 
 /** In the order of their ids. */
-export const MAPS: readonly Plan[] = [CITY, VILLAGE, DESERT, ROTHENBURG, placePlan(MapId.Tampa, tampa as unknown as PlaceData)];
+const list: Plan[] = [CITY, VILLAGE, DESERT, ROTHENBURG, placePlan(MapId.Tampa, tampa as unknown as PlaceData)];
+
+export const MAPS: readonly Plan[] = list;
+
+/** Adds the map that somebody had made, as the last one. A page or a match worker holds one at a time. */
+export function addMade(data: PlaceData): void {
+  list[MapId.Made] = placePlan(MapId.Made, data);
+}
 
 /** The map with an id or a short name. Anything unknown, such as a bad message, means the city. */
 export const mapOf = (v: unknown): MapId => MAPS.find((m) => m.id === v || m.key === v)?.id ?? MapId.City;

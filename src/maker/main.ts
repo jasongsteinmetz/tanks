@@ -1,0 +1,74 @@
+// Makes one map and ends. The game server starts this as a program of its own, so that a match never
+// waits for it and its memory is given back. It reads {"text", "key"} from its input and writes one
+// line of JSON for each step, then the result.
+//
+//   echo '{"text":"Wrigley Field"}' | node src/maker/main.ts            asks Claude which place is meant
+//   echo '{"spot":{"name":"Moab","lat":38.57,"lon":-109.55}}' | node …   needs no key
+
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { text as all } from 'node:stream/consumers';
+import { type Answer, type Asked, ask } from './ask.ts';
+import { buildMap, Sparse } from './build.ts';
+
+/** Seconds for everything. */
+const TIME = 60;
+
+export interface Result {
+  t: 'done';
+  ok: boolean;
+  verdict: Answer['verdict'] | 'no_map' | 'error';
+  name?: string;
+  place?: string;
+  lat?: number;
+  lon?: number;
+  reply?: string;
+  ideas?: string[];
+  usd: number;
+  tokens?: Asked['tokens'];
+  /** Seconds since the start at which each step began, and in all. */
+  steps: [string, number][];
+  seconds: number;
+  notes?: string;
+  memoryMb: number;
+}
+
+const start = performance.now();
+const since = (): number => Math.round((performance.now() - start) / 10) / 100;
+const steps: [string, number][] = [];
+const say = (step: string): void => {
+  steps.push([step, since()]);
+  console.log(JSON.stringify({ t: 'step', step }));
+};
+
+async function run(): Promise<Partial<Result>> {
+  const { text, key, spot } = JSON.parse(await all(process.stdin)) as { text?: string; key: string; spot?: Partial<Answer> };
+  const dir = process.env.STATE_DIRECTORY ?? '.';
+  let found: Asked = { answer: { verdict: 'place', name: 'Test', place: spot?.name ?? 'the test', story: '', lat: 0, lon: 0, reply: '', ideas: [], ...spot }, usd: 0, tokens: { input: 0, output: 0 } };
+  if (!spot) {
+    say('ask');
+    const secret = (await readFile(process.env.ANTHROPIC_KEY_FILE ?? join(process.env.CREDENTIALS_DIRECTORY ?? '', 'anthropic-api-key'), 'utf8')).trim();
+    found = await ask(text ?? '', secret);
+  }
+  const { answer: a, usd, tokens } = found;
+  const { verdict, name, place, lat, lon, reply, ideas } = a;
+  if (verdict !== 'place') return { verdict, reply, ideas, usd, tokens };
+  const known = { name, place, lat, lon, usd, tokens };
+  try {
+    const m = await buildMap({ key: key ?? 'made', name, place, story: a.story, lat, lon }, join(dir, 'mapdata'), start + (TIME - 5) * 1000, say);
+    await mkdir(join(dir, 'made'), { recursive: true });
+    await writeFile(join(dir, 'made', `${key ?? 'made'}.json`), JSON.stringify(m.data));
+    const t = m.trials[0]!;
+    return { ...known, ok: true, verdict, notes: [`${m.from} data`, m.moved && `moved ${m.moved} m`, `bots: ${t.hits} hits, ${t.kills} destroyed, ${Math.round(t.still * 100)} % still`, ...m.problems].filter(Boolean).join('; ') };
+  } catch (e) {
+    if (!(e instanceof Sparse)) throw Object.assign(e as Error, { known });
+    return { ...known, verdict: 'no_map', reply: `A good battle does not fit into ${place}. Try a spot with more streets close by.`, ideas: [], notes: e.message };
+  }
+}
+
+const finish = (r: Partial<Result>): void => {
+  console.log(JSON.stringify({ t: 'done', ok: false, usd: 0, steps, seconds: since(), memoryMb: Math.round(process.resourceUsage().maxRSS / 1024), ...r }));
+};
+await run().then(finish, (e: Error & { known?: Partial<Result> }) => finish({ ...e.known, verdict: 'error', reply: 'Something went wrong while making this map. Please try again.', notes: `${e.name}: ${e.message}`.slice(0, 400) }));
+process.exit(0);

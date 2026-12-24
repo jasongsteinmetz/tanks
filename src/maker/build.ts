@@ -1,0 +1,60 @@
+// Makes a tested map around a spot. When a spot does not work, places close by are tried.
+
+import { performance } from 'node:perf_hooks';
+import { cut, placeAt } from '../mapdata/area.ts';
+import { check } from '../mapdata/check.ts';
+import { MARGIN, makePlace, type Request } from '../mapdata/make.ts';
+import { loadArea, manifest } from '../mapdata/store.ts';
+import { MapId } from '../shared/config.ts';
+import { type PlaceData, placePlan } from '../shared/place.ts';
+import { judge, type Trial, trial } from './trial.ts';
+
+/** Half the side of a map in metres. */
+export const HALF = 403;
+/** How far the middle may move, in metres. */
+const SHIFT = 160;
+const TRIES = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]] as const;
+
+export interface Built {
+  data: PlaceData;
+  from: 'saved' | 'live';
+  trials: Trial[];
+  /** Metres from the wanted middle. */
+  moved: number;
+  problems: string[];
+}
+
+export async function buildMap(ask: Omit<Request, 'half'>, dir: string, until: number, say: (step: string) => void): Promise<Built> {
+  say('data');
+  const { area, from } = await loadArea({ lat: ask.lat, lon: ask.lon, half: HALF + MARGIN + SHIFT }, { dir, manifest: await manifest(dir) });
+  if (area.roads.length < 5) throw new Sparse('There are hardly any streets here.');
+  const problems: string[] = [];
+  let took = 0;
+  for (const [i, [a, b]] of TRIES.entries()) {
+    const start = performance.now();
+    // Another try has to end in time.
+    if (i && start + took > until) break;
+    say(i ? 'again' : 'build');
+    const { lat, lon } = placeAt(ask.lat, ask.lon, a * SHIFT, b * SHIFT);
+    try {
+      const { data } = await makePlace(cut(area, lat, lon, HALF + MARGIN), { ...ask, lat, lon, half: HALF });
+      let bad = check(data);
+      const trials: Trial[] = [];
+      if (!bad.length) {
+        say('trial');
+        const plan = placePlan(MapId.Made, data);
+        for (const seed of [5, 11]) trials.push(trial(plan, seed));
+        bad = trials.flatMap(judge);
+      }
+      if (!bad.length) return { data, from, trials, moved: Math.hypot(a, b) * SHIFT, problems };
+      problems.push(...bad.slice(0, 3));
+    } catch (e) {
+      problems.push((e as Error).message);
+    }
+    took = performance.now() - start;
+  }
+  throw new Sparse(problems.join('; '));
+}
+
+/** The spot has too little to fight over, or cannot be crossed. */
+export class Sparse extends Error {}

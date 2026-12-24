@@ -64,7 +64,7 @@ export class Session {
   }
 
   mark(seat: Seat, x: number, z: number): void {
-    if (Number.isFinite(x) && Number.isFinite(z)) this.toTeam(seat, { k: 'ping', seat: seat.id, x: clamp(x, -300, 300), z: clamp(z, -300, 300) });
+    if (Number.isFinite(x) && Number.isFinite(z)) this.toTeam(seat, { k: 'ping', seat: seat.id, x: clamp(x, -this.match.world.half, this.match.world.half), z: clamp(z, -this.match.world.half, this.match.world.half) });
   }
 
   /** Calls air support for a player. */

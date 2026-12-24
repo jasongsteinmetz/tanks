@@ -161,13 +161,15 @@ async function rows(index: Index, layer: Layer, box: Box): Promise<Row[]> {
     const groups = metadata.row_groups.filter((g) => meet(boxOf(g), box));
     const have = new Set(metadata.schema.map((s) => s.name));
     return Promise.all(groups.map(async (g) => {
-      const all = await parquetReadObjects({
-        file: remote(key, size),
-        metadata: { ...metadata, row_groups: [g], num_rows: g.num_rows },
-        columns: LAYERS[layer].columns.filter((c) => have.has(c)),
-        compressors,
-      }) as unknown as Row[];
-      return all.filter((r) => meet([r.bbox.xmin, r.bbox.ymin, r.bbox.xmax, r.bbox.ymax], box));
+      const part = { file: remote(key, size), metadata: { ...metadata, row_groups: [g], num_rows: g.num_rows }, compressors };
+      // The bounds of a group often cross the square while none of its rows does. The boxes of the rows
+      // are small, so they are read first, and then only the rows from the first to the last hit.
+      const boxes = await parquetReadObjects({ ...part, columns: ['bbox'] }) as unknown as Pick<Row, 'bbox'>[];
+      const hits = boxes.flatMap(({ bbox: b }, i) => (meet([b.xmin, b.ymin, b.xmax, b.ymax], box) ? [i] : []));
+      if (!hits.length) return [];
+      const from = hits[0]!;
+      const all = await parquetReadObjects({ ...part, columns: LAYERS[layer].columns.filter((c) => c !== 'bbox' && have.has(c)), rowStart: from, rowEnd: hits.at(-1)! + 1 }) as unknown as Row[];
+      return hits.map((i) => ({ ...all[i - from]!, bbox: boxes[i]!.bbox }));
     }));
   }));
   return parts.flat(2);

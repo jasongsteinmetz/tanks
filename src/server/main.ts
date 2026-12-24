@@ -7,6 +7,7 @@ import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { Maker } from './maker.ts';
 import { Hub, type HubOptions } from './lobby.ts';
 
 const TYPES: Record<string, string> = {
@@ -26,6 +27,8 @@ export interface ServeOptions extends HubOptions {
   origins?: string[];
   /** Header that carries the visitor's address when a proxy sits in front. */
   addressHeader?: string;
+  /** The map maker, which is switched on only where it has a folder and a code. */
+  maker?: Maker | undefined;
 }
 
 export async function serve(opt: ServeOptions): Promise<{ port: number; hub: Hub; close: () => Promise<void> }> {
@@ -38,6 +41,7 @@ export async function serve(opt: ServeOptions): Promise<{ port: number; hub: Hub
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
       return void res.end(JSON.stringify({ ok: true, uptime: Math.round(process.uptime()), memoryMb: memory, ...hub.stats() }));
     }
+    if (opt.maker?.serve(req, res, path)) return;
     page(req, res);
   });
 
@@ -164,11 +168,14 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const dev = process.argv.includes('--dev');
   const here = fileURLToPath(new URL('.', import.meta.url));
   const log = (text: string): void => console.log(`${new Date().toISOString()} ${text}`);
+  const maker = Maker.fromEnv(log);
   const running = await serve({
+    maker,
     port: Number(process.env.PORT ?? 8080), host: process.env.HOST, dev, root: process.env.PAGE_ROOT ?? join(here, 'client'), log,
     origins: (process.env.PAGE_ORIGINS ?? '').split(',').filter(Boolean), addressHeader: process.env.ADDRESS_HEADER?.toLowerCase(),
     matchSeconds: process.env.MATCH_SECONDS ? Number(process.env.MATCH_SECONDS) : undefined,
   });
+  if (maker) log('The map maker is on');
   log(`Tanks is running at http://localhost:${running.port}`);
   if (dev) {
     for (const list of Object.values(networkInterfaces())) {

@@ -1,6 +1,7 @@
 // Runs a single-player match away from the page's main thread.
 
 import { DT, Mode, Team } from '../shared/config.ts';
+import { addMade } from '../shared/maps.ts';
 import type { Seat } from '../shared/match.ts';
 import { type ClientMessage, decodeInput } from '../shared/protocol.ts';
 import { applyScene } from '../shared/scenes.ts';
@@ -23,6 +24,7 @@ self.onmessage = (e: MessageEvent<ArrayBuffer | ClientMessage | WorkerCommand>) 
   }
   switch (msg.t) {
     case 'begin':
+      if (msg.made) addMade(msg.made);
       session = new Session({ seed: msg.seed, map: msg.map, sky: msg.sky, mode: Mode.Solo, level: msg.level });
       seat = session.match.addSeat(1, msg.name, Team.A, true);
       addMates(session.match, msg.mates);

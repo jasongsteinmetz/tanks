@@ -10,6 +10,7 @@ import {
 } from './config.ts';
 import { Cause, type GameEvent, Met, type SeatInfo, type SmokeInfo, type WreckInfo } from './events.ts';
 import { clamp, hashInt, Rng } from './math.ts';
+import type { Plan } from './layout.ts';
 import type { Sky } from './sky.ts';
 import { Nav } from './nav.ts';
 import { applyRecoil, type Body, gunRay, type GunRay, newBody, type Obstacle, stepTank, type TankInput } from './tank.ts';
@@ -102,7 +103,7 @@ export interface SupplyState {
 export interface MatchOptions {
   seed: number;
   /** The city when left out. */
-  map?: MapId;
+  map?: MapId | Plan;
   /** Time of day and weather. The usual ones of the map when left out. */
   sky?: Sky;
   mode: Mode;

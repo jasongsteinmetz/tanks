@@ -123,6 +123,7 @@ Lobbies and matches live in memory only. There is no database and there are no a
 | `node tools/place.mjs tampa` | Makes a map from city data, tries it out and prints how long every step took |
 | `node tools/sheets.mjs` | Measures the template pictures again. Needed after changing one |
 | `node tools/key.mjs` | Asks for the Claude API key without showing it and saves it on the server. `--check` says if one is there, `--remove` deletes it |
+| `node tools/maker.mjs` | Shows the address of the private page that makes maps of real places. `--on` and `--off` switch it, after a deploy |
 | `node tools/map.mjs` | Draws the plan of a map. Its first lines list the options |
 | `node tools/solo.mjs` | Single player from start to victory, defeat and restart, without a server |
 | `node tools/play.mjs name "gl&q=1" "solo; scene firefight; frames 2; shot a"` | Plays steps and saves pictures in `shots/`. `map=village` in the query picks the map |
@@ -224,3 +225,6 @@ On an ordinary desktop processor:
 - There is no touch or gamepad control.
 - Lobbies and matches end when the server restarts.
 
+## Maps of real places on request
+
+`/maker.html` takes a place in the United States in plain words and makes a map of it. Claude finds the spot or turns the request down with suggestions (`src/maker/ask.ts`), the map data comes from the saved cities or live from Overture Maps, and eight computer drivers fight two short matches before the map counts as playable (`src/maker/trial.ts`). All this runs in a program of its own, one map at a time, with a limit for each day. `record.jsonl` in the state folder keeps the time, cost and result of every request, and the page shows them. A made map opens with `?made=` and its number, for single player.

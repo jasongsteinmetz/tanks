@@ -1,6 +1,7 @@
 // The connection to a single-player match, which runs in a worker inside the page.
 
 import type { Level, MapId } from '../shared/config.ts';
+import type { PlaceData } from '../shared/place.ts';
 import type { ClientMessage } from '../shared/protocol.ts';
 import type { Scene } from '../shared/scenes.ts';
 import type { Sky } from '../shared/sky.ts';
@@ -8,7 +9,7 @@ import { type Link, Pipe } from './link.ts';
 // Packed into the page, so that single player starts even when the server went off meanwhile.
 import SoloWorker from './solo.worker.ts?worker&inline';
 
-export type WorkerCommand = { t: 'begin'; seed: number; map: MapId; sky: Sky; name: string; level: Level; mates: number } | { t: 'pause'; on: boolean } | { t: 'scene'; name: Scene };
+export type WorkerCommand = { t: 'begin'; seed: number; map: MapId; sky: Sky; name: string; level: Level; mates: number; made?: PlaceData | undefined } | { t: 'pause'; on: boolean } | { t: 'scene'; name: Scene };
 
 export class WorkerLink implements Link {
   onMessage: Link['onMessage'] = () => {};
@@ -18,14 +19,14 @@ export class WorkerLink implements Link {
   private readonly down = new Pipe();
   private done = false;
 
-  constructor(seed: number, map: MapId, sky: Sky, name: string, level: Level, mates: number) {
+  constructor(seed: number, map: MapId, sky: Sky, name: string, level: Level, mates: number, made?: PlaceData) {
     this.worker = new SoloWorker();
     this.worker.onmessage = (e: MessageEvent<string | ArrayBuffer>) => this.down.pass(() => !this.done && this.onMessage(e.data));
     this.worker.onerror = (e) => {
       console.error('single-player match failed', e.message);
       if (!this.done) this.onClose('The match stopped because of an error.');
     };
-    this.command({ t: 'begin', seed, map, sky, name, level, mates });
+    this.command({ t: 'begin', seed, map, sky, name, level, mates, made });
   }
 
   command(c: WorkerCommand): void {
