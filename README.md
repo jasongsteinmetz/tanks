@@ -92,6 +92,9 @@ The page can also live on any static host: copy `dist/client` there, and start t
 with `PAGE_ORIGINS=https://that-host`. Single player keeps working while the match server is
 off, and the lobby screen keeps checking until it is back.
 
+The landing page in `site` has its own address, `site` in `game.config.json`. Point that name and
+its `www` name at the same machine, then run `npm run deploy:site`. The game keeps running.
+
 Lobbies and matches live in memory only. There is no database and there are no accounts.
 
 ## Work on it
