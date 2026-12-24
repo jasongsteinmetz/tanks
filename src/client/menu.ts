@@ -303,7 +303,7 @@ export class Menu {
 
   /** Team mates in the next single-player match. */
   private mates(): HTMLElement {
-    return h('div', { class: 'choice levels', role: 'group', 'aria-label': 'AI team mates in single player' }, ...['No team', '1 AI mate', '2 AI mates', '3 AI mates'].map((name, i) => this.button(name, () => {
+    return h('div', { class: 'choice levels', role: 'group', 'aria-label': 'AI team mates in single player' }, ...['Alone', '1 ally', '2 allies', '3 allies'].map((name, i) => this.button(name, () => {
       change({ mates: i });
       this.draw(true);
     }, settings.mates === i ? 'on' : '')));
