@@ -89,6 +89,8 @@ export interface Seat {
   shots: number;
   hits: number;
   command: number;
+  /** One call for air support in each match, whatever happens to the tank. */
+  air: boolean;
 }
 
 export interface SupplyState {
@@ -174,7 +176,7 @@ export class Match {
   addSeat(id: number, name: string, team: Team, human: boolean, cls: TankClass = TankClass.Player): Seat {
     const seat: Seat = {
       id, name, team, cls, human, connected: human, away: 0, tank: null, respawn: 0, queue: [], credit: 4, lastSeq: 0, seen: 0, starve: 0,
-      kills: 0, deaths: 0, shots: 0, hits: 0, command: 0,
+      kills: 0, deaths: 0, shots: 0, hits: 0, command: 0, air: true,
     };
     this.seats.push(seat);
     this.spawnSeat(seat);
@@ -357,6 +359,11 @@ export class Match {
     seat.tank = t;
     seat.credit = 4;
     if (!seat.human || !seat.connected) t.brain = newBrain(t, this.rng);
+  }
+
+  /** Tells everybody about the seats at the end of this tick. */
+  seatsChanged(): void {
+    this.seatsDirty = true;
   }
 
   emit(e: GameEvent): void {
@@ -955,7 +962,7 @@ export class Match {
   seatInfo(): SeatInfo[] {
     return this.seats.map((s) => ({
       id: s.id, name: s.name, team: s.team, human: s.human, connected: s.connected, tank: s.tank?.id ?? -1,
-      kills: s.kills, deaths: s.deaths, shots: s.shots, hits: s.hits, command: Math.round(s.command),
+      kills: s.kills, deaths: s.deaths, shots: s.shots, hits: s.hits, command: Math.round(s.command), air: s.air,
     }));
   }
 }

@@ -8,7 +8,9 @@ import { clamp, hashInt, lerp } from '../shared/math.ts';
 import { Flag, type MatchStart, type ServerMessage } from '../shared/protocol.ts';
 import { type Body, gunRay, type GunRay, newBody } from '../shared/tank.ts';
 import { Kind, RULES, Style } from '../shared/world.ts';
+import { AIR_LEAD, AIR_RANGE, inRun } from '../shared/airstrike.ts';
 import { Actor, Wreck } from './actors.ts';
+import { AirSupport } from './airsupport.ts';
 import type { Sound } from './audio.ts';
 import { Director } from './director.ts';
 import type { FlyingShell } from './gfx/effects.ts';
@@ -46,6 +48,10 @@ export class Game {
   onOver: (e: Over) => void = () => {};
   onMenu: () => void = () => {};
   readonly pings: { seat: number; x: number; y: number; z: number; until: number }[] = [];
+  /** Planes in the air. */
+  readonly planes: AirSupport[] = [];
+  /** Until when a second press of the key calls the plane. */
+  airUntil = 0;
   readonly drawn: Body = newBody(0, 0, 0, 0, 0);
   /** Frame time in milliseconds, for the debug panel. */
   frameMs = 16;
@@ -136,7 +142,7 @@ export class Game {
     const me = this.net.seat?.tank ?? -1;
     const mine = (e.k === 'shell' || e.k === 'end') ? e.owner === me && me >= 0
       : e.k === 'hit' ? e.by === me && me >= 0
-      : e.k !== 'break' && e.k !== 'building' && e.k !== 'boom' && e.k !== 'wreck' && e.k !== 'smoke' && e.k !== 'wake' && e.k !== 'repaired';
+      : e.k !== 'break' && e.k !== 'building' && e.k !== 'boom' && e.k !== 'wreck' && e.k !== 'smoke' && e.k !== 'round' && e.k !== 'wake' && e.k !== 'repaired';
     if (mine) this.happen(e);
     else this.queue.push({ tick: this.tickNow, e });
   }
@@ -255,6 +261,28 @@ export class Game {
         effects.smokeScreen(e.cloud);
         sound.play('smoke', e.cloud.x, e.cloud.y + 1, e.cloud.z, 0.9);
         return;
+      case 'air': {
+        this.planes.push(new AirSupport(view, sound, world, e, this.tickNow / TICK_RATE));
+        const caller = net.seats.find((s) => s.id === e.seat)?.name ?? '';
+        const close = net.own !== null && inRun(e, this.drawn.x, this.drawn.z, 14);
+        sound.play('smoke', e.x, world.ground(e.x, e.z, 3) + 1, e.z, 0.9);
+        if (e.team === net.team) {
+          sound.ui('radio');
+          hud.notice('A-10 INBOUND', 'good', e.seat === net.seat?.id ? `guns in ${AIR_LEAD} seconds` : `called by ${caller}`);
+        } else if (close) {
+          sound.ui('warn');
+          hud.notice('AIR STRIKE ON YOU', 'bad', 'get away from the red smoke');
+        }
+        return;
+      }
+      case 'round': {
+        effects.cannonRound(e.x, e.y, e.z, e.met === Met.Water, e.met === Met.Solid ? [e.nx, e.ny, e.nz] : null);
+        this.glassOut(e.x, e.y, e.z, 5);
+        if (e.met === Met.Solid) this.signsDown(view.signs?.hit(e.x, e.y, e.z, 3));
+        if (e.n % 3 === 0) sound.play('blastsmall', e.x, e.y, e.z, 1.5, 1.15);
+        rig.shake(0.28 / (1 + this.dist(e.x, e.y, e.z) / 18));
+        return;
+      }
       case 'wreck': {
         const w = e.wreck;
         let model = null;
@@ -470,9 +498,36 @@ export class Game {
     }
     if (k === 'menu') this.onMenu();
     else if (k === 'ping' && !this.over) this.link.send({ t: 'mark', x: Math.round(this.rig.look.x), z: Math.round(this.rig.look.z) });
+    else if (k === 'air') this.callAir();
     else if (k === 'lights') this.sound.ui('click');
     else if (k === 'ap' || k === 'he') this.sound.ui('switch');
     else if (k === 'debug') this.hud.toggleDebug();
+  }
+
+  /** The first press shows where the plane would shoot, the second one calls it. */
+  private callAir(): void {
+    if (this.over || !this.net.own) return;
+    if (!this.net.seat?.air) {
+      this.hud.notice('NO AIR SUPPORT LEFT', 'bad', 'one call for each match');
+      return;
+    }
+    this.sound.ui('radio');
+    if (this.airUntil < env.time.value) {
+      this.airUntil = env.time.value + 6;
+      return;
+    }
+    if (!this.airClear) {
+      this.hud.notice('TOO FAR AWAY', 'bad', 'aim at the ground or a tank');
+      return;
+    }
+    this.airUntil = 0;
+    this.link.send({ t: 'air', x: this.rig.look.x, z: this.rig.look.z });
+  }
+
+  /** Whether the plane can shoot at what the player looks at. */
+  get airClear(): boolean {
+    const { x, y, z } = this.rig.look;
+    return Math.hypot(x - this.drawn.x, z - this.drawn.z) < AIR_RANGE - 3 && Math.max(Math.abs(x), Math.abs(z)) < 283 && y < this.net.world.ground(x, z, y + 1) + 45;
   }
 
   // ---- every frame ----
@@ -564,6 +619,7 @@ export class Game {
     view.stage.focusDistance.value = clamp(rig.range, 5, 300);
     env.tank.value.set(this.drawn.x, this.drawn.y, this.drawn.z);
     this.sound.frame(dt, camera, this, this.own);
+    for (let i = this.planes.length - 1; i >= 0; i--) if (!this.planes[i]!.update(dt, net.viewTime)) this.planes.splice(i, 1);
     this.measureLag();
     for (let i = this.pings.length - 1; i >= 0; i--) if (this.pings[i]!.until < env.time.value) this.pings.splice(i, 1);
     hud.update(dt);
@@ -720,6 +776,7 @@ export class Game {
     for (const w of this.wrecks.values()) w.remove();
     this.actors.clear();
     this.wrecks.clear();
+    for (const p of this.planes.splice(0)) p.end();
     this.sound.quiet();
     this.hud.close();
     this.director.close();

@@ -202,6 +202,26 @@ function bombers(): Wave {
   return level(loop(filter(w, 'low', 260), 1), 0.6);
 }
 
+/** Seven barrels at 65 shells a second: a tearing growl, and its echo rolling away. */
+function gatling(): Wave {
+  const w = make(4.2);
+  const shot = decay(mix(filter(noise(0.06), 'band', 620, 0.5), tone(0.06, 150, 70, 'saw'), 0.7), 0.0008, 0.011);
+  for (let i = 0; i < 117; i++) mix(w, shot, pick(0.75, 1), i / 65 + pick(-0.0007, 0.0007));
+  mix(w, decay(filter(noise(2.4), 'low', 210), 0.05, 0.9), 0.9);
+  drive(w, 1.7);
+  const body = filter(w.slice(), 'low', 1500, 0.7, 700);
+  return level(echo(mix(body, w, 0.35), [[0.21, 0.4, 900], [0.47, 0.28, 600], [0.86, 0.2, 420], [1.35, 0.13, 300]]));
+}
+
+/** Two turbofans: a broad rush with a thin whine on top. */
+function turbofan(): Wave {
+  const w = filter(noise(5), 'low', 1700, 0.6);
+  mix(w, filter(noise(5), 'low', 240), 1.6);
+  mix(w, filter(noise(5), 'band', 2450, 9), 1.5);
+  mix(w, tone(5, 1230, 1230), 0.03);
+  return loop(level(w, 0.7));
+}
+
 function alarm(): Wave {
   const w = make(1.2);
   for (let i = 0; i < w.length; i++) {
@@ -317,7 +337,7 @@ export const RECIPES: Record<string, () => Wave> = {
   wind: () => wind(),
   siren: () => siren(),
   alarm: () => alarm(),
-  bell, bombers,
+  bell, bombers, gatling, turbofan,
   heartbeat,
   warn: () => beep(880, 0.13, 3),
   tick: () => beep(660, 0.07),

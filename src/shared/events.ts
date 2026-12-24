@@ -50,6 +50,8 @@ export interface SeatInfo {
   hits: number;
   /** Damage dealt to command tanks. */
   command: number;
+  /** Whether the air support can still be called. */
+  air: boolean;
 }
 
 export type GameEvent =
@@ -60,6 +62,8 @@ export type GameEvent =
   | { k: 'building'; id: number; state: number }
   | { k: 'boom'; x: number; y: number; z: number; size: number }
   | { k: 'smoke'; cloud: SmokeInfo }
+  | { k: 'air'; seat: number; team: Team; x: number; z: number; dx: number; dz: number }
+  | { k: 'round'; n: number; x: number; y: number; z: number; met: Met; kind: number; nx: number; ny: number; nz: number }
   | { k: 'wreck'; wreck: WreckInfo }
   | { k: 'unwreck'; id: number }
   | { k: 'kill'; victim: string; victimTeam: Team; cls: TankClass; by: string; byTeam: Team; rack: boolean }

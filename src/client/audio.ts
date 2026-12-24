@@ -398,6 +398,31 @@ export class Sound {
     s.start(c.currentTime + wait);
   }
 
+  /** The cannon of the plane, heard once its sound has come all the way. */
+  cannon(angle: number, dist: number): void {
+    this.distant('gatling', angle, 1.5, Math.min(dist / SPEED_OF_SOUND, 2.2));
+    this.spike = 1;
+  }
+
+  /** The plane passes: its place, and how fast it moves along the ground. */
+  plane(x: number, y: number, z: number, vx: number, vz: number): void {
+    const c = this.ctx;
+    if (!c || c.state !== 'running') return;
+    const d = Math.hypot(x - this.x, y - this.y, z - this.z) || 1;
+    // It is heard where it was a moment ago, higher while it comes and lower once it leaves.
+    const late = Math.min(d / SPEED_OF_SOUND, 2);
+    const [hx, hz] = [x - vx * late, z - vz * late];
+    const far = Math.hypot(hx - this.x, y - this.y, hz - this.z) || 1;
+    const leaving = ((hx - this.x) * vx + (hz - this.z) * vz) / far;
+    const rate = clamp(1 / (1 + leaving / SPEED_OF_SOUND), 0.65, 1.9);
+    this.hold('plane', 'turbofan', this.world, 1.5 / (1 + (far / 95) ** 1.6), rate, clamp(16000 / (1 + far / 120), 500, 16000), [hx, y, hz]);
+  }
+
+  planeGone(): void {
+    this.stop(this.loops.get('plane') ?? null);
+    this.loops.delete('plane');
+  }
+
   // ---- every frame ----
 
   frame(dt: number, camera: THREE.PerspectiveCamera, g: Game, own: Actor | null): void {

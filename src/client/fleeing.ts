@@ -20,7 +20,8 @@ import type { View } from './view.ts';
 let paint: THREE.MeshStandardNodeMaterial | null = null;
 const shapes = new Map<string, THREE.BufferGeometry>();
 
-function material(): THREE.MeshStandardNodeMaterial {
+/** Paint for vehicles that only the picture knows. */
+export function material(): THREE.MeshStandardNodeMaterial {
   if (paint) return paint;
   const m = new THREE.MeshStandardNodeMaterial();
   const c = attribute<'vec3'>('color', 'vec3');

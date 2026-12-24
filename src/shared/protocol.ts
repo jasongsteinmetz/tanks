@@ -8,7 +8,7 @@ import type { InputFrame } from './match.ts';
 import { clamp, TAU } from './math.ts';
 import type { Body } from './tank.ts';
 
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 const MSG_INPUT = 1;
 const MSG_STATE = 2;
 
@@ -42,6 +42,7 @@ export type ClientMessage =
   | { t: 'start' }
   | { t: 'say'; line: number }
   | { t: 'mark'; x: number; z: number }
+  | { t: 'air'; x: number; z: number }
   | { t: 'lag'; n: number };
 
 /** Everything a browser needs to join a match that may already be running. */

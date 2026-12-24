@@ -1,5 +1,5 @@
 // Plays an online match in several real Chrome pages, driven automatically, and compares what they saw.
-// Usage: node tools/match.mjs [--players=8] [--mode=versus|coop] [--map=village] [--seconds=60] [--rounds=1] [--query=delay=75&jitter=10&loss=1] [--late] [--drop] [--win] [--draw=0]
+// Usage: node tools/match.mjs [--players=8] [--mode=versus|coop] [--map=village] [--seconds=60] [--rounds=1] [--query=delay=75&jitter=10&loss=1] [--late] [--drop] [--air] [--win] [--draw=0]
 // With --url=https://the-site the pages play on a running server. Matches then last their full time.
 import { mkdirSync } from 'node:fs';
 import { rmSync } from 'node:fs';
@@ -19,6 +19,7 @@ const extra = flag('query', '');
 const draw = Number(flag('draw', 0));
 const late = args.includes('--late');
 const drop = args.includes('--drop');
+const air = args.includes('--air');
 const site = flag('url', '').replace(/\/$/, '');
 const win = args.includes('--win') && !site;
 mkdirSync('shots', { recursive: true });
@@ -133,6 +134,39 @@ try {
           await new Promise((done) => setTimeout(done, 900));
         }
       })();
+    }
+    if (air) {
+      // Everybody calls a plane onto the nearest enemy, twice; only the first call may count.
+      await first.waitForTimeout(6000);
+      const seen = await Promise.all(pages.map((p) => p.evaluate(async () => {
+        const g = window.tanks.game;
+        const n = g.net;
+        const rest = (ms) => new Promise((done) => setTimeout(done, ms));
+        const out = { air: 0, rounds: 0, planes: 0, first: 0, gap: 0 };
+        const { happen } = g;
+        g.happen = function (e) {
+          if (e.k === 'air') { out.air++; out.first = n.viewTime; }
+          if (e.k === 'round' && ++out.rounds === 1) out.gap = +(n.viewTime - out.first).toFixed(2);
+          return happen.call(this, e);
+        };
+        while (!n.own) await rest(200);
+        const near = [...n.remotes.values()].filter((r) => r.now.team !== n.team).map((r) => [Math.hypot(r.now.x - g.drawn.x, r.now.z - g.drawn.z), r.now]).sort((a, b) => a[0] - b[0])[0];
+        const share = near ? Math.min(1, 280 / near[0]) : 0;
+        const x = near ? g.drawn.x + (near[1].x - g.drawn.x) * share : g.drawn.x * 0.7;
+        const z = near ? g.drawn.z + (near[1].z - g.drawn.z) * share : g.drawn.z * 0.7;
+        g.link.send({ t: 'air', x, z });
+        g.link.send({ t: 'air', x, z });
+        await rest(1500);
+        out.planes = g.planes.length;
+        await rest(7000);
+        out.left = n.seat?.air;
+        g.happen = happen;
+        return out;
+      })));
+      for (const [i, s] of seen.entries()) {
+        console.log(`page ${i} air support: ${JSON.stringify(s)}`);
+        if (s.left !== false || s.air < 1 || s.air > pages.length) fail(`page ${i} saw the wrong number of planes`);
+      }
     }
     const until = Date.now() + (seconds + 30) * 1000;
     let peak = 0;

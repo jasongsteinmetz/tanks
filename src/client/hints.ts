@@ -29,6 +29,7 @@ const HINTS: Hint[] = [
   { id: 'mg', text: 'Hold  Space  for the machine gun, for light machines', doing: (g) => held(g, Btn.Mg), enough: 0.3 },
   { id: 'shells', text: '1  for armour piercing,  2  for high explosive against walls and light machines', doing: (g) => held(g, Btn.He), enough: 0.2 },
   { id: 'team', text: 'Q  marks a spot for your team,  C  for short messages', when: (g) => g.net.mode !== Mode.Solo, doing: (g) => g.pings.length > 0 || g.input.picking, enough: 0 },
+  { id: 'air', text: 'G  twice calls an A-10 to where you look, once in each match', when: (g) => g.net.seat?.air === true && g.target >= 0, doing: (g) => g.planes.length > 0, enough: 0 },
   { id: 'surge', text: 'Hold  Shift  for extra engine power', when: (g) => own(g).body.v > 4, doing: (g) => held(g, Btn.Surge), enough: 0.5 },
 ];
 

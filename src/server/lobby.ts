@@ -318,6 +318,9 @@ export class Hub {
       case 'mark':
         if (room?.session && c.seat) room.session.mark(c.seat, Number(msg.x), Number(msg.z));
         return;
+      case 'air':
+        if (room?.session && c.seat) room.session.air(c.seat, Number(msg.x), Number(msg.z));
+        return;
     }
   }
 

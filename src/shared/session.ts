@@ -1,6 +1,7 @@
 // Runs a match and decides what each player is told about it. The server and the
 // single-player worker both use this, so a browser cannot tell them apart.
 
+import { callAir } from './airstrike.ts';
 import { Btn, SNAPSHOT_EVERY, SPECS, TankClass, Team, TICK_RATE } from './config.ts';
 import { type GameEvent, SAY_LINES } from './events.ts';
 import { type InputFrame, Match, type MatchOptions, type Seat, type Tank } from './match.ts';
@@ -63,6 +64,11 @@ export class Session {
 
   mark(seat: Seat, x: number, z: number): void {
     if (Number.isFinite(x) && Number.isFinite(z)) this.toTeam(seat, { k: 'ping', seat: seat.id, x: clamp(x, -300, 300), z: clamp(z, -300, 300) });
+  }
+
+  /** Calls air support for a player. */
+  air(seat: Seat, x: number, z: number): void {
+    if (this.viewers.has(seat.id)) callAir(this.match, seat, x, z);
   }
 
   private toTeam(seat: Seat, e: GameEvent): void {
@@ -159,6 +165,8 @@ export class Session {
       case 'shell':
       case 'end':
         return e.owner === v.seat.tank?.id || within(e.x, e.z, 330);
+      case 'round':
+        return within(e.x, e.z, 420);
       case 'hit':
         return e.by === v.seat.tank?.id || e.target === v.seat.tank?.id || within(e.x, e.z, 200);
       case 'wake':

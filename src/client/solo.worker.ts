@@ -43,6 +43,9 @@ self.onmessage = (e: MessageEvent<ArrayBuffer | ClientMessage | WorkerCommand>) 
     case 'mark':
       if (session && seat) session.mark(seat, msg.x, msg.z);
       break;
+    case 'air':
+      if (session && seat && !paused) session.air(seat, msg.x, msg.z);
+      break;
   }
 };
 

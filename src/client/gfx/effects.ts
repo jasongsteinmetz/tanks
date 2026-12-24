@@ -292,6 +292,24 @@ export class Effects {
     if (wall) this.marks.spot(wall[1] > 0.7 ? Mark.Scorch : Mark.Hole, x, wall[1] > 0.7 ? ground : y, z, wall[0], wall[1], wall[2], 2.6 * size ** 0.6, 1);
   }
 
+  /** One shell from the cannon of a plane: a short flash and a tall spout of earth. */
+  cannonRound(x: number, y: number, z: number, water: boolean, wall: readonly [number, number, number] | null): void {
+    if (water) return this.splash(x, y, z, 2.2);
+    const p = this.particles;
+    const d = this.far(x, y, z);
+    const ground = this.world?.terrain(x, z) ?? 0;
+    const dust: Rgb = env.day.value ? [0.9, 0.72, 0.5] : [0.34, 0.31, 0.28];
+    this.lights.flash(x, y + 0.6, z, 0xffb060, 900, 26, 0.09);
+    p.add({ x, y: y + 0.3, z, life: 0.09, size: 1.3, grow: 3, look: Look.Flash, color: [6, 4, 2] });
+    for (let i = this.count(7, d); i > 0; i--) p.add({ x, y: y + 0.2, z, vx: spread(2.2), vy: rand(5, 15), vz: spread(2.2), drag: 1.9, fall: 3, life: rand(0.9, 2.2), size: 0.45, grow: rand(1.8, 3.4), look: Look.Dust, color: dust, alpha: 0.6, floor: ground - 0.3 });
+    // A cloud that hangs over the strip for a while.
+    for (let i = this.count(2, d); i > 0; i--) p.add({ x: x + spread(1.5), y: y + 0.8, z: z + spread(1.5), vx: spread(1.5), vy: rand(1, 3), vz: spread(1.5), drag: 0.9, life: rand(3.5, 6.5), size: 1.4, grow: rand(4, 6.5), look: Look.Dust, color: dust, alpha: 0.42, floor: ground - 0.3 });
+    for (let i = this.count(8, d); i > 0; i--) p.add({ x, y: y + 0.2, z, vx: spread(16), vy: rand(2, 12), vz: spread(16), drag: 1, fall: 11, life: rand(0.25, 0.9), size: 0.022, grow: 0.022, look: Look.Spark, color: HOT, floor: ground });
+    if (Math.random() < 0.6) this.marks.chunk(x, y + 0.3, z, spread(6), rand(3, 9), spread(6), rand(0.08, 0.24), ground, 0);
+    if (wall && wall[1] < 0.7) this.marks.spot(Mark.Hole, x, y, z, wall[0], wall[1], wall[2], 1.1, 1);
+    else this.marks.spot(Mark.Scorch, x, wall ? y : ground, z, 0, 1, 0, 1.5, 1);
+  }
+
   /** Glass that bursts out of a window. */
   glass(w: Broken): void {
     const d = this.far(w.x, w.y, w.z);

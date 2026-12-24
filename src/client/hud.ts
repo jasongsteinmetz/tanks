@@ -2,6 +2,7 @@
 
 import * as THREE from 'three/webgpu';
 import { Outcome } from '../shared/ballistics.ts';
+import { AIR_LONG, AIR_WIDE } from '../shared/airstrike.ts';
 import { COMMAND_TANKS, MATCH_SECONDS, Mode, overtimeOf, Part, Shell, SPECS, START_SMOKE, Team, VERSUS_TARGET } from '../shared/config.ts';
 import { type GameEvent, SAY_LINES, type SeatInfo } from '../shared/events.ts';
 import { clamp, saturate, wrapAngle } from '../shared/math.ts';
@@ -167,6 +168,7 @@ export class Hud {
     make('he', 'shell', mid);
     make('smoke', 'shell small', mid);
     make('mends', 'shell small', mid);
+    make('air', 'shell small', mid);
     const mg = make('mgBox', 'shell small', mid);
     mg.append('MG');
     const heat = el('div', 'heat');
@@ -381,6 +383,11 @@ export class Hud {
       cells.smoke!.flag('none', a.smoke === 0 || a.smokeWait > 0);
       cells.mends!.set(`E  REPAIR  ${a.mends}`);
       cells.mends!.flag('none', a.mends === 0 || a.repairWait > 0);
+      const flying = g.planes.some((o) => o.seat === net.seat?.id && o.t < 2);
+      const asking = g.airUntil > env.time.value;
+      cells.air!.set(flying ? 'A-10 INBOUND' : `G  A-10  ${net.seat?.air ? 1 : 0}`);
+      cells.air!.flag('none', !net.seat?.air && !flying);
+      cells.air!.flag('on', asking || flying);
       cells.mg!.style('transform', `scaleX(${a.mgHeat.toFixed(2)})`);
       cells.mgBox!.flag('none', a.mgHot);
       const full = spec.reload * (p & Part.Gun ? 1 / 0.6 : 1);
@@ -515,6 +522,18 @@ export class Hud {
       const s = net.seats.find((o) => o.id === q.seat);
       l.name.set(`${s?.name ?? ''}  ${Math.round(Math.hypot(q.x - here.x, q.z - here.z))} m`);
       this.place(l.at, p.set(q.x, q.y + 1.5, q.z), false);
+    }
+    if (g.airUntil > env.time.value) {
+      const l = this.label('air', 'ammo');
+      l.name.set(g.airClear ? `A-10 HERE?  ${Math.round(Math.hypot(g.rig.look.x - here.x, g.rig.look.z - here.z))} m  ·  G TO CALL` : 'TOO FAR FOR THE A-10');
+      this.place(l.at, p.copy(g.rig.look).setY(g.rig.look.y + 1.6), false);
+    }
+    for (const o of g.planes) {
+      if (o.t > 1.8 || (o.team !== net.team && Math.hypot(o.x - here.x, o.z - here.z) > 60)) continue;
+      const l = this.label(`a${o.seat}`, 'ping');
+      l.root.style.color = TEAM_CSS[2];
+      l.name.set(o.t < 0 ? `A-10  ${Math.ceil(-o.t)} s` : 'A-10 GUNS');
+      this.place(l.at, p.set(o.x, o.y + 5, o.z), false);
     }
     net.world.supplies.forEach((s, i) => {
       const d = Math.hypot(s.x - here.x, s.z - here.z);
@@ -695,6 +714,25 @@ export class Hud {
         c.arc(0, 0, 6 + ((env.time.value * 16) % 16), 0, 7);
         c.stroke();
       });
+    }
+    // The strip that a plane is about to shoot at, or would shoot at.
+    const strip = (x: number, z: number, dx: number, dz: number, color: string): void => {
+      c.save();
+      c.translate(x, z);
+      c.rotate(-Math.atan2(dx, dz));
+      c.fillStyle = c.strokeStyle = color;
+      c.lineWidth = 2 / k;
+      c.globalAlpha = 0.35;
+      c.fillRect(-AIR_WIDE - 2, -AIR_LONG, AIR_WIDE * 2 + 4, AIR_LONG * 2);
+      c.globalAlpha = 1;
+      c.strokeRect(-AIR_WIDE - 2, -AIR_LONG, AIR_WIDE * 2 + 4, AIR_LONG * 2);
+      c.restore();
+    };
+    for (const o of g.planes) if (o.t < 2 && (o.team === net.team || Math.hypot(o.x - g.drawn.x, o.z - g.drawn.z) < 60)) strip(o.x, o.z, o.dx, o.dz, '#ff4a2e');
+    if (g.airUntil > env.time.value && g.airClear) {
+      const [ax, az] = [g.rig.look.x - g.drawn.x, g.rig.look.z - g.drawn.z];
+      const far = Math.hypot(ax, az) || 1;
+      strip(g.rig.look.x, g.rig.look.z, ax / far, az / far, '#ffe14a');
     }
     /** A tank from above, with its gun where it points. */
     const tank = (x: number, z: number, yaw: number, turret: number, color: string, big: boolean): void => {
