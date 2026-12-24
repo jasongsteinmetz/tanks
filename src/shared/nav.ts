@@ -1,10 +1,9 @@
 // Route finding for machines and computer-controlled players on a coarse grid.
 
 import { clamp } from './math.ts';
-import { HALF, RULES, type Solid, type World } from './world.ts';
+import { RULES, type Solid, type World } from './world.ts';
 
 const CELL = 4;
-const N = Math.ceil((HALF * 2) / CELL);
 const BLOCKED = 255;
 const MARGIN = 2.1;
 
@@ -13,32 +12,49 @@ export interface Point {
   z: number;
 }
 
-const cell = (v: number): number => clamp(Math.floor((v + HALF) / CELL), 0, N - 1);
-const centre = (i: number): number => (i + 0.5) * CELL - HALF;
-
 export class Nav {
   private readonly world: World;
+  private readonly half: number;
+  /** Cells along one side. */
+  private readonly n: number;
   /** Cost of standing in each cell, or BLOCKED. */
-  private readonly cost = new Uint8Array(N * N);
-  private readonly wreck = new Uint8Array(N * N);
-  private readonly g = new Float32Array(N * N);
-  private readonly from = new Int32Array(N * N);
-  private readonly mark = new Int32Array(N * N);
-  private readonly closed = new Int32Array(N * N);
+  private cost = new Uint8Array(0);
+  private wreck = new Uint8Array(0);
+  private g = new Float32Array(0);
+  private from = new Int32Array(0);
+  private mark = new Int32Array(0);
+  private closed = new Int32Array(0);
   private run = 0;
   private heap: number[] = [];
   private heapF: number[] = [];
 
   constructor(world: World) {
     this.world = world;
-    this.rebuild(0, 0, HALF);
+    this.half = world.half;
+    this.n = Math.ceil((this.half * 2) / CELL);
+    const all = this.n * this.n;
+    this.cost = new Uint8Array(all);
+    this.wreck = new Uint8Array(all);
+    this.g = new Float32Array(all);
+    this.from = new Int32Array(all);
+    this.mark = new Int32Array(all);
+    this.closed = new Int32Array(all);
+    this.rebuild(0, 0, this.half);
+  }
+
+  private cell(v: number): number {
+    return clamp(Math.floor((v + this.half) / CELL), 0, this.n - 1);
+  }
+
+  private centre(i: number): number {
+    return (i + 0.5) * CELL - this.half;
   }
 
   /** Recomputes the cells around a point, for example after a building falls. */
   rebuild(x: number, z: number, r: number): void {
-    const i1 = cell(x + r);
-    const j1 = cell(z + r);
-    for (let j = cell(z - r); j <= j1; j++) for (let i = cell(x - r); i <= i1; i++) this.cost[j * N + i] = this.measure(centre(i), centre(j));
+    const i1 = this.cell(x + r);
+    const j1 = this.cell(z + r);
+    for (let j = this.cell(z - r); j <= j1; j++) for (let i = this.cell(x - r); i <= i1; i++) this.cost[j * this.n + i] = this.measure(this.centre(i), this.centre(j));
   }
 
   private measure(x: number, z: number): number {
@@ -62,27 +78,27 @@ export class Nav {
 
   /** Makes routes avoid a wreck, or stops them avoiding it. */
   setWreck(x: number, z: number, present: boolean): void {
-    for (let j = cell(z - 3); j <= cell(z + 3); j++) for (let i = cell(x - 3); i <= cell(x + 3); i++) this.wreck[j * N + i] = present ? 25 : 0;
+    for (let j = this.cell(z - 3); j <= this.cell(z + 3); j++) for (let i = this.cell(x - 3); i <= this.cell(x + 3); i++) this.wreck[j * this.n + i] = present ? 25 : 0;
   }
 
   open(x: number, z: number): boolean {
-    return this.cost[cell(z) * N + cell(x)] !== BLOCKED;
+    return this.cost[this.cell(z) * this.n + this.cell(x)] !== BLOCKED;
   }
 
   /** Nearest open spot to a point. */
   snap(x: number, z: number): Point {
-    const ci = cell(x);
-    const cj = cell(z);
+    const ci = this.cell(x);
+    const cj = this.cell(z);
     for (let r = 0; r < 12; r++) {
       let best: Point | null = null;
       let bestD = Infinity;
-      for (let j = Math.max(0, cj - r); j <= Math.min(N - 1, cj + r); j++) {
-        for (let i = Math.max(0, ci - r); i <= Math.min(N - 1, ci + r); i++) {
-          if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || this.cost[j * N + i] === BLOCKED) continue;
-          const d = (centre(i) - x) ** 2 + (centre(j) - z) ** 2;
+      for (let j = Math.max(0, cj - r); j <= Math.min(this.n - 1, cj + r); j++) {
+        for (let i = Math.max(0, ci - r); i <= Math.min(this.n - 1, ci + r); i++) {
+          if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || this.cost[j * this.n + i] === BLOCKED) continue;
+          const d = (this.centre(i) - x) ** 2 + (this.centre(j) - z) ** 2;
           if (d < bestD) {
             bestD = d;
-            best = { x: centre(i), z: centre(j) };
+            best = { x: this.centre(i), z: this.centre(j) };
           }
         }
       }
@@ -95,14 +111,14 @@ export class Nav {
   path(ax: number, az: number, bx: number, bz: number): Point[] {
     const a = this.snap(ax, az);
     const b = this.snap(bx, bz);
-    const start = cell(a.z) * N + cell(a.x);
-    const goal = cell(b.z) * N + cell(b.x);
-    const gi = goal % N;
-    const gj = (goal / N) | 0;
+    const start = this.cell(a.z) * this.n + this.cell(a.x);
+    const goal = this.cell(b.z) * this.n + this.cell(b.x);
+    const gi = goal % this.n;
+    const gj = (goal / this.n) | 0;
     const run = ++this.run;
     const estimate = (n: number): number => {
-      const di = Math.abs((n % N) - gi);
-      const dj = Math.abs(((n / N) | 0) - gj);
+      const di = Math.abs((n % this.n) - gi);
+      const dj = Math.abs(((n / this.n) | 0) - gj);
       return Math.max(di, dj) + 0.414 * Math.min(di, dj);
     };
     this.heap.length = 0;
@@ -116,19 +132,19 @@ export class Nav {
       if (n === goal) return this.trace(goal);
       if (this.closed[n] === run) continue;
       this.closed[n] = run;
-      const i = n % N;
-      const j = (n / N) | 0;
+      const i = n % this.n;
+      const j = (n / this.n) | 0;
       for (let dj = -1; dj <= 1; dj++) {
         for (let di = -1; di <= 1; di++) {
           if (!di && !dj) continue;
           const ni = i + di;
           const nj = j + dj;
-          if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue;
-          const m = nj * N + ni;
+          if (ni < 0 || nj < 0 || ni >= this.n || nj >= this.n) continue;
+          const m = nj * this.n + ni;
           const c = this.cost[m]!;
           if (c === BLOCKED || this.closed[m] === run) continue;
           // Never cut across the corner of a building.
-          if (di && dj && (this.cost[j * N + ni] === BLOCKED || this.cost[nj * N + i] === BLOCKED)) continue;
+          if (di && dj && (this.cost[j * this.n + ni] === BLOCKED || this.cost[nj * this.n + i] === BLOCKED)) continue;
           const g = this.g[n]! + (di && dj ? 1.414 : 1) * (c + this.wreck[m]!);
           if (this.mark[m] === run && g >= this.g[m]!) continue;
           this.mark[m] = run;
@@ -151,7 +167,7 @@ export class Nav {
       const prev = cells[k - 1];
       const next = cells[k + 1];
       if (prev !== undefined && next !== undefined && cells[k]! - prev === next - cells[k]!) continue;
-      out.push({ x: centre(cells[k]! % N), z: centre((cells[k]! / N) | 0) });
+      out.push({ x: this.centre(cells[k]! % this.n), z: this.centre((cells[k]! / this.n) | 0) });
     }
     return out;
   }

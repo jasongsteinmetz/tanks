@@ -19,10 +19,11 @@ import { Beams, markerMaterial, markerShape, Supply, supplyShapes } from './gfx/
 import { Rain } from './gfx/rain.ts';
 import { TankMaterials, TankModel } from './gfx/tankmodel.ts';
 import { makeSurfaces, type Surfaces } from './gfx/textures.ts';
+import { Town } from './gfx/town.ts';
 import { Village } from './gfx/village.ts';
 
 /** What draws each map. */
-const SCENES = { [MapId.City]: City, [MapId.Village]: Village, [MapId.Desert]: Desert } as const;
+const SCENES = { [MapId.City]: City, [MapId.Village]: Village, [MapId.Desert]: Desert, [MapId.Rothenburg]: Town } as const;
 
 export class View {
   readonly stage: Stage;
@@ -110,8 +111,8 @@ export class View {
     this.city?.dispose();
     this.lights.sources.clear();
     this.lights.beams.clear();
-    this.stage.setDay(world.map === MapId.Desert);
-    this.rain.mesh.visible = world.map !== MapId.Desert;
+    this.stage.setSky(world.plan.sky);
+    this.rain.mesh.visible = world.plan.sky === 'storm';
     this.city = new SCENES[world.map](world, this.surfaces, this.lights);
     this.sky.surround(world.map);
     this.stage.scene.add(this.city.group);

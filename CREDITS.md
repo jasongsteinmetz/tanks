@@ -37,3 +37,10 @@ while building and testing.
 
 The landing page in `site` uses the typefaces [Barlow and Barlow Condensed](https://github.com/jpt/barlow)
 by Jeremy Tribby, under the SIL Open Font License (`site/fonts/OFL.txt`).
+
+## Map data
+
+The plan of the Rothenburg map is made from data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
+available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL).
+`src/shared/rothenburgdata.ts` is a derived database and is available under the same license.
+`tools/osm.mjs` made it from an extract of the area 49.3725 to 49.3825 north, 10.1720 to 10.1865 east.

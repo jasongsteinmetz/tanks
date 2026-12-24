@@ -6,6 +6,7 @@ import * as THREE from 'three/webgpu';
 import {
   attribute, cos, cross, dot, exp, float, Fn, fract, If, int, ivec2, max, min, mix, normalLocal, positionLocal, saturate, sin, smoothstep, sqrt, textureLoad, varying, vec3,
 } from 'three/tsl';
+import { bytes, counts, floats, signed } from './grow.ts';
 import { env } from './env.ts';
 
 /** A tower loses parts like other buildings, and then falls over to one side. */
@@ -220,15 +221,8 @@ const CHUNK = 100;
 /** Small parts are only drawn nearby, so their tiles are smaller. */
 const NEAR_CHUNK = 50;
 
-interface Bin {
-  near: boolean;
-  position: number[];
-  normal: number[];
-  color: number[];
-  surf: number[];
-  piv: number[];
-  index: number[];
-}
+const emptyBin = (near: boolean) => ({ near, position: floats(), normal: signed(), color: bytes(), surf: bytes(), piv: floats(), index: counts() });
+type Bin = ReturnType<typeof emptyBin>;
 
 /** Corners and triangles of one part of a template. */
 interface Share {
@@ -334,7 +328,7 @@ export class PieceBins {
     const size = near ? NEAR_CHUNK : CHUNK;
     const key = `${near},${Math.floor(foot.x / size)},${Math.floor(foot.z / size)}`;
     let bin = this.bins.get(key);
-    if (!bin) this.bins.set(key, (bin = { near, position: [], normal: [], color: [], surf: [], piv: [], index: [] }));
+    if (!bin) this.bins.set(key, (bin = emptyBin(near)));
     const g = t.geometry;
     const pos = g.getAttribute('position');
     const nor = g.getAttribute('normal');
@@ -343,7 +337,8 @@ export class PieceBins {
     const pvt = g.getAttribute('pivot');
     const blk = g.getAttribute('blink');
     const first = bin.position.length / 3;
-    for (const k of share.index) bin.index.push(first + k);
+    const list = bin.index.room(share.index.length);
+    share.index.forEach((k, i) => (list.data[list.at + i] = first + k));
     c.copy(foot);
     let last = -1;
     let part = rnd;
@@ -372,12 +367,12 @@ export class PieceBins {
     const out = { large: [] as THREE.Mesh[], near: [] as THREE.Mesh[] };
     for (const b of this.bins.values()) {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b.position), 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b.normal), 4, true));
-      g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(b.color), 4, true));
-      g.setAttribute('surf', new THREE.BufferAttribute(new Uint8Array(b.surf), 4, true));
-      g.setAttribute('piv', new THREE.BufferAttribute(new Float32Array(b.piv), 4));
-      g.setIndex(new THREE.BufferAttribute(new Uint32Array(b.index), 1));
+      g.setAttribute('position', new THREE.BufferAttribute(b.position.done(), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(b.normal.done(), 4, true));
+      g.setAttribute('color', new THREE.BufferAttribute(b.color.done(), 4, true));
+      g.setAttribute('surf', new THREE.BufferAttribute(b.surf.done(), 4, true));
+      g.setAttribute('piv', new THREE.BufferAttribute(b.piv.done(), 4));
+      g.setIndex(new THREE.BufferAttribute(b.index.done(), 1));
       g.computeBoundingSphere();
       // Broken pieces may lie outside the tile.
       g.boundingSphere!.radius += 12;

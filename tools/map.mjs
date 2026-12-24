@@ -2,11 +2,12 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import { mapOf } from '../src/shared/maps.ts';
-import { World, HALF, Kind, within } from '../src/shared/world.ts';
+import { World, Kind, within } from '../src/shared/world.ts';
 
 const seed = Number(process.argv[2] ?? 1);
 const file = process.argv[3] ?? 'shots/map.png';
 const w = new World(seed, mapOf(process.argv[4]));
+const HALF = w.half;
 const covers = { runway: [120, 118, 112], pad: [110, 104, 94], oil: [14, 12, 10], salt: [190, 184, 170], square: [92, 88, 82], yard: [70, 60, 46], plough: [58, 42, 30], stubble: [84, 76, 44], orchard: [44, 66, 36], wood: [22, 44, 28], grave: [60, 70, 60] };
 const ways = { asphalt: [60, 60, 64], cobble: [104, 100, 96], dirt: [84, 66, 48], rail: [60, 60, 70] };
 // Distance to the edge of the nearest winding street, for the whole picture at once.

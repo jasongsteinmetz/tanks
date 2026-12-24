@@ -428,7 +428,7 @@ function armourMaterial(s: Surfaces, cloaked: boolean): THREE.MeshStandardNodeMa
   // In the desert the same tanks wear sand paint. Lamps and team colours keep theirs.
   const own = attribute<'vec3'>('color', 'vec3');
   const pale = own.dot(vec3(0.3, 0.5, 0.2)).mul(vec3(4.3, 3.3, 2.1));
-  const base = mix(own, pale, env.day.mul(step(surf.z, 0.05)).mul(0.88));
+  const base = mix(own, pale, env.sand.mul(step(surf.z, 0.05)).mul(0.88));
   const p = varying(positionLocal);
   const n = varying(normalLocal);
   // Pick the flattest projection, which avoids stretched texture on any side.
@@ -451,7 +451,7 @@ function armourMaterial(s: Surfaces, cloaked: boolean): THREE.MeshStandardNodeMa
   const painted = base.mul(grime).mul(mix(1, 0.72, wet));
   const stained = mix(painted, vec3(0.05, 0.028, 0.016), runs.mul(surf.y.greaterThan(0.2).select(0.45, 0.1)));
   const chipped = mix(stained, vec3(0.2, 0.19, 0.18), chips.mul(surf.y.greaterThan(0.2).select(0.55, 0.1)));
-  const soiled = mix(chipped, mix(vec3(0.055, 0.043, 0.03), vec3(0.4, 0.305, 0.19), env.day), mud);
+  const soiled = mix(chipped, mix(vec3(0.055, 0.043, 0.03), vec3(0.4, 0.305, 0.19), env.sand), mud);
   const char = mix(soiled, vec3(0.012, 0.011, 0.01).add(tone.g.mul(0.02)), burnt);
   mat.colorNode = char;
   mat.roughnessNode = mix(mix(surf.x.mul(0.74).add(fine.a.mul(0.18)), 0.32, chips.mul(0.5)), 0.12, wet.mul(0.75)).add(mud.mul(0.18)).clamp(0.05, 1);

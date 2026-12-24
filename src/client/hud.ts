@@ -632,7 +632,7 @@ export class Hud {
     c.scale(-k, -k);
     c.translate(-g.drawn.x, -g.drawn.z);
     c.imageSmoothingEnabled = true;
-    c.drawImage(this.chart.canvas, -300, -300, 600, 600);
+    c.drawImage(this.chart.canvas, -this.chart.half, -this.chart.half, this.chart.half * 2, this.chart.half * 2);
     // What the player can see from here.
     const sight = c.createRadialGradient(g.drawn.x, g.drawn.z, 6, g.drawn.x, g.drawn.z, 95);
     sight.addColorStop(0, 'rgba(255,246,214,.4)');

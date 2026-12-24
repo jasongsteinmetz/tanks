@@ -66,7 +66,7 @@ export class Director {
     // After a long gap the missed events are left out.
     if (this.last === null || time - this.last > 3 || time < this.last - 1) this.last = time;
     if (time > this.last) {
-      if (this.world.map !== MapId.Desert) this.due(1, 11, 9, (_, r) => this.lightning(r));
+      if (this.world.plan.sky === 'storm') this.due(1, 11, 9, (_, r) => this.lightning(r));
       this.due(2, 10, 5, (_, r) => this.farBlast(r));
       this.due(3, 90, 12, (n, r) => n > 0 && this.nuke(r));
       this.due(4, 29, 14, (_, r) => this.rockets(r));
@@ -234,14 +234,14 @@ export class Director {
     const at = camera?.position;
     let ways: (Road | Path)[];
     if (this.world.map !== MapId.City) {
-      ways = this.world.paths.filter((p) => p.surface === 'cobble' || p.surface === 'asphalt');
+      ways = this.world.paths.filter((p) => (p.surface === 'cobble' || p.surface === 'asphalt') && p.points.length > 40);
       if (at) ways = ways.filter((p) => 'points' in p && p.points.some(([x, z]) => Math.hypot(x - at.x, z - at.z) < 25));
     } else {
       ways = this.world.roads.filter((o) => o.half >= 7);
       if (at) ways = ways.filter((o) => 'at' in o && Math.abs((o.vertical ? at.x : at.z) - o.at) < 25);
     }
     const way = ways[r.int(Math.max(1, ways.length))];
-    const [even, odd] = this.world.map === MapId.Village ? (['oldcar', 'lorry'] as const) : this.world.map === MapId.Desert ? (['car', 'truck'] as const) : (['car', 'police'] as const);
+    const [even, odd] = this.world.map === MapId.Village || this.world.map === MapId.Rothenburg ? (['oldcar', 'lorry'] as const) : this.world.map === MapId.Desert ? (['car', 'truck'] as const) : (['car', 'police'] as const);
     if (way) this.fleeing = new Fleeing(this.view, this.sound, this.world, way, n % 2 === 0 ? even : odd, r, at);
   }
 

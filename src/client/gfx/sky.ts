@@ -6,6 +6,7 @@ import {
 } from 'three/tsl';
 import { MapId } from '../../shared/config.ts';
 import { Rng } from '../../shared/math.ts';
+import { MAPS } from '../../shared/maps.ts';
 import { HALF } from '../../shared/world.ts';
 import { env } from './env.ts';
 import type { Surfaces } from './textures.ts';
@@ -72,16 +73,17 @@ export class Sky {
   /** Shows what lies beyond the edge of a map. */
   surround(map: MapId): void {
     this.horizon?.removeFromParent();
-    this.horizon = this.made.get(map) ?? (map === MapId.Village ? this.hills() : map === MapId.Desert ? this.dunes() : this.skyline());
+    this.horizon = this.made.get(map) ?? (map === MapId.Village || map === MapId.Rothenburg ? this.hills(Math.max(1, (MAPS[map]!.half * 1.42 + 40) / 470)) : map === MapId.Desert ? this.dunes() : this.skyline());
     this.made.set(map, this.horizon);
     this.group.add(this.horizon);
   }
 
   /** Wooded hills in three rows. */
-  private hills(): THREE.Mesh {
+  private hills(scale: number): THREE.Mesh {
     const pos: number[] = [];
     const rng = new Rng(4343);
-    for (const [r, low, high, tree, step] of [[470, 16, 38, 7, 2.6], [660, 34, 74, 7, 4], [960, 60, 128, 8, 6]] as const) {
+    for (const [near, low, high, tree, step] of [[470, 16, 38, 7, 2.6], [660, 34, 74, 7, 4], [960, 60, 128, 8, 6]] as const) {
+      const r = near * scale;
       const n = Math.round((Math.PI * 2 * r) / step);
       const shift = rng.range(0, 6);
       const top = (i: number): number => {
