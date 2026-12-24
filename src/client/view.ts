@@ -113,6 +113,10 @@ export class View {
       return this.city;
     }
     this.city?.dispose();
+    // Let go of the old map first, so that two of them never have to fit into memory.
+    this.city = null;
+    this.signs = null;
+    this.survivors = null;
     this.lights.sources.clear();
     this.lights.beams.clear();
     this.air = world.sky;
