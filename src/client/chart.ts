@@ -1,12 +1,11 @@
 // The map in the corner and the large one, drawn like a printed military map: relief, contour lines, a grid of
 // 100 metres, woods, water, roads with their edges, and houses that turn into ruins.
 
-import { RIVER } from '../shared/city.ts';
 import { MapId } from '../shared/config.ts';
 import { lookOf } from '../shared/lots.ts';
 import { isPlace, points } from '../shared/place.ts';
 import { STREAM_LINE } from '../shared/village.ts';
-import { Kind, type Patch, Style, type World, type Zone } from '../shared/world.ts';
+import { Kind, type Patch, Style, type World } from '../shared/world.ts';
 
 /** Metres between two points of the relief, and between two contour lines. */
 const STEP = 3;
@@ -16,12 +15,10 @@ const INK = '#2a241b';
 const COVER: Record<Patch['cover'], string> = {
   square: '#b9ae97', yard: '#ab9d80', plough: '#a08d6b', stubble: '#b3a26f', orchard: '#93a072', wood: '#74895a', grave: '#a3a78c', runway: '#cfc8b6', pad: '#c2b9a4', oil: '#3b332b', salt: '#d9d2bf',
 };
-const GREEN: readonly Zone[] = ['H', 'P', 'p'];
 /** Large things that stand about and would be on a good map. */
 const STORES: ReadonlySet<Kind> = new Set<Kind>([Kind.Freight, Kind.Container, Kind.Tanker]);
 
 /** One endless dash, for streets that end straight at the river. */
-const SQUARE = [1200];
 
 type Line = readonly (readonly [number, number])[];
 
@@ -90,10 +87,6 @@ export class Chart {
     const { c, w } = this;
     c.fillStyle = w.map === MapId.Village || w.map === MapId.Rothenburg ? '#a9a983' : w.map === MapId.Desert ? '#cdb588' : '#b0a78f';
     c.fillRect(-this.half, -this.half, this.half * 2, this.half * 2);
-    for (const b of w.blocks) {
-      c.fillStyle = GREEN.includes(b.zone) ? '#98a274' : '#b8ad95';
-      c.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
-    }
     for (const p of w.patches) turned(c, p, () => {
       if (p.cover === 'oil' || p.cover === 'salt') {
         c.fillStyle = COVER[p.cover];
@@ -115,11 +108,7 @@ export class Chart {
       }
       c.stroke();
     });
-    if (w.map === MapId.City) {
-      c.fillStyle = '#5f8a9c';
-      c.fillRect(-this.half, RIVER.z0, this.half * 2, RIVER.z1 - RIVER.z0);
-      for (const z of [RIVER.z0, RIVER.z1]) this.line([[-this.half, z], [this.half, z]], '#2f5566', 1);
-    } else if (isPlace(w.plan)) {
+    if (isPlace(w.plan)) {
       const { data } = w.plan.land();
       const shape = (v: readonly number[], fill: string): void => {
         c.fillStyle = fill;
@@ -168,10 +157,8 @@ export class Chart {
     c.strokeStyle = 'rgba(116,74,36,.6)';
     c.lineWidth = 0.55;
     c.beginPath();
-    const wet = (z: number): boolean => w.map === MapId.City && z > RIVER.z0 - 6 && z < RIVER.z1 + 3;
     for (let j = 0; j < n - 1; j++) {
       const z = j * STEP - this.half;
-      if (wet(z)) continue;
       for (let i = 0; i < n - 1; i++) {
         const x = i * STEP - this.half;
         if (built(x, z)) continue;
@@ -212,13 +199,8 @@ export class Chart {
   private ways(): void {
     const { c, w } = this;
     const paved = w.paths.filter((p) => p.surface !== 'rail');
-    const streets: { points: Line; half: number }[] = w.roads.map((r) => ({
-      points: r.vertical ? [[r.at, r.from], [r.at, r.to]] : [[r.from, r.at], [r.to, r.at]], half: r.half,
-    }));
     for (const p of paved) this.line(p.points, 'rgba(58,46,32,.85)', p.half * 2 + 1.4, p.surface === 'dirt' ? [5, 2] : []);
-    for (const s of streets) this.line(s.points, 'rgba(58,46,32,.85)', s.half * 2 + 1.4, SQUARE);
     for (const p of paved) this.line(p.points, p.surface !== 'dirt' ? '#e2d5b0' : '#cbb88c', p.half * 2);
-    for (const s of streets) this.line(s.points, '#e2d5b0', s.half * 2, SQUARE);
     for (const p of w.paths) if (p.surface === 'rail') {
       this.line(p.points, INK, 3);
       this.line(p.points, '#e6dcc0', 1.8, [4, 4]);

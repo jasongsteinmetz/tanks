@@ -389,17 +389,6 @@ export class Effects {
     }
   }
 
-  /** Dust and water swept past the camera by a far-off blast. */
-  shockFront(cx: number, cz: number, dx: number, dz: number): void {
-    for (let i = 0; i < 150 * this.amount; i++) {
-      const x = cx - dx * rand(10, 60) + spread(38);
-      const z = cz - dz * rand(10, 60) + spread(38);
-      const y = this.world?.terrain(x, z) ?? 0;
-      const v = rand(22, 38);
-      this.particles.add({ x, y: y + rand(0.2, 3), z, vx: dx * v, vy: rand(0, 2.4), vz: dz * v, drag: 0.45, life: rand(1.6, 3.4), size: rand(0.5, 1.4), grow: rand(2.6, 5.5), look: i % 3 ? Look.Dust : Look.Water, color: i % 3 ? DUST : [1.1, 1.15, 1.25], alpha: 0.3, floor: y - 0.5, wait: rand(0, 1.5) });
-    }
-  }
-
   // ---- lasting things ----
 
   /** Starts a fire. Ends at `until` in effect time. */

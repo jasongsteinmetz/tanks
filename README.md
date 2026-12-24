@@ -1,6 +1,6 @@
 # Tanks
 
-Tank combat in a dark, burning city, a ruined German village, the desert by day or the old town of
+Tank combat in downtown Tampa, a ruined German village, the desert by day or the old town of
 Rothenburg, played in the browser. Drive
 alone against the machines, together with up to three friends, or in two teams of four.
 
@@ -25,7 +25,6 @@ tested in Chrome only.
 
 Four maps, each different for every match and playable in all modes:
 
-- **City**: a grid of streets with a river, a highway on pillars, shops, offices and parks.
 - **German village**: Krähenfurt, a made-up place in 1945. Half-timbered houses along winding
   lanes, a market square, a church whose tower can be brought down, a stream with a bridge and
   fords, farms, fields and a small railway halt.
@@ -42,7 +41,7 @@ Four maps, each different for every match and playable in all modes:
   from the template pictures. The smaller buildings fall, the towers do not.
 
 Every map can be played by day, at dusk or at night, in clear weather, under clouds, in rain, a
-thunderstorm or fog. The city and the German maps can also have snow, and the desert a dust storm.
+thunderstorm or fog. The German maps can also have snow, and the desert a dust storm.
 Tampa has neither.
 Fog, snow and dust shorten how far everybody sees, the computer's tanks included.
 
@@ -130,7 +129,7 @@ Lobbies and matches live in memory only. There is no database and there are no a
 
 Open the page with `?debug` for a panel that jumps to scenes, starts events, shows frame
 times and imitates a bad connection. `q=0` to `q=3` sets the graphics, `gl` forces WebGL 2,
-`map=city`, `map=village` or `map=desert` picks the map and `seed=7` its variant.
+`map=village`, `desert`, `rothenburg` or `tampa` picks the map and `seed=7` its variant.
 `time=day`, `dusk` or `night` and `weather=clear`, `cloudy`, `rain`, `thunderstorm`, `fog`, `snow` or `dust` pick the sky.
 
 `src/shared` holds the rules that the server, the solo game and the browser's prediction all
@@ -201,8 +200,7 @@ On an ordinary desktop processor:
 | Co-op, 4 players | 0.23 ms | 0.9 % of a core | 3.9 KB/s |
 | Versus, 8 players | 0.34 ms | 1.4 % of a core | 4.1 KB/s |
 
-- The village costs the server about as much as the city: 0.20 ms (co-op) and 0.28 ms (versus)
-  against 0.14 and 0.26 ms, measured one after the other, with 5.4 KB/s for each player.
+- The village takes 0.20 ms (co-op) and 0.28 ms (versus), with 5.4 KB/s for each player.
 - On the real server (1 processor, 1 GB), a versus match with eight connected players who did
   not touch the controls took 1.1 ms per step, 6 % of the processor, 89 MB of memory and
   2.6 to 4.5 KB/s for each player. No step came late.
@@ -220,7 +218,7 @@ On an ordinary desktop processor:
   to be checked. `?debug` shows the frame time. The game lowers its resolution by itself when
   frames take too long, and quality can be changed in the settings.
 - Guns, blasts, engine, tracks and weather come from CC0 recordings listed in `CREDITS.md`; music, radio and signals are computed.
-- The village uses the sounds of the city, so carts, haystacks and the falling church tower
+- The village uses the sounds of modern maps, so carts, haystacks and the falling church tower
   have no sounds of their own yet.
 - There is no touch or gamepad control.
 - Lobbies and matches end when the server restarts.

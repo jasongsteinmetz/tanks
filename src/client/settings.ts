@@ -17,6 +17,8 @@ export interface Settings {
   /** Time of day and weather last chosen for each map, by its short name. */
   skies: Record<string, Sky>;
   /** Lower the resolution by itself when frames take too long. */
+  /** Which list of maps the number above belongs to. */
+  edition: number;
   auto: boolean;
   volume: number;
   music: number;
@@ -27,7 +29,7 @@ export interface Settings {
 }
 
 const KEY = 'tanks.settings';
-const defaults: Settings = { name: '', quality: 2, level: Level.Normal, mates: 0, map: MapId.City, skies: {}, auto: true, volume: 0.8, music: 0.6, sensitivity: 1, invert: false, shake: 1, calmFlashes: false };
+const defaults: Settings = { name: '', quality: 2, level: Level.Normal, mates: 0, map: MapId.Village, edition: 2, skies: {}, auto: true, volume: 0.8, music: 0.6, sensitivity: 1, invert: false, shake: 1, calmFlashes: false };
 
 function read(): Settings {
   try {
@@ -35,6 +37,8 @@ function read(): Settings {
     const out = { ...defaults };
     for (const k of Object.keys(defaults) as (keyof Settings)[]) if (typeof saved[k] === typeof defaults[k]) (out as Record<string, unknown>)[k] = saved[k];
     out.skies = { ...out.skies };
+    // The first list began with a city that is gone.
+    if (saved.map !== undefined && saved.edition !== 2) Object.assign(out, { map: Math.max(0, out.map - 1), edition: 2 });
     return out;
   } catch {
     return { ...defaults };

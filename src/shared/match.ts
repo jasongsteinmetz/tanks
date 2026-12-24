@@ -102,7 +102,7 @@ export interface SupplyState {
 
 export interface MatchOptions {
   seed: number;
-  /** The city when left out. */
+  /** The village when left out. */
   map?: MapId | Plan;
   /** Time of day and weather. The usual ones of the map when left out. */
   sky?: Sky;

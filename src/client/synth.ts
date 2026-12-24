@@ -262,14 +262,6 @@ function chatter(): Wave {
   return level(filter(filter(w, 'high', 420), 'low', 2700), 0.6);
 }
 
-function nuke(): Wave {
-  const w = make(13);
-  mix(w, decay(tone(7, 44, 15, 'sine', 0.5), 0.05, 3), 2);
-  mix(w, decay(filter(noise(13), 'low', 180, 0.7, 34), 0.12, 3.4), 3.4);
-  mix(w, decay(filter(noise(5), 'low', 900, 0.6, 90), 0.02, 0.9), 1.3);
-  return level(drive(w, 1.6));
-}
-
 function heartbeat(): Wave {
   const w = make(0.62);
   mix(w, decay(tone(0.2, 62, 36), 0.006, 0.05), 1);
@@ -333,7 +325,7 @@ function music(part: 'drone' | 'pulse' | 'drums' | 'strings'): Wave {
 export const RECIPES: Record<string, () => Wave> = {
   splash: () => level(decay(filter(noise(1.1), 'band', 900, 0.5, 2200), 0.03, 0.24)),
   rocket: () => level(decay(filter(noise(4.5), 'band', 500, 0.5, 1500), 0.9, 1.4), 0.8),
-  nuke, chatter1: chatter, chatter2: chatter, chatter3: chatter,
+  chatter1: chatter, chatter2: chatter, chatter3: chatter,
   wind: () => wind(),
   siren: () => siren(),
   alarm: () => alarm(),

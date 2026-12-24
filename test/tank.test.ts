@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Btn, DT, Part, SPECS, TankClass, Team } from '../src/shared/config.ts';
+import { Btn, DT, MapId, Part, SPECS, TankClass, Team } from '../src/shared/config.ts';
 import { wreckObstacle } from '../src/shared/match.ts';
 import { applyRecoil, type Body, gunRay, newBody, overlap, stepTank } from '../src/shared/tank.ts';
-import { RIVER } from '../src/shared/city.ts';
+import { MAPS } from '../src/shared/maps.ts';
 import { Kind, RULES, World } from '../src/shared/world.ts';
+import { FIELD } from './field.ts';
 
 function drive(w: World, b: Body, seconds: number, buttons: number, aimYaw = b.yaw, each?: () => void): number {
   let crushed = 0;
@@ -18,15 +19,8 @@ function drive(w: World, b: Body, seconds: number, buttons: number, aimYaw = b.y
   return crushed;
 }
 
-/** A road with everything on it removed, for measuring how the tank handles. */
-function openRoad(): World {
-  const w = new World(1);
-  for (const s of w.solids) if (Math.abs(s.x + 70) < 14 && s.kind !== Kind.Parapet && s.kind !== Kind.Edge) w.state[s.id] = 1;
-  return w;
-}
-
 test('a tank gathers speed slowly, brakes harder and stops', () => {
-  const w = openRoad();
+  const w = new World(1, FIELD);
   const b = newBody(TankClass.Player, -70, 0, -100, 0);
   drive(w, b, 1, Btn.Forward);
   assert.ok(b.v > 2.5 && b.v < 6, `after 1 s: ${b.v}`);
@@ -38,7 +32,7 @@ test('a tank gathers speed slowly, brakes harder and stops', () => {
 });
 
 test('surge is faster, then overheats and must cool down', () => {
-  const w = openRoad();
+  const w = new World(1, FIELD);
   const b = newBody(TankClass.Player, -70, 0, -150, 0);
   drive(w, b, 7, Btn.Forward | Btn.Surge);
   assert.ok(b.v > 16, `${b.v}`);
@@ -47,7 +41,7 @@ test('surge is faster, then overheats and must cool down', () => {
 });
 
 test('the turret follows the aim at its limited speed', () => {
-  const w = openRoad();
+  const w = new World(1, FIELD);
   const b = newBody(TankClass.Player, -70, 0, -100, 0);
   drive(w, b, 1, 0, 1.5);
   assert.ok(b.turret > 0.4 && b.turret < 0.75, `${b.turret}`);
@@ -59,7 +53,7 @@ test('the turret follows the aim at its limited speed', () => {
 });
 
 test('a broken track slews the tank and two stop it', () => {
-  const w = openRoad();
+  const w = new World(1, FIELD);
   const b = newBody(TankClass.Player, -70, 0, -100, 0);
   b.parts = Part.TrackL;
   drive(w, b, 2, Btn.Forward);
@@ -70,7 +64,7 @@ test('a broken track slews the tank and two stop it', () => {
 });
 
 test('firing rocks the hull back and it settles again', () => {
-  const w = openRoad();
+  const w = new World(1, FIELD);
   const b = newBody(TankClass.Player, -70, 0, -100, 0);
   drive(w, b, 1, 0);
   applyRecoil(b, 0.9);
@@ -80,21 +74,25 @@ test('firing rocks the hull back and it settles again', () => {
   assert.ok(Math.abs(b.pitch) < 0.01, `rest ${b.pitch}`);
 });
 
-test('tanks break weak walls but never enter solid buildings or the river', () => {
+test('tanks break weak walls but never enter solid buildings or drown in a river', () => {
   for (const seed of [1, 2, 3]) {
-    const w = new World(seed);
+    const w = new World(seed, MAPS[MapId.Tampa]!);
+    const streets = w.paths.filter((p) => p.points.length > 40);
     let crushed = 0;
     // Wander from many places with changing controls.
     for (let n = 0; n < 40; n++) {
-      const b = newBody(n % 2 ? TankClass.Player : TankClass.Hound, w.roads[n % 7]!.at, 0, -80 + n * 3, n);
+      const street = streets[(n * 7) % streets.length]!.points;
+      const at = street[(n * 11) % street.length]!;
+      const b = newBody(n % 2 ? TankClass.Player : TankClass.Hound, at[0], 0, at[1], n);
       b.y = w.ground(b.x, b.z, 3);
       for (let k = 0; k < 8; k++) {
         crushed += drive(w, b, 1.5, Btn.Forward | (k % 3 === 0 ? Btn.Left : k % 3 === 1 ? Btn.Right : 0) | (k % 4 === 0 ? Btn.Surge : 0));
         assert.ok(Number.isFinite(b.x + b.y + b.z + b.yaw + b.pitch + b.roll));
-        if (b.z > RIVER.z0 + 1 && b.z < RIVER.z1 - 1) assert.ok(b.y > -0.5, `in the river at ${b.x},${b.y},${b.z}`);
+        assert.ok(!w.plan.deep(b.x, b.z, b.y), `in the river at ${b.x},${b.y},${b.z}`);
         w.near(b.x, b.z, 1, (s) => {
           if (s.kind !== Kind.Mass || s.y1 < b.y + 1) return;
-          assert.ok(Math.abs(b.x - s.x) > s.hx || Math.abs(b.z - s.z) > s.hz, `inside building ${s.building}`);
+          const [dx, dz] = [b.x - s.x, b.z - s.z];
+          assert.ok(Math.abs(dx * s.cos - dz * s.sin) > s.hx || Math.abs(dx * s.sin + dz * s.cos) > s.hz, `inside building ${s.building}`);
         });
       }
     }
@@ -103,7 +101,7 @@ test('tanks break weak walls but never enter solid buildings or the river', () =
 });
 
 test('a tank pushes a wreck along, slower than it drives, and never into a wall', () => {
-  const w = openRoad();
+  const w = new World(1, FIELD);
   const b = newBody(TankClass.Player, -70, 0, -100, 0);
   const wreck = { id: 1, tank: 1, cls: TankClass.Drifter, team: Team.Machines, x: -69.4, y: 0, z: -88, yaw: 0.7, pitch: 0, roll: 0, turret: 0, blown: false };
   const others = [wreckObstacle(wreck)];

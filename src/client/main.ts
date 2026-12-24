@@ -122,7 +122,7 @@ async function start(): Promise<void> {
   function showScene(): void {
     view.load(world);
     director?.close();
-    director = new Director(view, sound, null, world, () => {});
+    director = new Director(view, sound, null, world);
     env.dark.value = 0;
     parked?.remove();
     parked = new Actor(view, TankClass.Player, Team.A, false);

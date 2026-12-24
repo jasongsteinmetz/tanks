@@ -163,17 +163,7 @@ export interface Deck {
   yb: number;
 }
 
-/** Straight street. */
-export interface Road {
-  /** True when it runs along z. */
-  vertical: boolean;
-  at: number;
-  half: number;
-  from: number;
-  to: number;
-}
-
-/** Winding street or railway line through points. */
+/** Street or lane that may bend. */
 export interface Path {
   surface: 'cobble' | 'dirt' | 'rail' | 'asphalt';
   half: number;
@@ -217,16 +207,6 @@ export interface FirePoint {
   x: number;
   z: number;
   size: number;
-}
-
-export type Zone = 'H' | 'A' | 'C' | 'D' | 'X' | 'G' | 'K' | 'W' | 'R' | 'P' | 'p';
-
-export interface Block {
-  zone: Zone;
-  x0: number;
-  x1: number;
-  z0: number;
-  z1: number;
 }
 
 interface Box {

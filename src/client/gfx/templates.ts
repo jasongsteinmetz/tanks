@@ -130,21 +130,6 @@ export function lamp(dead: boolean): Template {
   return finish(m);
 }
 
-/** Lamp on a cord for the inside of buildings. The bulb hangs at the origin. */
-export function hanging(tube: boolean): Template {
-  const m = new ModelBuilder(true);
-  if (tube) {
-    for (const s of [-1, 1]) m.cyl([0, 0.75, s * 0.6], 0.012, 0.012, 1.4, 'y', DARK, 5);
-    m.box([0, 0.07, 0], [0.26, 0.07, 1.7], STEEL, undefined, 0);
-    m.box([0, 0.02, 0], [0.18, 0.035, 1.6], { color: 0xd8ecff, rough: 0.3, metal: 0, glow: 7, blink: Blink.Neon }, undefined, 0);
-  } else {
-    m.cyl([0, 0.8, 0], 0.014, 0.014, 1.3, 'y', DARK, 5);
-    m.cyl([0, 0.1, 0], 0.3, 0.08, 0.16, 'y', DARK, 14);
-    m.cyl([0, 0, 0], 0.07, 0.07, 0.09, 'y', { color: 0xffc070, rough: 0.3, metal: 0, glow: 8, blink: Blink.Neon }, 8);
-  }
-  return finish(m);
-}
-
 export function signal(): Template {
   const m = new ModelBuilder(true);
   m.cyl([0, 2.7, 0], 0.1, 0.08, 5.4, 'y', STEEL, 8);
@@ -306,59 +291,6 @@ export function parapet(hx: number, hz: number, h: number): Template {
   return finish(m);
 }
 
-export type WallKind = 'brick' | 'metal' | 'glass';
-
-/**
- * Wall panel along x with its foot at y = 0. It is cut into blocks that fly apart.
- * `window` leaves an opening with a frame.
- */
-export function panel(kind: WallKind, half: number, h: number, seed: number, window: boolean, paint: number): Template {
-  const m = new ModelBuilder(true);
-  const r = new Rng(hashInt(seed, 733));
-  const w = half * 2;
-  if (kind === 'metal') {
-    const st: PartStyle = { color: paint, rough: 0.6, metal: 0.5, blink: Skin.Metal };
-    const n = 4;
-    for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) m.box([-half + (w * (i + 0.5)) / n, (h * (j + 0.5)) / 2, r.range(-0.02, 0.02)], [w / n - 0.01, h / 2 - 0.01, 0.07], st, undefined, 0);
-    for (const y of [h * 0.3, h * 0.72]) m.box([0, y, -0.12], [w, 0.12, 0.08], RUST, undefined, 0);
-    m.box([-half, h / 2, -0.12], [0.18, h, 0.22], RUST, undefined, 0);
-    return finish(m, true);
-  }
-  if (kind === 'glass') {
-    const nx = Math.max(2, Math.round(w / 1.15));
-    m.box([0, 0.35, 0], [w, 0.7, 0.24], { color: 0x2c2a28, rough: 0.6, metal: 0.1, blink: Skin.Concrete }, undefined, 0);
-    for (let i = 0; i < nx; i++) {
-      for (let j = 0; j < 3; j++) {
-        const gap = r.chance(0.16);
-        if (!gap) m.box([-half + (w * (i + 0.5)) / nx, 0.7 + ((h - 1.5) * (j + 0.5)) / 3, 0], [w / nx - 0.02, (h - 1.5) / 3 - 0.02, 0.025], { ...GLASS, blink: Skin.Glass }, undefined, 0);
-      }
-      m.box([-half + (w * i) / nx, (h - 0.8) / 2 + 0.35, 0], [0.06, h - 1.5, 0.12], STEEL, undefined, 0);
-    }
-    m.box([0, h - 0.4, 0.02], [w, 0.8, 0.3], { color: 0x35302b, rough: 0.7, metal: 0, blink: Skin.Concrete }, undefined, 0);
-    return finish(m, true);
-  }
-  const st: PartStyle = { color: paint, rough: 0.9, metal: 0, blink: Skin.Brick };
-  const nx = 4;
-  const ny = 6;
-  for (let j = 0; j < ny; j++) {
-    for (let i = 0; i < nx; i++) {
-      const x0 = -half + (w * i) / nx;
-      const y0 = (h * j) / ny;
-      const opening = window && (i === 1 || i === 2) && (j === 2 || j === 3);
-      if (opening) continue;
-      m.box([x0 + w / nx / 2, y0 + h / ny / 2, 0], [w / nx, h / ny, 0.36], j === ny - 1 || (window && j === 1 && (i === 1 || i === 2)) ? { ...CONCRETE, color: 0x57534c } : st, undefined, 0);
-    }
-  }
-  if (window) {
-    const y = (h * 3) / ny;
-    const lit = r.chance(0.3);
-    m.box([0, y, -0.06], [w / 2, h / 3, 0.03], lit ? { color: 0xffb060, rough: 0.3, metal: 0, glow: 0.9, blink: Blink.Neon } : { ...GLASS, blink: Skin.Glass }, undefined, 0);
-    m.box([0, y, 0], [0.06, h / 3, 0.1], { color: 0x1c1a17, rough: 0.7, metal: 0 }, undefined, 0);
-    m.box([0, y, 0], [w / 2, 0.06, 0.1], { color: 0x1c1a17, rough: 0.7, metal: 0 }, undefined, 0);
-    m.box([0, (h * 2) / ny + 0.03, 0.12], [w / 2 + 0.16, 0.08, 0.34], CONCRETE, undefined, 0);
-  }
-  return finish(m, true);
-}
 
 /** Tall station sign. */
 export function poleSign(): Template {

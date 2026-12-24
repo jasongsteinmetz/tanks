@@ -8,7 +8,7 @@ import { Kind, World } from '../shared/world.ts';
 const HARD: ReadonlySet<Kind> = new Set<Kind>([Kind.Mass, Kind.Collapse, Kind.Parapet, Kind.Pillar, Kind.Freight, Kind.Container, Kind.Edge]);
 
 export function check(data: PlaceData, seeds: readonly number[] = [1, 2, 3, 77, 4096]): string[] {
-  const plan = placePlan(MapId.City, data);
+  const plan = placePlan(MapId.Made, data);
   const bad = new Set<string>();
   for (const seed of seeds) {
     const w = new World(seed, plan);

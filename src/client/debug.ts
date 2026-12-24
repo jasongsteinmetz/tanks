@@ -7,7 +7,7 @@ import type { Game } from './game.ts';
 import { badLine } from './link.ts';
 import { WorkerLink } from './workerlink.ts';
 
-const SHOWS: readonly Show[] = ['lightning', 'nuke', 'rockets', 'blast', 'flee', 'birds'];
+const SHOWS: readonly Show[] = ['lightning', 'bombing', 'rockets', 'blast', 'flee', 'birds'];
 
 export function debugPanel(ui: HTMLElement, game: () => { game: Game; link: unknown } | null): void {
   const box = document.createElement('details');

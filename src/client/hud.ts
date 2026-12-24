@@ -12,7 +12,6 @@ import { env } from './gfx/env.ts';
 import { ZOOMS } from './rig.ts';
 import { Hints } from './hints.ts';
 import { drawMarks, MINIMAP } from './marks.ts';
-import { settings } from './settings.ts';
 import { badLine } from './link.ts';
 
 export const TEAM_CSS = ['#4fb0ff', '#ff9a3c', '#ff4a30'] as const;
@@ -94,7 +93,6 @@ export class Hud {
   private readonly hurts: { e: HTMLElement; fx: number; fz: number; until: number }[] = [];
   private readonly v = new THREE.Vector3();
   private mapAt = 0;
-  private flickerUntil = 0;
   private stadiaKey = '';
   private lastCount = -1;
   private showDebug = false;
@@ -291,11 +289,6 @@ export class Hud {
     else this.banner('COMMAND TANK DESTROYED', e.left ? `${e.left} of ${COMMAND_TANKS} left · the machines are angry` : 'That was the last one');
   }
 
-  /** A distant nuclear blast disturbs the electronics. */
-  flicker(): void {
-    this.flickerUntil = performance.now() + 1500;
-  }
-
   showLines(on: boolean): void {
     this.linesBox.hidden = !on;
   }
@@ -331,8 +324,6 @@ export class Hud {
     const seat = net.seat;
     this.root.classList.toggle('dead', !own);
     this.root.classList.toggle('insight', rig.inSight);
-    const flicker = now < this.flickerUntil && !settings.calmFlashes;
-    this.root.style.opacity = flicker ? String(0.25 + 0.75 * Math.round(Math.random())) : '1';
 
     // Score and time.
     const versus = net.mode === Mode.Versus;

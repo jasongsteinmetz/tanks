@@ -1,9 +1,9 @@
-// Big things far away: lightning, the nuclear cloud, rockets, fires beyond the city
+// Big things far away: lightning, rockets, fires beyond the city
 // and birds. None of it touches the match.
 
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, cameraProjectionMatrix, cameraViewMatrix, exp, float, length, max, min, mix, positionGeometry, pow, saturate, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4,
+  abs, attribute, cameraProjectionMatrix, cameraViewMatrix, float, length, max, mix, positionGeometry, pow, saturate, sin, smoothstep, step, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Rng } from '../../shared/math.ts';
 import { env } from './env.ts';
@@ -37,8 +37,6 @@ export class Spectacle {
   private readonly next = { glow: 0, streak: 0, bird: 0 };
   private readonly bolt: THREE.Mesh;
   private readonly boltBorn = uniform(-1e6);
-  private readonly cloud: THREE.Mesh;
-  private readonly cloudBorn = uniform(-1e6);
 
   constructor(s: Surfaces) {
     const quad = new THREE.PlaneGeometry(2, 2);
@@ -59,9 +57,6 @@ export class Spectacle {
     this.bolt.visible = false;
     this.group.add(this.bolt);
 
-    this.cloud = this.mesh(new THREE.PlaneGeometry(2, 2), this.cloudMaterial(s), 11);
-    this.cloud.visible = false;
-    this.group.add(this.cloud);
   }
 
   private mesh(g: THREE.BufferGeometry, m: THREE.Material, order: number): THREE.Mesh {
@@ -130,33 +125,6 @@ export class Spectacle {
     return mat;
   }
 
-  private cloudMaterial(s: Surfaces): THREE.MeshBasicNodeMaterial {
-    const mat = overlay(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false }));
-    const age = env.time.sub(this.cloudBorn);
-    const p = varying(positionGeometry.xy);
-    const grow = float(1).sub(exp(age.mul(-0.16)));
-    const n1 = texture(s.noise, p.mul(0.55).add(vec2(age.mul(0.004), age.mul(-0.013)))).r;
-    const n2 = texture(s.noise, p.mul(1.7).sub(vec2(0, age.mul(0.02)))).g;
-    const rough = n1.mul(0.65).add(n2.mul(0.35)).sub(0.5);
-    const top = mix(float(-0.72), float(0.5), grow);
-    const r = mix(float(0.14), float(0.46), grow);
-    const cap = length(p.sub(vec2(0, top)).mul(vec2(1, 1.55))).sub(r);
-    const collar = length(p.sub(vec2(0, top.sub(r.mul(0.72)))).mul(vec2(1, 3))).sub(r.mul(0.66));
-    const stem = max(abs(p.x).sub(mix(float(0.05), float(0.12), grow).mul(p.y.add(1).mul(-0.25).add(1.2))), p.y.sub(top));
-    const skirt = length(p.sub(vec2(0, -1)).mul(vec2(1, 3.4))).sub(mix(float(0.2), float(0.85), grow));
-    const shape = min(min(cap, collar), min(stem, skirt)).add(rough.mul(0.3));
-    const body = smoothstep(0.05, -0.1, shape);
-    const heat = exp(age.mul(-0.17));
-    const core = smoothstep(0.05, -0.3, cap.add(rough.mul(0.5))).add(smoothstep(0, -0.1, stem).mul(0.35));
-    const smoke = mix(vec3(0.02, 0.019, 0.021), vec3(0.09, 0.062, 0.05), n2.mul(smoothstep(-1, 0.8, p.y)));
-    const glow = vec3(6, 2.1, 0.55).mul(core).mul(heat).mul(n1.mul(1.1).add(0.3)).add(vec3(0.5, 0.13, 0.03).mul(heat.sqrt()).mul(smoothstep(0.4, 0.9, n2)));
-    const ball = smoothstep(0.34, 0, length(p.sub(vec2(0, top)))).mul(exp(age.mul(-1.1))).mul(24);
-    mat.colorNode = smoke.add(glow).add(vec3(1, 0.86, 0.66).mul(ball));
-    const life = saturate(age.mul(3)).mul(saturate(float(46).sub(age).div(14)));
-    mat.opacityNode = saturate(body.mul(0.95).add(ball)).mul(life).mul(smoothstep(-1, -0.72, p.y));
-    return mat;
-  }
-
   // ---- starting things ----
 
   private write(s: ReturnType<typeof slots>, i: number, ...v: (readonly [number, number, number, number])[]): void {
@@ -217,28 +185,19 @@ export class Spectacle {
     this.boltBorn.value = env.time.value;
   }
 
-  mushroom(x: number, z: number): void {
-    this.cloud.position.set(x, 152, z);
-    this.cloud.scale.set(215, 170, 1);
-    this.cloudBorn.value = env.time.value;
-  }
-
   /** Shows everything for one frame while the page loads. */
   reveal(on: boolean): void {
-    this.bolt.visible = this.cloud.visible = on;
+    this.bolt.visible = on;
   }
 
   update(): void {
     const t = env.time.value;
     this.bolt.visible = t - this.boltBorn.value < 0.5;
-    this.cloud.visible = t - this.cloudBorn.value < 46;
-    const e = env.camera.value;
-    this.cloud.rotation.y = Math.atan2(e.x - this.cloud.position.x, e.z - this.cloud.position.z);
   }
 
   /** Clears everything, for a new match. */
   clear(): void {
-    this.boltBorn.value = this.cloudBorn.value = -1e6;
+    this.boltBorn.value = -1e6;
     for (const s of [this.glows, this.streaks, this.birds]) {
       for (let i = 0; i < s.a[0]!.count; i++) s.a[0]!.setW(i, -1e6);
       s.a[0]!.needsUpdate = true;

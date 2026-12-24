@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AIR_LEAD, AIR_SECONDS, callAir } from '../src/shared/airstrike.ts';
-import { Mode, SPECS, TankClass, Team, TICK_RATE } from '../src/shared/config.ts';
+import { MapId, Mode, SPECS, TankClass, Team, TICK_RATE } from '../src/shared/config.ts';
 import { Match, type Tank } from '../src/shared/match.ts';
 import { Session } from '../src/shared/session.ts';
 
@@ -11,7 +11,7 @@ function put(m: Match, t: Tank, x: number, z: number): void {
 
 /** An open stretch of the desert with two tanks on it and nobody else. */
 function field(mode: Mode): { m: Match; a: ReturnType<Match['addSeat']>; b: ReturnType<Match['addSeat']>; x: number; z: number } {
-  const m = new Match({ seed: 5, mode, map: 2 });
+  const m = new Match({ seed: 5, mode, map: MapId.Desert });
   const a = m.addSeat(1, 'A', Team.A, true);
   const b = m.addSeat(2, 'B', mode === Mode.Versus ? Team.B : Team.A, true);
   m.tanks = m.tanks.filter((t) => t.seat || t.site === 0);
@@ -84,7 +84,7 @@ test('another player survives a gun run, and one who drives away is not hurt', (
 });
 
 test('all players hear about the plane and its shells', () => {
-  const s = new Session({ seed: 5, mode: Mode.Versus, map: 2 });
+  const s = new Session({ seed: 5, mode: Mode.Versus, map: MapId.Desert });
   const seats = [s.match.addSeat(1, 'A', Team.A, true), s.match.addSeat(2, 'B', Team.B, true)];
   const got = seats.map(() => ({ air: 0, rounds: 0, left: true }));
   seats.forEach((seat, i) => s.watch(seat, (d) => {

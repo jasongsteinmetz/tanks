@@ -24,7 +24,7 @@ interface Result {
   pushed: number;
 }
 
-function drive(seed: number, delay: number, loss: number, seconds: number, jolts = false, endAt = Infinity, map: MapId = MapId.City, wrecks = false): Result {
+function drive(seed: number, delay: number, loss: number, seconds: number, jolts = false, endAt = Infinity, map: MapId = MapId.Village, wrecks = false): Result {
   const rng = new Rng(seed);
   const session = new Session({ seed, map, mode: Mode.Coop });
   const m = session.match;

@@ -3,9 +3,9 @@
 
 import * as THREE from 'three/webgpu';
 import { MapId } from '../shared/config.ts';
-import { hashInt, lerp, Rng, saturate } from '../shared/math.ts';
+import { hashInt, lerp, Rng } from '../shared/math.ts';
 import { Weather } from '../shared/sky.ts';
-import type { Path, Road, World } from '../shared/world.ts';
+import type { World } from '../shared/world.ts';
 import type { Sound } from './audio.ts';
 import { Fleeing } from './fleeing.ts';
 import { env } from './gfx/env.ts';
@@ -24,29 +24,26 @@ interface Pulse {
   angle: number;
 }
 
-export type Show = 'lightning' | 'nuke' | 'rockets' | 'blast' | 'flee' | 'birds';
+export type Show = 'lightning' | 'bombing' | 'rockets' | 'blast' | 'flee' | 'birds';
 
 export class Director {
   private readonly view: View;
   private readonly sound: Sound;
   private readonly rig: Rig | null;
   private readonly world: World;
-  private readonly onBlast: () => void;
   /** Tells whether a tank stands close to a place. */
   private readonly blocked: (x: number, z: number) => boolean;
   private last: number | null = null;
   private readonly pulses: Pulse[] = [];
   private readonly later: { at: number; run: () => void }[] = [];
-  private shockUntil = 0;
   private fleeing: Fleeing | null = null;
   private now = 0;
 
-  constructor(view: View, sound: Sound, rig: Rig | null, world: World, onBlast: () => void, blocked: (x: number, z: number) => boolean = () => false) {
+  constructor(view: View, sound: Sound, rig: Rig | null, world: World, blocked: (x: number, z: number) => boolean = () => false) {
     this.view = view;
     this.sound = sound;
     this.rig = rig;
     this.world = world;
-    this.onBlast = onBlast;
     this.blocked = blocked;
     view.spectacle.clear();
     env.flash.value = 0;
@@ -69,7 +66,7 @@ export class Director {
     if (time > this.last) {
       if (this.world.sky.weather === Weather.Storm) this.due(1, 11, 9, (_, r) => this.lightning(r));
       this.due(2, 10, 5, (_, r) => this.farBlast(r));
-      this.due(3, 90, 12, (n, r) => n > 0 && this.nuke(r));
+      this.due(3, 90, 12, (n, r) => n > 0 && this.bombing(r));
       this.due(4, 29, 14, (_, r) => this.rockets(r));
       this.due(5, 47, 22, (n, r) => this.flee(n, r));
       this.due(6, 37, 24, () => this.birds(camera));
@@ -102,11 +99,9 @@ export class Director {
     }
     env.flash.value = settings.calmFlashes ? Math.min(power * 0.3, 0.5) : power;
 
-    // Wind comes in gusts, and in one great push after a blast.
-    const shock = saturate((this.shockUntil - env.time.value) / 4);
+    // Wind comes in gusts.
     const t = env.time.value;
-    env.gust.value = 0.5 + 0.3 * Math.sin(t * 0.31) + 0.2 * Math.sin(t * 0.83) + shock * 3;
-    if (shock > 0 && this.rig) this.rig.shake(dt * 1.7 * shock);
+    env.gust.value = 0.5 + 0.3 * Math.sin(t * 0.31) + 0.2 * Math.sin(t * 0.83);
     env.dark.value = lerp(env.dark.value, ruin, Math.min(1, dt * 0.5));
     if (this.fleeing && !this.fleeing.update(dt, this.blocked)) this.fleeing = null;
     this.view.spectacle.update();
@@ -119,7 +114,7 @@ export class Director {
     const e = camera.matrixWorld.elements;
     const angle = Math.atan2(-e[8]!, -e[10]!);
     if (what === 'lightning') this.lightning(r, angle);
-    else if (what === 'nuke') this.nuke(r, angle);
+    else if (what === 'bombing') this.bombing(r, angle);
     else if (what === 'rockets') this.rockets(r, angle);
     else if (what === 'blast') this.farBlast(r, angle);
     else if (what === 'flee') this.flee(r.int(2), r, camera);
@@ -163,29 +158,8 @@ export class Director {
     this.sound.distant('blastfar', angle, lerp(0.85, 0.3, far / 2400), far / 340, r.range(0.75, 1.15));
   }
 
-  /** The greatest thing that happens beyond the map: a nuclear blast, or bombers over the next town. */
-  private nuke(r: Rng, angle = r.range(0, 6.28)): void {
-    if (this.world.map !== MapId.City) return this.bombing(r, angle);
-    const [x, z] = this.place(angle, FAR + 40);
-    const delay = 6.5;
-    this.view.spectacle.mushroom(x, z);
-    this.view.spectacle.glow(x, 40, z, 420, 6, [9, 6.6, 4.2], 0.8);
-    this.pulse(4.6, 3.4, angle, [1, 0.9, 0.74]);
-    this.pulse(1.1, 14, angle, [1, 0.5, 0.22]);
-    this.onBlast();
-    this.wait(delay, () => {
-      this.shockUntil = env.time.value + 4;
-      this.rig?.shake(0.8);
-      this.onBlast();
-      // A wall of dust and water runs through the streets.
-      const eye = env.camera.value;
-      this.view.effects.shockFront(eye.x, eye.z, -Math.sin(angle), -Math.cos(angle));
-    });
-    this.sound.distant('nuke', angle, 1.5, delay - 0.05);
-  }
-
   /** Rows of bombs walk along the horizon and light the clouds from below. */
-  private bombing(r: Rng, angle: number): void {
+  private bombing(r: Rng, angle = r.range(0, 6.28)): void {
     const way = r.chance(0.5) ? 1 : -1;
     const n = 26;
     for (let i = 0; i < n; i++) {
@@ -233,14 +207,8 @@ export class Director {
   private flee(n: number, r: Rng, camera?: THREE.PerspectiveCamera): void {
     this.fleeing?.end();
     const at = camera?.position;
-    let ways: (Road | Path)[];
-    if (this.world.map !== MapId.City) {
-      ways = this.world.paths.filter((p) => (p.surface === 'cobble' || p.surface === 'asphalt') && p.points.length > 40);
-      if (at) ways = ways.filter((p) => 'points' in p && p.points.some(([x, z]) => Math.hypot(x - at.x, z - at.z) < 25));
-    } else {
-      ways = this.world.roads.filter((o) => o.half >= 7);
-      if (at) ways = ways.filter((o) => 'at' in o && Math.abs((o.vertical ? at.x : at.z) - o.at) < 25);
-    }
+    let ways = this.world.paths.filter((p) => (p.surface === 'cobble' || p.surface === 'asphalt') && p.points.length > 40);
+    if (at) ways = ways.filter((p) => p.points.some(([x, z]) => Math.hypot(x - at.x, z - at.z) < 25));
     const way = ways[r.int(Math.max(1, ways.length))];
     const [even, odd] = this.world.map === MapId.Village || this.world.map === MapId.Rothenburg ? (['oldcar', 'lorry'] as const) : this.world.map === MapId.Desert ? (['car', 'truck'] as const) : (['car', 'police'] as const);
     if (way) this.fleeing = new Fleeing(this.view, this.sound, this.world, way, n % 2 === 0 ? even : odd, r, at);

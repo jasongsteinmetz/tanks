@@ -4,13 +4,11 @@ import * as THREE from 'three/webgpu';
 import { MapId, TankClass, Team } from '../shared/config.ts';
 import { type Sky as Air, sameSky } from '../shared/sky.ts';
 import type { World } from '../shared/world.ts';
-import { City } from './gfx/city.ts';
 import { Desert } from './gfx/desert.ts';
 import { env } from './gfx/env.ts';
 import { GridLighting } from './gfx/lightgrid.ts';
 import { Lights } from './gfx/lights.ts';
 import { Sky } from './gfx/sky.ts';
-import { Signs } from './gfx/signs.ts';
 import { Place } from './gfx/place.ts';
 import type { Scenery } from './gfx/scenery.ts';
 import { Survivors } from './gfx/survivors.ts';
@@ -25,7 +23,7 @@ import { Town } from './gfx/town.ts';
 import { Village } from './gfx/village.ts';
 
 /** What draws each map. */
-const SCENES = { [MapId.City]: City, [MapId.Village]: Village, [MapId.Desert]: Desert, [MapId.Rothenburg]: Town, [MapId.Tampa]: Place, [MapId.Made]: Place } as const;
+const SCENES = { [MapId.Village]: Village, [MapId.Desert]: Desert, [MapId.Rothenburg]: Town, [MapId.Tampa]: Place, [MapId.Made]: Place } as const;
 
 export class View {
   readonly stage: Stage;
@@ -41,7 +39,6 @@ export class View {
   private readonly columnMats = [markerMaterial(0xffa030), markerMaterial(0x30e090)];
   /** The map with everything on it. */
   city: Scenery | null = null;
-  signs: Signs | null = null;
   survivors: Survivors | null = null;
   private readonly mats: TankMaterials;
   private readonly parked = new Map<string, TankModel[]>();
@@ -109,14 +106,12 @@ export class View {
   load(world: World): Scenery {
     if (this.city?.seed === world.seed && this.city.map === world.map && this.air && sameSky(this.air, world.sky)) {
       this.city.renew(world);
-      this.signs?.renew();
       this.effects.load(world);
       return this.city;
     }
     this.city?.dispose();
     // Let go of the old map first, so that two of them never have to fit into memory.
     this.city = null;
-    this.signs = null;
     this.survivors = null;
     this.lights.sources.clear();
     this.lights.beams.clear();
@@ -126,9 +121,6 @@ export class View {
     this.city = new SCENES[world.map](world, this.surfaces, this.lights);
     this.sky.surround(world.map);
     this.stage.scene.add(this.city.group);
-    // Neon signs and people on flat roofs belong to the city.
-    this.signs = world.map === MapId.City ? new Signs(world, this.surfaces, this.lights) : null;
-    if (this.signs) this.city.group.add(this.signs.mesh);
     this.survivors = new Survivors(world, this.mats.armour, this.beams, this.lights);
     this.city.group.add(this.survivors.group);
     this.effects.load(world);
@@ -169,7 +161,6 @@ export class View {
     for (const t of this.tanks) t.detail(t.root.position.distanceTo(camera.position) * zoom);
     this.sky.update(camera);
     this.city?.update(camera);
-    this.signs?.update();
     this.survivors?.update(dt, camera);
     this.effects.shimmer(camera, this.stage.heat);
     this.lights.update(camera, dt);

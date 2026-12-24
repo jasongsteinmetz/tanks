@@ -307,6 +307,7 @@ export class Hub {
       }
       case 'map': {
         if (!room || room.session || room.host !== c) return;
+        if (!MAPS.some((m) => m.id === msg.map)) return;
         const map = mapOf(msg.map);
         const sky = skyOf(MAPS[map]!, msg.sky);
         if (map === room.map && sameSky(sky, room.sky)) return;

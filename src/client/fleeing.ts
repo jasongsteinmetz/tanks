@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, vec3 } from 'three/tsl';
 import { Team } from '../shared/config.ts';
 import { lerp, type Rng } from '../shared/math.ts';
-import type { Path, Road, World } from '../shared/world.ts';
+import type { Path, World } from '../shared/world.ts';
 import type { Sound } from './audio.ts';
 import { blinkNode } from './gfx/blink.ts';
 import { env } from './gfx/env.ts';
@@ -78,36 +78,6 @@ interface Run {
   at(went: number): readonly [x: number, z: number, yaw: number];
 }
 
-/** Longest free run of a few along a straight street. */
-function alongRoad(world: World, road: Road, r: Rng, near?: THREE.Vector3): Run | null {
-  let best = { way: 1 as 1 | -1, start: 0, lane: 0, length: -1, hit: false };
-  for (let i = 0; i < 8; i++) {
-    const way = r.chance(0.5) ? 1 : -1;
-    const here = near ? (road.vertical ? near.z : near.x) : r.range(road.from + 20, road.to - 20);
-    const start = near ? here - way * 45 : here;
-    const lane = road.at + r.range(-0.5, 0.5) * road.half;
-    const end = way > 0 ? road.to : road.from;
-    const max = Math.min(260, Math.abs(end - start) - 6);
-    if (max < 30) continue;
-    const [x, z] = road.vertical ? [lane, start] : [start, lane];
-    const hit = world.raycast(x, world.ground(x, z, 2) + 0.8, z, road.vertical ? 0 : way, 0, road.vertical ? way : 0, max, true);
-    const length = hit ? hit.t - 2.4 : max;
-    if (length > best.length) best = { way, start, lane, length, hit: hit !== null };
-  }
-  if (best.length < 30) return null;
-  const { way, start, lane, length, hit } = best;
-  return {
-    length,
-    crashes: hit,
-    at(went) {
-      const sway = Math.sin(went * 0.09) * 0.8 * Math.min(1, (length - went) / 15);
-      const turn = Math.cos(went * 0.09) * 0.07;
-      const s = start + way * went;
-      return road.vertical ? [lane + sway, s, way > 0 ? turn : Math.PI - turn] : [s, lane + sway, way > 0 ? Math.PI / 2 - turn : -Math.PI / 2 + turn];
-    },
-  };
-}
-
 /** Longest free run of a few along a winding lane. */
 function alongPath(world: World, path: Path, r: Rng, near?: THREE.Vector3): Run | null {
   let best: Run | null = null;
@@ -177,13 +147,13 @@ export class Fleeing {
   private nextSiren = 0;
   private dead = false;
 
-  constructor(view: View, sound: Sound, world: World, way: Road | Path, kind: Runner, r: Rng, near?: THREE.Vector3) {
+  constructor(view: View, sound: Sound, world: World, way: Path, kind: Runner, r: Rng, near?: THREE.Vector3) {
     this.view = view;
     this.sound = sound;
     this.world = world;
     this.police = kind === 'police';
     this.speed = kind === 'oldcar' || kind === 'lorry' || kind === 'truck' ? r.range(12, 16) : r.range(17, 23);
-    this.run = 'points' in way ? alongPath(world, way, r, near) : alongRoad(world, way, r, near);
+    this.run = alongPath(world, way, r, near);
     this.dead = !this.run;
     let g = shapes.get(kind);
     if (!g) shapes.set(kind, (g = MODELS[kind]()));

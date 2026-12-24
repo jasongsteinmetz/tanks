@@ -96,7 +96,7 @@ export class Game {
     for (const w of start.wrecks) this.wrecks.set(w.id, new Wreck(view, world, w, null, true));
     for (const c of start.smokes) if (start.tick - c.born < 14 * TICK_RATE) view.effects.smokeScreen(c);
     this.hud = new Hud(ui, this);
-    this.director = new Director(view, sound, this.rig, world, () => this.hud.flicker(), (x, z) => this.tankNear(x, z));
+    this.director = new Director(view, sound, this.rig, world, (x, z) => this.tankNear(x, z));
     this.net.onEvents = (list) => {
       for (const e of list) this.sort(e);
     };
@@ -243,7 +243,6 @@ export class Game {
         const a = (hashInt(e.id, 3) % 628) / 100;
         city?.building(e.id, e.state, Math.sin(a), Math.cos(a));
         effects.collapse(b, e.state);
-        this.signsDown(view.signs?.fall(e.id));
         sound.play(e.state === 3 ? 'collapse' : 'crumble', b.x, b.y + b.h * 0.4, b.z, e.state === 3 ? 1.6 : 0.8);
         if (e.state === 3 && b.style === Style.Steeple) sound.steeple(b.x, b.y + b.h * 0.8, b.z);
         const d = this.dist(b.x, b.y, b.z);
@@ -253,7 +252,6 @@ export class Game {
       case 'boom': {
         effects.blast(e.x, e.y, e.z, e.size);
         this.glassOut(e.x, e.y, e.z, 6 + e.size * 5);
-        this.signsDown(view.signs?.hit(e.x, e.y, e.z, 5 + e.size * 3));
         effects.fire(e.x, world.terrain(e.x, e.z) + 0.3, e.z, e.size * 0.8, env.time.value + 50);
         sound.blast(e.size, e.x, e.y, e.z);
         rig.shake(e.size / (1 + this.dist(e.x, e.y, e.z) / 16));
@@ -280,7 +278,6 @@ export class Game {
       case 'round': {
         effects.cannonRound(e.x, e.y, e.z, e.met === Met.Water, e.met === Met.Solid ? [e.nx, e.ny, e.nz] : null);
         this.glassOut(e.x, e.y, e.z, 5);
-        if (e.met === Met.Solid) this.signsDown(view.signs?.hit(e.x, e.y, e.z, 3));
         if (e.n % 3 === 0) sound.play('blastsmall', e.x, e.y, e.z, 1.5, 1.15);
         rig.shake(0.28 / (1 + this.dist(e.x, e.y, e.z) / 18));
         return;
@@ -357,7 +354,6 @@ export class Game {
     this.view.effects.impact(met, kind, x, y, z, nx, ny, nz, type);
     if (met === Met.Solid) this.glassOut(x, y, z, type === Shell.He ? 4.5 : 0.9, type === Shell.He ? 4.5 : 0.5);
     else if (type === Shell.He) this.glassOut(x, y, z, 4.5);
-    if (met === Met.Solid) this.signsDown(this.view.signs?.hit(x, y, z, type === Shell.He ? 5 : 2));
     if (type === Shell.He && met !== Met.Water) {
       this.sound.blast(0.6, x, y, z);
       this.rig.shake(0.7 / (1 + this.dist(x, y, z) / 10));
@@ -371,14 +367,6 @@ export class Game {
     list.slice(0, 14).forEach((w) => this.view.effects.glass(w));
     // A few panes sound like many.
     list.slice(0, 3).forEach((w, i) => this.sound.play('glass', w.x, w.y, w.z, 0.75, 0.9 + Math.random() * 0.35, i * 0.07));
-  }
-
-  /** Neon tubes burst with sparks. */
-  private signsDown(list?: readonly { x: number; y: number; z: number }[]): void {
-    for (const s of list ?? []) {
-      this.view.effects.shortCircuit(s.x, s.y, s.z);
-      this.sound.play('glass', s.x, s.y, s.z, 0.8, 1.3);
-    }
   }
 
   /** Shows a thing breaking, from the match or from the player's own driving. */

@@ -12,7 +12,7 @@ const args = process.argv.slice(2);
 const flag = (n, d) => args.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
 const players = Number(flag('players', 8));
 const mode = flag('mode', 'versus');
-const map = mapOf(flag('map', 'city'));
+const map = mapOf(flag('map', 'village'));
 const sky = [flag('time', ''), flag('weather', '')].filter(Boolean);
 const seconds = Number(flag('seconds', 60));
 const rounds = Number(flag('rounds', 1));

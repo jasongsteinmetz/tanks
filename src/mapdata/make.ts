@@ -594,7 +594,7 @@ const spot0 = { x: 0, z: 0, yaw: 0 };
 function fair(data: PlaceData, lines: readonly Line[], notes: string[]): void {
   const { half } = data;
   // One world without any of them, to measure ways in.
-  const probe = new World(5, placePlan(MapId.City, { ...data, spawns: [[[0, 0, 0]], [[0, 0, 0]]], pairs: [[[0, 0, 0], [900, 900, 0]], [[-900, -900, 0], [-900, 900, 0]]], between: [[900, -900, 0]] }));
+  const probe = new World(5, placePlan(MapId.Made, { ...data, spawns: [[[0, 0, 0]], [[0, 0, 0]]], pairs: [[[0, 0, 0], [900, 900, 0]], [[-900, -900, 0], [-900, 900, 0]]], between: [[900, -900, 0]] }));
   const nav = new Nav(probe);
   const clear = (x: number, z: number, r: number): boolean => {
     let ok = true;

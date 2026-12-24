@@ -7,7 +7,7 @@ import type { Plan } from './layout.ts';
 import { MAPS } from './maps.ts';
 import { clamp, noise2, smoothstep } from './math.ts';
 import { type Sky, skyOf } from './sky.ts';
-import { type Block, type Building, type Deck, type FirePoint, type Hole, type Mound, type Patch, type Path, type Road, type Solid, type Spot, type SupplySpot } from './things.ts';
+import { type Building, type Deck, type FirePoint, type Hole, type Mound, type Patch, type Path, type Solid, type Spot, type SupplySpot } from './things.ts';
 
 export * from './things.ts';
 
@@ -30,10 +30,7 @@ export class World {
   readonly buildings: Building[] = [];
   readonly mounds: Mound[] = [];
   readonly decks: Deck[] = [];
-  /** Straight streets with the blocks between them, in the city. */
-  readonly roads: Road[] = [];
-  readonly blocks: Block[] = [];
-  /** Winding streets with the fields and yards around them, in the country. */
+  /** Streets and lanes, and the fields and yards around them. */
   readonly paths: Path[] = [];
   readonly patches: Patch[] = [];
   readonly holes: Hole[] = [];
@@ -56,7 +53,7 @@ export class World {
   private stamp = 0;
 
   /** Without a wish the map has its usual sky. */
-  constructor(seed: number, map: MapId | Plan = MapId.City, sky?: unknown) {
+  constructor(seed: number, map: MapId | Plan = MapId.Village, sky?: unknown) {
     this.seed = seed >>> 0;
     this.plan = typeof map === 'object' ? map : MAPS[map]!;
     this.sky = skyOf(this.plan, sky);

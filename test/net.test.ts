@@ -177,7 +177,7 @@ test('friends can find, join and leave lobbies', async () => {
   const { join } = await host();
   const a = await join('Caleb');
   const b = await join('Max');
-  a.send({ t: 'create', mode: Mode.Versus, map: MapId.City, private: false });
+  a.send({ t: 'create', mode: Mode.Versus, map: MapId.Desert, private: false });
   await until(() => a.lobby !== null && b.lobbies.length === 1, 'the lobby to be listed');
   b.send({ t: 'join', code: a.lobby!.code.toLowerCase() });
   await until(() => a.lobby?.members.length === 2, 'the second player');
@@ -202,9 +202,9 @@ test('a lobby is on the public list only when its host asks for that', async () 
   const { join } = await host();
   const [a, b, c] = [await join('Quiet'), await join('Open'), await join('Guest')];
   // An older page or a hand-made message may leave the choice out.
-  a.send({ t: 'create', mode: Mode.Coop, map: MapId.City } as never);
+  a.send({ t: 'create', mode: Mode.Coop, map: MapId.Desert } as never);
   await until(() => a.lobby !== null, 'the first lobby');
-  b.send({ t: 'create', mode: Mode.Coop, map: MapId.City, private: false });
+  b.send({ t: 'create', mode: Mode.Coop, map: MapId.Desert, private: false });
   await until(() => c.lobbies.length > 0, 'the list');
   assert.equal(a.lobby!.private, true);
   assert.deepEqual(c.lobbies.map((l) => l.code), [b.lobby!.code]);
@@ -214,7 +214,7 @@ test('driving stays smooth and exact with 150 ms of delay and late messages', as
   const { join } = await host();
   const a = await join('Laggy', 150);
   const b = await join('Quick');
-  a.send({ t: 'create', mode: Mode.Coop, map: MapId.City, private: true });
+  a.send({ t: 'create', mode: Mode.Coop, map: MapId.Desert, private: true });
   await until(() => a.lobby !== null, 'a lobby');
   assert.equal(b.lobbies.length, 0, 'private lobbies are not listed');
   b.send({ t: 'join', code: a.lobby!.code });
@@ -242,7 +242,7 @@ test('driving stays smooth and exact with 150 ms of delay and late messages', as
 test('a player can lose the connection and return to the same tank, and others can join late', async () => {
   const { join, port } = await host();
   const a = await join('Anna');
-  a.send({ t: 'create', mode: Mode.Versus, map: MapId.City, private: false });
+  a.send({ t: 'create', mode: Mode.Versus, map: MapId.Desert, private: false });
   await until(() => a.lobby !== null, 'a lobby');
   a.send({ t: 'start' });
   await until(() => !!a.game?.own, 'the match');
@@ -270,7 +270,7 @@ test('a player can lose the connection and return to the same tank, and others c
 test('after a match everyone is back in the same lobby and can play again', async () => {
   const { join } = await host({ seed: 6, matchSeconds: 3 });
   const [a, b] = await Promise.all([join('One'), join('Two')]);
-  a.send({ t: 'create', mode: Mode.Coop, map: MapId.City, private: false });
+  a.send({ t: 'create', mode: Mode.Coop, map: MapId.Desert, private: false });
   await until(() => a.lobby !== null, 'a lobby');
   b.send({ t: 'join', code: a.lobby!.code });
   for (let round = 0; round < 2; round++) {
@@ -292,7 +292,7 @@ test('the host picks the map, and everyone plays on it, also after joining late,
   const { join, port } = await host({ matchSeconds: 5 });
   const a = await join('Anna');
   const b = await join('Ben');
-  a.send({ t: 'create', mode: Mode.Versus, map: MapId.City, private: false });
+  a.send({ t: 'create', mode: Mode.Versus, map: MapId.Desert, private: false });
   await until(() => b.lobbies.length === 1, 'the lobby to be listed');
   b.send({ t: 'join', code: b.lobbies[0]!.code });
   await until(() => a.lobby?.members.length === 2, 'Ben');
@@ -301,7 +301,7 @@ test('the host picks the map, and everyone plays on it, also after joining late,
   b.send({ t: 'map', map: MapId.Village });
   a.send({ t: 'map', map: 'nowhere' as unknown as MapId });
   await sleep(60);
-  assert.equal(a.lobby!.map, MapId.City, 'only the host may choose, and only a map that exists');
+  assert.equal(a.lobby!.map, MapId.Desert, 'only the host may choose, and only a map that exists');
   const watcher = await join('Cleo');
   a.send({ t: 'map', map: MapId.Village });
   await until(() => b.lobby!.map === MapId.Village && watcher.lobbies[0]?.map === MapId.Village, 'everyone to see the village');
@@ -318,7 +318,7 @@ test('the host picks the map, and everyone plays on it, also after joining late,
   await until(() => a.lobby!.members[1]!.ready, 'Ben to be ready again');
   a.send({ t: 'start' });
   await until(() => !!a.game?.own && !!b.game?.own, 'the match');
-  a.send({ t: 'map', map: MapId.City });
+  a.send({ t: 'map', map: MapId.Desert });
   watcher.send({ t: 'join', code: a.lobby!.code });
   b.sock.terminate();
   await sleep(200);
@@ -351,7 +351,7 @@ test('floods and nonsense do not disturb the server', async () => {
   p.sock.send('null');
   p.sock.send(JSON.stringify({ t: 'team', team: 'x' }));
   p.sock.send(Buffer.from([1, 2, 3]));
-  for (let i = 0; i < 400; i++) p.sock.send(JSON.stringify({ t: 'create', mode: Mode.Coop, map: MapId.City, private: true }));
+  for (let i = 0; i < 400; i++) p.sock.send(JSON.stringify({ t: 'create', mode: Mode.Coop, map: MapId.Desert, private: true }));
   await sleep(200);
   const health = (await (await fetch(`http://127.0.0.1:${port}/healthz`)).json()) as { ok: boolean; lobbies: number };
   assert.ok(health.ok);

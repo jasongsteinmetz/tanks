@@ -32,6 +32,6 @@
   scene('firefight'); await wait(800); await listen('firefight', 5);
   T.input.hold('Sight', true); await wait(500); await listen('in the sight', 3); T.input.hold('Sight', false);
   scene('hurt'); await wait(600); await listen('hull critical', 3);
-  T.game.director.show('nuke', T.view.stage.camera); await listen('nuclear blast', 9);
+  T.game.director.show('bombing', T.view.stage.camera); await listen('bombing', 9);
   return 'peak/average\n' + rows.join('\n');
 })()

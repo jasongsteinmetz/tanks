@@ -65,8 +65,8 @@ export class Sound {
   private nextWarn = 0;
   private nextCreak = 0;
   private readonly alarms: { loop: Loop; until: number }[] = [];
-  /** Only the city has police cars, alarms and sirens. */
-  private map: MapId = MapId.City;
+  /** Only modern cities have police cars, alarms and sirens. */
+  private map: MapId = MapId.Village;
   private x = 0;
   private y = 0;
   private z = 0;

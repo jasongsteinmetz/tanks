@@ -1,24 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { HIGHWAY } from '../src/shared/city.ts';
 import { MapId } from '../src/shared/config.ts';
 import { mapOf, MAPS } from '../src/shared/maps.ts';
 import { Nav, type Point } from '../src/shared/nav.ts';
 import { isPlace } from '../src/shared/place.ts';
 import { BRIDGE, FORDS, STREAM } from '../src/shared/village.ts';
 import { Kind, World } from '../src/shared/world.ts';
+import { FIELD, HOUSE } from './field.ts';
 
 const seeds = [1, 2, 3, 77, 4096];
-const worlds = seeds.map((s) => new World(s));
 /** Every map with several seeds. */
 const all = MAPS.map((m) => ({ name: m.name, list: seeds.map((s) => new World(s, m.id)) }));
 
-test('maps are found by id or name, and nonsense means the city', () => {
+test('maps are found by id or name, and nonsense means the village', () => {
   MAPS.forEach((m, i) => assert.equal(m.id, i, 'maps are listed in the order of their ids'));
-  assert.equal(mapOf('village'), MapId.Village);
-  assert.equal(mapOf(1), MapId.Village);
-  for (const v of [undefined, null, -1, 99, 'x', {}, NaN]) assert.equal(mapOf(v), MapId.City);
-  assert.equal(new World(5).map, MapId.City);
+  assert.equal(mapOf('desert'), MapId.Desert);
+  assert.equal(mapOf(1), MapId.Desert);
+  for (const v of [undefined, null, -1, 99, 'x', {}, NaN]) assert.equal(mapOf(v), MapId.Village);
+  assert.equal(new World(5).map, MapId.Village);
 });
 
 for (const { name, list } of all) {
@@ -44,7 +43,7 @@ for (const { name, list } of all) {
       }
       // Neither team has much farther to go for the command tanks.
       const [a, b] = w.spawns.map((team) => w.commandSites.reduce((sum, p) => sum + length(nav.path(team[0]!.x, team[0]!.z, p.x, p.z)), 0)) as [number, number];
-      if (w.map !== MapId.City) assert.ok(Math.abs(a / b - 1) < 0.12, `seed ${w.seed}: ${a} against ${b} m`);
+      assert.ok(Math.abs(a / b - 1) < 0.12, `seed ${w.seed}: ${a} against ${b} m`);
     }
   });
 
@@ -96,26 +95,12 @@ test('the village stream can be crossed on the bridge and waded elsewhere', () =
   for (const x of [-200, -130, 130, 200]) assert.ok(nav.path(x, -120, x, 120).length > 0);
 });
 
-test('the highway carries a tank above the street without lifting one below it', () => {
-  const w = worlds[0]!;
-  assert.ok(Math.abs(w.ground(HIGHWAY.x, 0, 7) - 7) < 0.1);
-  assert.ok(Math.abs(w.ground(HIGHWAY.x, 0, 0)) < 0.1);
-  // Climbing the ramp in small steps never drops through it.
-  let y = w.ground(HIGHWAY.x, -270, 0);
-  for (let z = -270; z < 270; z += 0.5) {
-    const next = w.ground(HIGHWAY.x, z, y);
-    assert.ok(Math.abs(next - y) < 0.35, `step of ${next - y} at z ${z}`);
-    y = next;
-  }
-});
-
 test('rays stop at walls and at the ground', () => {
-  const w = worlds[0]!;
-  const b = w.buildings.find((x) => !x.hollow)!;
-  const hit = w.raycast(b.x, b.y + 2, b.z - b.hz - 3, 0, 0, 1, 50);
+  const w = new World(1, FIELD);
+  const hit = w.raycast(HOUSE.x, 2, HOUSE.z - HOUSE.hz - 3, 0, 0, 1, 50);
   assert.ok(hit && Math.abs(hit.t - 3) < 0.3 && hit.nz === -1);
   const down = w.raycast(-70, 10, -90, 0, -1, 0, 50);
-  assert.ok(down && Math.abs(down.t - (10 - w.terrain(-70, -90))) < 0.2);
+  assert.ok(down && Math.abs(down.t - 10) < 0.2);
   assert.equal(w.raycast(0, 100, 0, 0, 1, 0, 50), null);
 });
 

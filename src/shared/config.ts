@@ -40,10 +40,10 @@ export const Mode = { Solo: 0, Coop: 1, Versus: 2 } as const;
 export type Mode = (typeof Mode)[keyof typeof Mode];
 
 /** Maps that can be played. Their plans are listed in maps.ts. */
-export const MapId = { City: 0, Village: 1, Desert: 2, Rothenburg: 3, Tampa: 4, Made: 5 } as const;
+export const MapId = { Village: 0, Desert: 1, Rothenburg: 2, Tampa: 3, Made: 4 } as const;
 export type MapId = (typeof MapId)[keyof typeof MapId];
 /** Modern cities, with sirens, car alarms and neon light. */
-export const modern = (map: MapId): boolean => map === MapId.City || map === MapId.Tampa || map === MapId.Made;
+export const modern = (map: MapId): boolean => map === MapId.Tampa || map === MapId.Made;
 
 /** How hard single player is. */
 export const Level = { Easy: 0, Normal: 1, Hard: 2 } as const;
