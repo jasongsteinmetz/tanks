@@ -1,26 +1,37 @@
-// Draws the generated city as a PNG for checking the layout: node tools/map.mjs [seed] [file]
+// Draws a generated map as a PNG for checking the layout: node tools/map.mjs [seed] [file] [city|village]
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
-import { World, HALF, Kind, RIVER } from '../src/shared/world.ts';
+import { mapOf } from '../src/shared/maps.ts';
+import { World, HALF, Kind, within } from '../src/shared/world.ts';
 
 const seed = Number(process.argv[2] ?? 1);
 const file = process.argv[3] ?? 'shots/map.png';
-const w = new World(seed);
+const w = new World(seed, mapOf(process.argv[4]));
+const covers = { square: [92, 88, 82], yard: [70, 60, 46], plough: [58, 42, 30], stubble: [84, 76, 44], orchard: [44, 66, 36], wood: [22, 44, 28], grave: [60, 70, 60] };
+const ways = { cobble: [104, 100, 96], dirt: [84, 66, 48], rail: [60, 60, 70] };
+// Distance to the edge of the nearest winding street, for the whole picture at once.
+const way = new Map();
 const S = 2;
 const N = (HALF + 12) * 2 * S;
 const px = new Uint8Array(N * N * 3);
 const put = (i, j, c) => { if (i >= 0 && j >= 0 && i < N && j < N) px.set(c, (j * N + i) * 3); };
 const at = (v) => Math.round((v + HALF + 12) * S);
+for (const p of w.paths) {
+  for (const [x, z] of p.points) {
+    const r = Math.ceil(p.half * S);
+    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r) way.set((at(z) + j) * N + at(x) + i, ways[p.surface]);
+  }
+}
 
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
   const x = i / S - HALF - 12, z = j / S - HALF - 12;
   const h = w.terrain(x, z);
   const road = w.roads.some((r) => { const [a, t] = r.vertical ? [x, z] : [z, x]; return Math.abs(a - r.at) < r.half && t > r.from && t < r.to; });
-  const water = z > RIVER.z0 && z < RIVER.z1;
-  const base = water ? [20, 50, 90] : road ? [70, 70, 74] : [38, 44, 36];
+  const cover = w.patches.find((p) => within(p, x, z));
+  const base = w.plan.wet(x, h, z) ? [20, 50, 90] : road ? [70, 70, 74] : (way.get(j * N + i) ?? (cover ? covers[cover.cover] : [38, 44, 36]));
   put(i, j, base.map((c) => Math.max(0, Math.min(255, c + h * 7))));
 }
-const colours = { [Kind.Mass]: [150, 150, 165], [Kind.Collapse]: [200, 140, 80], [Kind.Brick]: [230, 90, 70], [Kind.Glass]: [90, 220, 240], [Kind.Metal]: [160, 190, 110], [Kind.Tree]: [40, 160, 60], [Kind.Lamp]: [255, 220, 90], [Kind.Freight]: [150, 90, 60], [Kind.Container]: [80, 120, 200], [Kind.Parapet]: [230, 230, 230], [Kind.Pillar]: [255, 255, 255], [Kind.Edge]: [60, 50, 50], [Kind.Tanker]: [255, 60, 200], [Kind.Pump]: [255, 60, 200] };
+const colours = { [Kind.Mass]: [150, 150, 165], [Kind.Collapse]: [200, 140, 80], [Kind.Brick]: [230, 90, 70], [Kind.Glass]: [90, 220, 240], [Kind.Metal]: [160, 190, 110], [Kind.Tree]: [40, 160, 60], [Kind.Lamp]: [255, 220, 90], [Kind.Freight]: [150, 90, 60], [Kind.Container]: [80, 120, 200], [Kind.Parapet]: [230, 230, 230], [Kind.Pillar]: [255, 255, 255], [Kind.Edge]: [60, 50, 50], [Kind.Tanker]: [255, 60, 200], [Kind.Pump]: [255, 60, 200], [Kind.Plank]: [190, 130, 70], [Kind.Hay]: [220, 190, 80], [Kind.Hedgehog]: [255, 255, 255], [Kind.Sandbag]: [200, 180, 130], [Kind.Cart]: [170, 120, 80], [Kind.Column]: [200, 200, 220] };
 for (const s of w.solids) {
   if (s.y1 < -20) continue;
   const c = colours[s.kind] ?? [190, 190, 120];
@@ -45,5 +56,5 @@ mkdirSync('shots', { recursive: true });
 writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
 const count = {};
 for (const s of w.solids) count[s.kind] = (count[s.kind] ?? 0) + 1;
-console.log(`seed ${seed}: ${w.solids.length} solids, ${w.buildings.length} buildings, ${w.mounds.length} mounds, ${w.fires.length} fires`);
+console.log(`${w.plan.name}, seed ${seed}: ${w.solids.length} solids, ${w.buildings.length} buildings, ${w.mounds.length} mounds, ${w.fires.length} fires`);
 console.log(Object.entries(Kind).map(([k, v]) => `${k} ${count[v] ?? 0}`).join(', '));

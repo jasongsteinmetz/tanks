@@ -1,15 +1,17 @@
 // Lets computer drivers play whole matches as fast as possible, to see how hard and how lively they are.
-// Usage: node tools/balance.mjs solo|coop|versus [matches] [level 0 to 2] [players]
+// Usage: node tools/balance.mjs solo|coop|versus [matches] [level 0 to 2] [players] [--map=village]
+import { mapOf } from '../src/shared/maps.ts';
 import { Mode, SPECS, TankClass, Team } from '../src/shared/config.ts';
 import { Cause } from '../src/shared/events.ts';
 import { Match } from '../src/shared/match.ts';
 import { Kind } from '../src/shared/world.ts';
-const [mode = 'solo', matches = '8', level = '1', players = mode === 'solo' ? '1' : mode === 'coop' ? '4' : '8'] = process.argv.slice(2);
+const [mode = 'solo', matches = '8', level = '1', players = mode === 'solo' ? '1' : mode === 'coop' ? '4' : '8'] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const map = mapOf(process.argv.find((a) => a.startsWith('--map='))?.slice(6));
 const kinds = Object.fromEntries(Object.entries(Kind).map(([k, v]) => [v, k]));
 const count = (o, k, n = 1) => { o[k] = (o[k] ?? 0) + n; };
 const all = [];
 for (let seed = 1; seed <= Number(matches); seed++) {
-  const m = new Match({ seed, mode: { solo: Mode.Solo, coop: Mode.Coop, versus: Mode.Versus }[mode], level: Number(level) });
+  const m = new Match({ seed, map, mode: { solo: Mode.Solo, coop: Mode.Coop, versus: Mode.Versus }[mode], level: Number(level) });
   const ours = [];
   for (let i = 0; i < Number(players); i++) ours.push(m.addSeat(i + 1, `P${i}`, mode === 'versus' ? i % 2 : Team.A, false));
   const s = { by: {}, broke: {}, wake: 0, dealt: 0, taken: 0, taker: {}, supplies: 0, first: null, awake: 0, steps: 0, near: 0 };

@@ -3,7 +3,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { DT, type MapId, MAX_COOP, MAX_PLAYERS, Mode, RECONNECT_SECONDS, Team } from '../shared/config.ts';
-import { mapOf } from '../shared/maps.ts';
+import { mapOf, MAPS } from '../shared/maps.ts';
 import type { Seat } from '../shared/match.ts';
 import { type ClientMessage, decodeInput, PROTOCOL, type ServerMessage } from '../shared/protocol.ts';
 import { fillTeams, Session } from '../shared/session.ts';
@@ -71,6 +71,8 @@ export class Hub {
   }
 
   start(): void {
+    // Make the land of every map now, so that no first match has to wait for it.
+    for (const m of MAPS) m.height(0, 0);
     this.due = performance.now();
     this.schedule();
   }

@@ -186,6 +186,13 @@ export interface Patch {
   cos: number;
 }
 
+/** Shell hole. The ground already has its shape. */
+export interface Hole {
+  x: number;
+  z: number;
+  r: number;
+}
+
 export interface Spot {
   x: number;
   z: number;
@@ -215,8 +222,27 @@ export interface Block {
   z1: number;
 }
 
+interface Box {
+  x: number;
+  z: number;
+  hx: number;
+  hz: number;
+  sin: number;
+  cos: number;
+}
+
+/** True when two turned rectangles leave at least `gap` metres between them. */
+export function apart(a: Box, b: Box, gap: number): boolean {
+  const dx = a.x - b.x;
+  const dz = a.z - b.z;
+  const c = Math.abs(a.cos * b.cos + a.sin * b.sin);
+  const s = Math.abs(a.sin * b.cos - a.cos * b.sin);
+  return Math.abs(dx * a.cos - dz * a.sin) > a.hx + b.hx * c + b.hz * s + gap || Math.abs(dx * a.sin + dz * a.cos) > a.hz + b.hx * s + b.hz * c + gap
+    || Math.abs(dx * b.cos - dz * b.sin) > b.hx + a.hx * c + a.hz * s + gap || Math.abs(dx * b.sin + dz * b.cos) > b.hz + a.hx * s + a.hz * c + gap;
+}
+
 /** True when a point lies on a turned rectangle, grown by `pad` on every side. */
-export function within(b: { x: number; z: number; hx: number; hz: number; sin: number; cos: number }, x: number, z: number, pad = 0): boolean {
+export function within(b: Box, x: number, z: number, pad = 0): boolean {
   const dx = x - b.x;
   const dz = z - b.z;
   return Math.abs(dx * b.cos - dz * b.sin) < b.hx + pad && Math.abs(dx * b.sin + dz * b.cos) < b.hz + pad;

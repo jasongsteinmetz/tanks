@@ -6,7 +6,7 @@ import { MapId } from './config.ts';
 import type { Plan } from './layout.ts';
 import { MAPS } from './maps.ts';
 import { clamp, noise2, smoothstep } from './math.ts';
-import { type Block, type Building, type Deck, type FirePoint, HALF, type Mound, type Patch, type Path, type Road, type Solid, type Spot, type SupplySpot } from './things.ts';
+import { type Block, type Building, type Deck, type FirePoint, HALF, type Hole, type Mound, type Patch, type Path, type Road, type Solid, type Spot, type SupplySpot } from './things.ts';
 
 export * from './things.ts';
 
@@ -36,6 +36,7 @@ export class World {
   /** Winding streets with the fields and yards around them, in the country. */
   readonly paths: Path[] = [];
   readonly patches: Patch[] = [];
+  readonly holes: Hole[] = [];
   readonly fires: FirePoint[] = [];
   readonly supplies: SupplySpot[] = [];
   readonly commandSites: Spot[] = [];
