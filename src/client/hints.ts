@@ -26,6 +26,7 @@ const HINTS: Hint[] = [
   { id: 'sight', text: 'Scroll in, or hold the right mouse button, for the gun sight', doing: (g) => g.rig.inSight, enough: 0.8 },
   { id: 'fire', text: 'Left mouse button to fire', doing: (g) => own(g).arms.reload > 0.5, enough: 0 },
   { id: 'goal', text: 'Destroy the command tanks. Red diamonds on the compass show the way', enough: 7 },
+  { id: 'map', text: 'M  opens a map of the whole place', doing: (g) => g.hud.mapped, enough: 0 },
   { id: 'mg', text: 'Hold  Space  for the machine gun, for light machines', doing: (g) => held(g, Btn.Mg), enough: 0.3 },
   { id: 'shells', text: '1  for armour piercing,  2  for high explosive against walls and light machines', doing: (g) => held(g, Btn.He), enough: 0.2 },
   { id: 'team', text: 'Q  marks a spot for your team,  C  for short messages', when: (g) => g.net.mode !== Mode.Solo, doing: (g) => g.pings.length > 0 || g.input.picking, enough: 0 },

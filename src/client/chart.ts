@@ -1,8 +1,9 @@
-// The map in the corner, drawn like a printed military map: relief, contour lines, a grid of
+// The map in the corner and the large one, drawn like a printed military map: relief, contour lines, a grid of
 // 100 metres, woods, water, roads with their edges, and houses that turn into ruins.
 
 import { RIVER } from '../shared/city.ts';
 import { MapId } from '../shared/config.ts';
+import { lookOf } from '../shared/lots.ts';
 import { STREAM_LINE } from '../shared/village.ts';
 import { Kind, type Patch, Style, type World, type Zone } from '../shared/world.ts';
 
@@ -44,7 +45,7 @@ export class Chart {
     this.w = w;
     this.drawn = new Uint8Array(w.buildings.length);
     this.half = w.half + 8;
-    const scale = Math.min(3, 1800 / (this.half * 2));
+    const scale = Math.min(3.2, 2000 / (this.half * 2));
     this.canvas.width = this.canvas.height = Math.round(this.half * 2 * scale);
     this.c = this.canvas.getContext('2d')!;
     this.c.scale(scale, scale);
@@ -58,14 +59,18 @@ export class Chart {
     this.houses();
   }
 
-  /** Redraws the buildings that have fallen since the last call. */
-  update(): void {
+  /** Redraws the buildings that have fallen since the last call. True when there were any. */
+  update(): boolean {
     const now = this.w.buildingState;
+    let fell = false;
     for (let i = 0; i < this.drawn.length; i++) {
       if (this.drawn[i] === now[i]) continue;
       this.drawn[i] = now[i]!;
-      if (now[i]! >= 3) this.ruin(i);
+      if (now[i]! < 3) continue;
+      this.ruin(i);
+      fell = true;
     }
+    return fell;
   }
 
   private line(points: Line, color: string, width: number, dash: number[] = []): void {
@@ -216,8 +221,10 @@ export class Chart {
         c.arc(s.x, s.z, r, 0, 7);
         c.fill();
       } else if (STORES.has(s.kind)) {
-        c.fillStyle = '#7d6a55';
-        turned(c, s, () => c.fillRect(-s.hx, -s.hz, s.hx * 2, s.hz * 2));
+        // The town wall is thin, but it matters more than anything else that stands there.
+        const wall = w.map === MapId.Rothenburg;
+        c.fillStyle = wall ? '#3a2d22' : '#7d6a55';
+        turned(c, s, () => c.fillRect(-s.hx - (wall ? 0.6 : 0), -s.hz, s.hx * 2 + (wall ? 1.2 : 0), s.hz * 2));
       }
     }
   }
@@ -235,11 +242,24 @@ export class Chart {
       c.fillStyle = 'rgba(30,24,16,.4)';
       c.fillRect(-b.hx, -b.hz, b.hx * 2, b.hz * 2);
     });
+    const old = w.map === MapId.Village || w.map === MapId.Rothenburg;
     for (const b of w.buildings) turned(c, b, () => {
       const holy = b.style === Style.Church || b.style === Style.Steeple;
       // Burnt-out houses are only walls.
-      c.fillStyle = b.wear === 2 ? '#a58f78' : b.hollow ? '#8a6a4c' : holy ? '#33302c' : w.map === MapId.Village || w.map === MapId.Rothenburg ? '#93493a' : '#6d5f56';
+      c.fillStyle = b.wear === 2 ? '#a58f78' : b.hollow ? '#8a6a4c' : holy ? '#4a4640' : old ? '#a1523f' : '#6d5f56';
       c.fillRect(-b.hx, -b.hz, b.hx * 2, b.hz * 2);
+      if (old && b.wear < 2 && b.style !== Style.Steeple) {
+        // The side of the roof away from the light in the north-west is darker, and the ridge shows.
+        c.fillStyle = 'rgba(28,10,6,.3)';
+        if (b.cos - b.sin > 0) c.fillRect(0, -b.hz, b.hx, b.hz * 2);
+        else c.fillRect(-b.hx, -b.hz, b.hx, b.hz * 2);
+        c.strokeStyle = 'rgba(30,14,8,.75)';
+        c.lineWidth = 0.4;
+        c.beginPath();
+        c.moveTo(0, -b.hz);
+        c.lineTo(0, b.hz);
+        c.stroke();
+      }
       c.strokeStyle = INK;
       c.lineWidth = 0.8;
       c.strokeRect(-b.hx, -b.hz, b.hx * 2, b.hz * 2);
@@ -253,6 +273,20 @@ export class Chart {
         c.lineTo(b.hx * 0.5, -b.hz * 0.2);
         c.stroke();
       }
+    });
+    // Gate towers stand over their streets, under a roof with four sides.
+    if (w.map === MapId.Rothenburg) for (const s of w.solids) if (s.kind === Kind.Pillar && lookOf(s) === 1) turned(c, s, () => {
+      c.fillStyle = '#6b3428';
+      c.strokeStyle = INK;
+      c.lineWidth = 0.9;
+      c.fillRect(-s.hx, -s.hz, s.hx * 2, s.hz * 2);
+      c.strokeRect(-s.hx, -s.hz, s.hx * 2, s.hz * 2);
+      c.beginPath();
+      for (const k of [-1, 1]) {
+        c.moveTo(-s.hx, -s.hz * k);
+        c.lineTo(s.hx, s.hz * k);
+      }
+      c.stroke();
     });
   }
 

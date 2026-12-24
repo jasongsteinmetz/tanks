@@ -17,6 +17,12 @@ export interface Views {
   hill: Spot;
 }
 
+/** A name on the large map. Streets carry it along their course. */
+export interface PlaceName {
+  text: string;
+  points: readonly (readonly [number, number])[];
+}
+
 /** One playable map. The world asks it about the ground and lets it build everything else. */
 export interface Plan {
   id: MapId;
@@ -30,6 +36,8 @@ export interface Plan {
   views: Views;
   /** Where the plan of a real place comes from. */
   source?: { text: string; url: string };
+  /** Names for the large map: of streets, with their course, and of places. */
+  names?: readonly PlaceName[];
   /** Storm at night, sun over the desert, or a clear morning. */
   sky: 'storm' | 'desert' | 'clear';
   /** Half the side of the square that can be played on, in metres. */

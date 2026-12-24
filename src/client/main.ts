@@ -139,6 +139,7 @@ async function start(): Promise<void> {
     game.onOver = (e) => {
       const g = game!;
       input.enabled = false;
+      g.hud.showMap(false);
       endTimer = window.setTimeout(() => {
         if (game !== g) return;
         input.release();
@@ -158,6 +159,7 @@ async function start(): Promise<void> {
     if (!game || game.over || menu.showing === 'pause') return;
     const alone = game.net.mode === Mode.Solo;
     game.menu = true;
+    game.hud.showMap(false);
     input.enabled = false;
     input.release();
     if (alone) {
@@ -240,7 +242,7 @@ async function start(): Promise<void> {
     if (document.hidden && game?.net.mode === Mode.Solo && !testing) pause();
   });
   addEventListener('keydown', (e) => {
-    if ((e.code !== 'Escape' && e.code !== 'KeyM') || menu.showing !== 'pause' || input.enabled || e.repeat || e.defaultPrevented) return;
+    if ((e.code !== 'Escape' && e.code !== 'KeyP') || menu.showing !== 'pause' || input.enabled || e.repeat || e.defaultPrevented) return;
     resume();
   });
   addEventListener('beforeunload', (e) => {

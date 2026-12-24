@@ -497,6 +497,10 @@ export class Game {
       return;
     }
     if (k === 'menu') this.onMenu();
+    else if (k === 'map' && !this.over) {
+      this.hud.showMap();
+      this.sound.ui('click');
+    }
     else if (k === 'ping' && !this.over) this.link.send({ t: 'mark', x: Math.round(this.rig.look.x), z: Math.round(this.rig.look.z) });
     else if (k === 'air') this.callAir();
     else if (k === 'lights') this.sound.ui('click');

@@ -5,7 +5,7 @@
 // tanks are.
 
 import { MapId } from './config.ts';
-import type { Plan } from './layout.ts';
+import type { PlaceName, Plan } from './layout.ts';
 import { heading, Look, type Lot, lot, LotLayout, snap, Wood } from './lots.ts';
 import { clamp, hashInt, lerp, noise2, Rng, smoothstep } from './math.ts';
 import { FOUNTAINS, HOUSES, STREETS, TREES, WALLS } from './rothenburgdata.ts';
@@ -17,6 +17,11 @@ const pairs = (v: readonly number[]): P[] => Array.from({ length: v.length / 2 }
 /** Points every three metres, which is what routes, ground and minimap expect. */
 export const LINES: readonly Path[] = STREETS.map(([, half, at]) => ({ surface: 'cobble' as const, half, points: curve(pairs(at)) }));
 const WALL_LINES = WALLS.map(pairs);
+/** Streets, churches, towers and the town hall. The town wall and its outworks speak for themselves. */
+const NAMES: readonly PlaceName[] = [
+  ...HOUSES.filter((h) => h[10] && !/wehr|Turm an/.test(h[10])).map((h) => ({ text: h[10], points: [[h[0], h[1]] as const] })),
+  ...STREETS.flatMap(([text], i) => (text ? [{ text, points: LINES[i]!.points }] : [])),
+];
 
 /** Gate towers that a street runs through: middle, direction of the street, and height of the walls. */
 export const GATES: readonly { name: string; x: number; z: number; yaw: number; eaves: number; rise: number }[] = [
@@ -395,6 +400,7 @@ export const ROTHENBURG: Plan = {
   half: HALF,
   sky: 'clear',
   source: { text: 'Map data © OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright' },
+  names: NAMES,
   key: 'rothenburg',
   name: 'Rothenburg',
   place: 'Rothenburg ob der Tauber',
