@@ -7,11 +7,10 @@ import { MARGIN, makePlace, type Request } from '../mapdata/make.ts';
 import { loadArea, manifest } from '../mapdata/store.ts';
 import { MapId } from '../shared/config.ts';
 import { type PlaceData, placePlan } from '../shared/place.ts';
+import { HALF } from './size.ts';
 import { crossing, type Named, neighborhood } from './spot.ts';
 import { judge, type Trial, trial } from './trial.ts';
 
-/** Half the side of a map in metres. */
-export const HALF = 403;
 /** How far the middle may move, in metres. */
 const SHIFT = 160;
 const TRIES = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]] as const;
@@ -26,10 +25,11 @@ export interface Built {
 }
 
 /** Without a name, the map gets that of the neighborhood or of the streets in the middle. */
-export async function buildMap(want: Omit<Request, 'half'>, dir: string, until: number, say: (step: string) => void): Promise<Built> {
+export async function buildMap(want: Omit<Request, 'half'> & { half?: number }, dir: string, until: number, say: (step: string) => void): Promise<Built> {
+  const { half = HALF } = want;
   say('data');
   const list = await manifest(dir);
-  const [{ area, from, city }, near] = await Promise.all([loadArea({ lat: want.lat, lon: want.lon, half: HALF + MARGIN + SHIFT }, { dir, manifest: list }), want.name ? null : neighborhood(want.lat, want.lon, dir, list)]);
+  const [{ area, from, city }, near] = await Promise.all([loadArea({ lat: want.lat, lon: want.lon, half: half + MARGIN + SHIFT }, { dir, manifest: list }), want.name ? null : neighborhood(want.lat, want.lon, dir, list)]);
   if (area.roads.length < 5) throw new Sparse('There are hardly any streets here.');
   const named: Named = want.name ? want : near ?? crossing(area, city);
   const ask = { ...want, ...(!want.name && { ...named, story: `${named.place}. Five command tanks hold the streets. Hunt them down.` }) };
@@ -42,7 +42,7 @@ export async function buildMap(want: Omit<Request, 'half'>, dir: string, until: 
     say(i ? 'again' : 'build');
     const { lat, lon } = placeAt(ask.lat, ask.lon, a * SHIFT, b * SHIFT);
     try {
-      const { data } = await makePlace(cut(area, lat, lon, HALF + MARGIN), { ...ask, lat, lon, half: HALF });
+      const { data } = await makePlace(cut(area, lat, lon, half + MARGIN), { ...ask, lat, lon, half });
       let bad = [...check(data), ...afloat(data)];
       const trials: Trial[] = [];
       if (!bad.length) {
@@ -63,7 +63,7 @@ export async function buildMap(want: Omit<Request, 'half'>, dir: string, until: 
 
 /** Drivers do not mind a map that is mostly bridges, but it is either open water or a mistake in the data. */
 function afloat(data: PlaceData): string[] {
-  const count = (l: readonly { at: readonly number[] }[]): number => l.reduce((s, { at }) => s + at.filter((_, i) => !(i % 2) && Math.max(Math.abs(at[i]!), Math.abs(at[i + 1]!)) < HALF * 10).length, 0);
+  const count = (l: readonly { at: readonly number[] }[]): number => l.reduce((s, { at }) => s + at.filter((_, i) => !(i % 2) && Math.max(Math.abs(at[i]!), Math.abs(at[i + 1]!)) < data.half * 10).length, 0);
   const share = count(data.bridges) / Math.max(1, count(data.streets));
   return share > 0.35 ? [`${Math.round(share * 100)} % of the streets are bridges`] : [];
 }

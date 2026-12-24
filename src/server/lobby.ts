@@ -2,7 +2,7 @@
 
 import { randomBytes, randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
-import { DT, type MapId, MAX_COOP, MAX_PLAYERS, Mode, RECONNECT_SECONDS, Team } from '../shared/config.ts';
+import { DT, type MapId, MAX_COOP, MAX_PLAYERS, Mode, RECONNECT_SECONDS, Team, teamSize } from '../shared/config.ts';
 import { mapOf, MAPS } from '../shared/maps.ts';
 import type { Seat } from '../shared/match.ts';
 import { type ClientMessage, decodeInput, PROTOCOL, type ServerMessage } from '../shared/protocol.ts';
@@ -366,7 +366,7 @@ export class Hub {
     room.session = session;
     // Everybody needs a seat before the first update, so that all of them see the same teams.
     for (const c of room.members) c.seat = session.match.addSeat(c.id, c.name, c.team, true);
-    if (room.mode === Mode.Versus) fillTeams(session.match, MAX_PLAYERS / 2, () => this.nextId++);
+    if (room.mode === Mode.Versus) fillTeams(session.match, teamSize(session.match.world.half), () => this.nextId++);
     for (const c of room.members) {
       if (c.sock) this.watch(c, session);
       else session.match.dropSeat(c.seat!);

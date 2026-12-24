@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import cities from '../mapdata/cities.json' with { type: 'json' };
+import { HALF, HALVES } from '../maker/size.ts';
 import { inUS } from '../maker/spot.ts';
 import type { Result } from '../maker/main.ts';
 
@@ -17,6 +18,8 @@ interface Job {
   text: string;
   /** Latitude and longitude, if somebody picked a point instead of typing a place. */
   at?: [number, number];
+  /** Half the side of the map in metres. */
+  half: number;
   state: 'waiting' | 'working' | 'done';
   step: string;
   result?: Result;
@@ -35,9 +38,13 @@ export interface MakerOptions {
   code: string;
   /** Requests in 24 hours, so that a mistake cannot become expensive. */
   daily?: number;
+  /** False where nobody can read requests in words, so that a spot has to be picked. */
+  words?: boolean;
+  /** Half the side of the widest map that may be asked for. */
+  widest?: number;
   log?: (text: string) => void;
   /** Runs one job. Tests put their own here. */
-  work?: (job: { text: string; key: string; at?: [number, number] }, step: (name: string) => void) => Promise<Result>;
+  work?: (job: { text: string; key: string; at?: [number, number]; half: number }, step: (name: string) => void) => Promise<Result>;
 }
 
 const DAY = 86_400_000;
@@ -54,11 +61,13 @@ export class Maker {
   private readonly jobs = new Map<string, Job>();
   private readonly record: Entry[];
   private readonly file: string;
+  private readonly halves: number[];
   private busy = false;
   private wrong: number[] = [];
 
   constructor(opt: MakerOptions) {
     this.opt = opt;
+    this.halves = HALVES.filter((h) => h <= (opt.widest ?? HALF));
     this.file = join(opt.dir, 'record.jsonl');
     mkdirSync(join(opt.dir, 'made'), { recursive: true });
     this.record = existsSync(this.file) ? readFileSync(this.file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Entry) : [];
@@ -69,7 +78,7 @@ export class Maker {
     const file = process.env.MAKER_CODE_FILE ?? join(process.env.CREDENTIALS_DIRECTORY ?? '', 'maker-code');
     if (!dir || !existsSync(file)) return undefined;
     const code = readFileSync(file, 'utf8').trim();
-    return code.length < 8 ? undefined : new Maker({ dir, code, daily: Number(process.env.MAKER_DAILY ?? 60), log });
+    return code.length < 8 ? undefined : new Maker({ dir, code, daily: Number(process.env.MAKER_DAILY ?? 60), widest: Number(process.env.MAKER_WIDEST ?? HALF), log });
   }
 
   /** Answers what belongs to the map maker. False for everything else. */
@@ -104,7 +113,7 @@ export class Maker {
   }
 
   private answer(body: string): [number, object] {
-    let msg: { code?: unknown; t?: unknown; text?: unknown; at?: unknown; id?: unknown };
+    let msg: { code?: unknown; t?: unknown; text?: unknown; at?: unknown; half?: unknown; id?: unknown };
     try {
       msg = JSON.parse(body) ?? {};
     } catch {
@@ -118,7 +127,7 @@ export class Maker {
       this.wrong.push(now);
       return [403, { error: 'This code is not right.' }];
     }
-    if (msg.t === 'cities') return [200, { half: SAVED_HALF, cities: cities.map((c) => [`${c.name}, ${c.state}`, c.lat, c.lon]) }];
+    if (msg.t === 'cities') return [200, { half: SAVED_HALF, halves: this.halves, usual: HALF, cities: cities.map((c) => [`${c.name}, ${c.state}`, c.lat, c.lon]) }];
     if (msg.t === 'record') return [200, this.summary()];
     if (msg.t === 'look') {
       const job = this.jobs.get(String(msg.id));
@@ -134,14 +143,17 @@ export class Maker {
       if (!inUS(p[0]!, p[1]!)) return [400, { error: 'Maps can only be made of places in the United States for now.' }];
       at = [Number(p[0]!.toFixed(5)), Number(p[1]!.toFixed(5))];
     }
+    const half = msg.half === undefined ? HALF : Number(msg.half);
+    if (!this.halves.includes(half)) return [400, { error: 'That was not understood.' }];
     const text = at ? `Point ${at.join(', ')}` : String(msg.text ?? '').replace(/\s+/g, ' ').trim();
     if (text.length < 2 || text.length > 200) return [400, { error: 'Type a place, with at most 200 letters.' }];
+    if (!at && this.opt.words === false) return [400, { error: 'Typing a place works only online. Pick a spot on the map instead.' }];
     const open = [...this.jobs.values()].filter((j) => j.state !== 'done').length;
     if (open >= MOST_WAITING) return [429, { error: 'Other maps are being made. Try again in a minute.' }];
     const today = this.record.filter((e) => now - Date.parse(e.at) < DAY).length + open;
     if (today >= (this.opt.daily ?? 60)) return [429, { error: 'That is enough maps for today. Come back tomorrow.' }];
     const id = Array.from({ length: 10 }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[randomInt(32)]).join('');
-    const job: Job = { id, text, at, state: 'waiting', step: '', asked: now + this.jobs.size / 1000 };
+    const job: Job = { id, text, at, half, state: 'waiting', step: '', asked: now + this.jobs.size / 1000 };
     this.jobs.set(id, job);
     for (const [k, j] of this.jobs) if (this.jobs.size > 200 && j.state === 'done') this.jobs.delete(k);
     void this.next();
@@ -173,7 +185,7 @@ export class Maker {
     job.state = 'working';
     const start = performance.now();
     try {
-      job.result = await (this.opt.work ?? this.work)({ text: job.text, key: job.id, ...(job.at && { at: job.at }) }, (step) => (job.step = step));
+      job.result = await (this.opt.work ?? this.work)({ text: job.text, key: job.id, half: job.half, ...(job.at && { at: job.at }) }, (step) => (job.step = step));
     } catch (e) {
       job.result = { t: 'done', ok: false, verdict: 'error', reply: 'Something went wrong while making this map. Please try again.', usd: 0, steps: [], seconds: Math.round((performance.now() - start) / 10) / 100, notes: (e as Error).message.slice(0, 400), memoryMb: 0 };
     }
@@ -191,7 +203,7 @@ export class Maker {
     void this.next();
   }
 
-  private work = (job: { text: string; key: string; at?: [number, number] }, step: (name: string) => void): Promise<Result> => new Promise((done, fail) => {
+  private work = (job: { text: string; key: string; at?: [number, number]; half: number }, step: (name: string) => void): Promise<Result> => new Promise((done, fail) => {
     const packed = fileURLToPath(new URL('./maker.mjs', import.meta.url));
     const program = existsSync(packed) ? packed : fileURLToPath(new URL('../maker/main.ts', import.meta.url));
     const args = [`--max-old-space-size=${MEMORY_MB}`, program];

@@ -14,6 +14,10 @@ export const RESPAWN_SECONDS = 10;
 export const PROTECT_SECONDS = 5;
 export const RECONNECT_SECONDS = 30;
 export const MAX_PLAYERS = 8;
+/** Half the side of the largest map, in metres, that has room for no more than that. */
+export const LARGE = 403;
+/** Tanks of each team in versus. Computers drive those that no player takes. */
+export const teamSize = (half: number): number => Math.min(8, Math.max(MAX_PLAYERS / 2, Math.round((MAX_PLAYERS / 2) * half / LARGE)));
 export const MAX_COOP = 4;
 export const GRAVITY = 9.81;
 

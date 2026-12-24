@@ -36,7 +36,7 @@ Four maps, each different for every match and playable in all modes:
   in OpenStreetMap. The slopes are made up, because that data has no heights, and the Spital quarter in
   the south is left out. The wall can be shot down. The Plönlein, the fork with the yellow house, is
   drawn after the real place.
-- **Tampa**: 806 m of downtown Tampa with the Hillsborough River and the Kennedy bridge, made
+- **Tampa**: 1,140 m of downtown Tampa with the Hillsborough River and the Kennedy bridge, made
   automatically from map data. Streets, the outlines of the buildings and most heights are real. The walls come
   from the template pictures. The smaller buildings fall, the towers do not.
 
@@ -122,6 +122,7 @@ Lobbies and matches live in memory only. There is no database and there are no a
 | `node tools/place.mjs tampa` | Makes a map from city data, tries it out and prints how long every step took |
 | `node tools/sheets.mjs` | Measures the template pictures again. Needed after changing one |
 | `node tools/key.mjs` | Asks for the Claude API key without showing it and saves it on the server. `--check` says if one is there, `--remove` deletes it |
+| `node tools/own-maps.mjs` | Runs the game and the map maker on this computer and opens the page. Pick a spot and a width there, up to 1,612 m |
 | `node tools/maker.mjs` | Shows the address of the private page that makes maps of real places. `--on` and `--off` switch it, after a deploy |
 | `node tools/map.mjs` | Draws the plan of a map. Its first lines list the options |
 | `node tools/solo.mjs` | Single player from start to victory, defeat and restart, without a server |

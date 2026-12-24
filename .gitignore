@@ -6,3 +6,5 @@ dist/
 shots/
 mapdata/
 !src/mapdata/
+/made/
+/record.jsonl

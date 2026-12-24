@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Btn, COMMAND_TANKS, Mode, SPECS, TankClass, Team, TICK_RATE } from '../src/shared/config.ts';
+import { Btn, COMMAND_TANKS, MapId, Mode, SPECS, TankClass, Team, teamSize, TICK_RATE } from '../src/shared/config.ts';
 import type { GameEvent } from '../src/shared/events.ts';
 import { MAPS } from '../src/shared/maps.ts';
 import { isPlace } from '../src/shared/place.ts';
 import { Match, type Tank } from '../src/shared/match.ts';
+import { fillTeams } from '../src/shared/session.ts';
 import { Kind } from '../src/shared/world.ts';
 
 function run(m: Match, seconds: number, each?: () => void): GameEvent[] {
@@ -216,4 +217,20 @@ for (const { id: map, name } of MAPS) test(`computer drivers fight whole matches
   assert.ok(names.length > 5, 'tanks destroy each other');
   assert.ok(moved.size > 15, `${moved.size} tanks moved`);
   assert.ok(m.destroyed > 0, 'bots go for the command tanks');
+});
+
+test('wider maps get larger teams and more machines, and nobody starts inside another tank', () => {
+  assert.deepEqual([292, 403, 570, 806, 3000].map(teamSize), [4, 4, 6, 8, 8]);
+  const start = (id: MapId): Match => {
+    const m = new Match({ seed: 5, map: id, mode: Mode.Versus });
+    fillTeams(m, teamSize(m.world.half), ((n) => () => n++)(1));
+    return m;
+  };
+  const [small, wide] = [start(MapId.Rothenburg), start(MapId.Tampa)];
+  const machines = (m: Match): Tank[] => m.tanks.filter((t) => t.team === Team.Machines);
+  assert.equal(wide.seats.length, 12);
+  assert.ok(machines(wide).length > machines(small).length + 5);
+  assert.ok(machines(wide).some((t) => Math.max(Math.abs(t.body.x), Math.abs(t.body.z)) > 420), 'machines also stand near the edge');
+  const seated = wide.tanks.filter((t) => t.seat);
+  for (const a of seated) for (const b of seated) if (a !== b) assert.ok(Math.hypot(a.body.x - b.body.x, a.body.z - b.body.z) > 8);
 });

@@ -1,7 +1,7 @@
 // Lets computer drivers fight on a new map before anybody else does. The limits are well below what
 // they reach on the maps that were made by hand.
 
-import { Mode, type Team, TICK_RATE } from '../shared/config.ts';
+import { Mode, type Team, teamSize, TICK_RATE } from '../shared/config.ts';
 import { Match } from '../shared/match.ts';
 import type { Plan } from '../shared/layout.ts';
 
@@ -17,11 +17,11 @@ export interface Trial {
 }
 
 const SECONDS = 180;
-const DRIVERS = 8;
 
 export function trial(plan: Plan, seed: number, seconds = SECONDS): Trial {
   const m = new Match({ seed, map: plan, mode: Mode.Versus });
-  for (let i = 0; i < DRIVERS; i++) m.addSeat(i + 1, `Driver ${i + 1}`, (i % 2) as Team, false);
+  const drivers = teamSize(plan.half) * 2;
+  for (let i = 0; i < drivers; i++) m.addSeat(i + 1, `Driver ${i + 1}`, (i % 2) as Team, false);
   const way = new Map(m.seats.map((s) => [s.id, 0]));
   const last = new Map<number, { x: number; z: number }>();
   const out: Trial = { hits: 0, kills: 0, first: Infinity, least: 0, still: 0 };

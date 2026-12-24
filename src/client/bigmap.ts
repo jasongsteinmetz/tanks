@@ -148,7 +148,7 @@ export class BigMap {
     c.font = `600 ${Math.round(edge * 0.62)}px ${FONT}`;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    const cuts = [-half, ...Array.from({ length: 9 }, (_, i) => i * 100 - 400).filter((v) => Math.abs(v) < half - 1), half];
+    const cuts = [-half, ...Array.from({ length: 19 }, (_, i) => i * 100 - 900).filter((v) => Math.abs(v) < half - 1), half];
     let count = 0;
     for (let i = 1; i < cuts.length; i++) {
       if (cuts[i]! - cuts[i - 1]! < 30) continue;

@@ -5,7 +5,7 @@ import { Act, type Arms, MEND_BELOW, MEND_FADE, newArms, resupply, stepArms } fr
 import { type Brain, newBrain, runBrain } from './ai.ts';
 import { flyShell, Outcome, type Pose, type Projectile, rayTank, resolveHit } from './ballistics.ts';
 import {
-  Btn, COMMAND_TANKS, DT, Level, LEVELS, type MapId, MATCH_SECONDS, MAX_REWIND_TICKS, Mode, ONLINE, overtimeOf, Part, PROTECT_SECONDS, RECONNECT_SECONDS,
+  Btn, COMMAND_TANKS, DT, Level, LEVELS, type MapId, LARGE, MATCH_SECONDS, MAX_REWIND_TICKS, Mode, ONLINE, overtimeOf, Part, PROTECT_SECONDS, RECONNECT_SECONDS,
   RESPAWN_SECONDS, Shell, SHELLS, SPECS, TankClass, Team, TICK_RATE, VERSUS_TARGET,
 } from './config.ts';
 import { Cause, type GameEvent, Met, type SeatInfo, type SmokeInfo, type WreckInfo } from './events.ts';
@@ -233,13 +233,18 @@ export class Match {
 
   // ---- machines ----
 
+  /** How many times more machines a large map gets than one of the usual size. */
+  private get wide(): number {
+    return Math.max(1, this.world.half / LARGE) ** 1.5;
+  }
+
   /** How many ordinary machines should roam, by number of players. */
   private population(): number {
     let n = 0;
     for (const s of this.seats) n += s.human ? 1 : 0.4;
     // Two teams have each other to fight, so fewer machines get in the way.
     const base = this.mode === Mode.Versus ? 6 + n * 0.6 : 8 + n * 2.2;
-    return Math.min(26, Math.round(base + this.level.crowd + this.mates * MATE.crowd + this.destroyed * 1.4));
+    return Math.round(this.wide * Math.min(26, base + this.level.crowd + this.mates * MATE.crowd + this.destroyed * 1.4));
   }
 
   private placeMachines(): void {
@@ -253,10 +258,13 @@ export class Match {
         guard.brain!.leader = boss.id;
       }
     });
-    for (let i = 0; i < 5; i++) this.spawnMachine(TankClass.Sleeper, 90);
-    for (let i = 0; i < 5; i++) this.spawnMachine(TankClass.Drifter, 90);
-    this.spawnHounds(100);
-    this.spawnMachine(TankClass.Stalker, 130);
+    const times = (n: number, place: () => void): void => {
+      for (let i = Math.round(n * this.wide); i > 0; i--) place();
+    };
+    times(5, () => this.spawnMachine(TankClass.Sleeper, 90));
+    times(5, () => this.spawnMachine(TankClass.Drifter, 90));
+    times(1, () => this.spawnHounds(100));
+    times(1, () => this.spawnMachine(TankClass.Stalker, 130));
   }
 
   addMachine(cls: TankClass, x: number, z: number, yaw: number): Tank {
@@ -268,8 +276,9 @@ export class Match {
   }
 
   private spawnMachine(cls: TankClass, away: number): Tank | null {
+    const reach = this.wide > 1 ? this.world.half * 0.9 : 270;
     for (let n = 0; n < 30; n++) {
-      const p = this.nav.snap(this.rng.range(-270, 270), this.rng.range(-270, 270));
+      const p = this.nav.snap(this.rng.range(-reach, reach), this.rng.range(-reach, reach));
       if (!this.roomFor(p.x, p.z, away)) continue;
       return this.addMachine(cls, p.x, p.z, this.rng.range(-Math.PI, Math.PI));
     }
@@ -302,14 +311,14 @@ export class Match {
   private reinforce(): void {
     this.spawnWait -= DT;
     if (this.spawnWait > 0) return;
-    this.spawnWait = 11 - this.anger * 5;
+    this.spawnWait = (11 - this.anger * 5) / this.wide;
     const roaming = this.tanks.filter((t) => t.team === Team.Machines && t.site < 0 && !this.tankById(t.brain!.leader, TankClass.Command));
     if (roaming.length >= this.population()) return;
     const count = (cls: TankClass): number => roaming.filter((t) => t.body.cls === cls).length;
     const r = this.rng.next();
-    if (count(TankClass.Stalker) < 1 + Math.floor(this.destroyed / 2) && r < 0.2) this.spawnMachine(TankClass.Stalker, 130);
-    else if (r < 0.42 && count(TankClass.Hound) < 4 + this.destroyed) this.spawnHounds(110);
-    else if (r < 0.55 && count(TankClass.Sleeper) < 5) this.spawnMachine(TankClass.Sleeper, 100);
+    if (count(TankClass.Stalker) < Math.round(this.wide) + Math.floor(this.destroyed / 2) && r < 0.2) this.spawnMachine(TankClass.Stalker, 130);
+    else if (r < 0.42 && count(TankClass.Hound) < 4 * this.wide + this.destroyed) this.spawnHounds(110);
+    else if (r < 0.55 && count(TankClass.Sleeper) < 5 * this.wide) this.spawnMachine(TankClass.Sleeper, 100);
     else this.spawnMachine(TankClass.Drifter, 105);
   }
 
@@ -354,6 +363,16 @@ export class Match {
       if (danger > bestScore) {
         bestScore = danger;
         best = s;
+      }
+    }
+    // Large teams need more places than there are, so the others stand around them.
+    if (this.tanks.some((t) => Math.hypot(t.body.x - best.x, t.body.z - best.z) < 6)) {
+      for (let n = 0; n < 40; n++) {
+        const [turn, out] = [n * 2.4, 10 + n * 0.6];
+        const p = this.nav.snap(best.x + Math.sin(turn) * out, best.z + Math.cos(turn) * out);
+        if (this.tanks.some((t) => Math.hypot(t.body.x - p.x, t.body.z - p.z) < 9)) continue;
+        best = { ...p, yaw: best.yaw };
+        break;
       }
     }
     const t = this.addTank(seat.cls, seat.team, best.x, best.z, best.yaw);

@@ -38,6 +38,7 @@
   <p class="dim">Type a real place in the United States, or pick a spot on the map below. The battlefield is ready in about a minute.</p>
   <form id="code" hidden><input id="secret" type="password" autocomplete="off" aria-label="Code for this page" placeholder="Code for this page"><button>Open</button></form>
   <form id="ask" hidden><input id="text" maxlength="200" autocomplete="off" aria-label="Place" placeholder="Wrigley Field, Chicago"><button id="make">Make my map</button></form>
+  <label id="size" hidden>Size of the map <select id="wide"></select></label>
   <section id="choose" hidden>
     <h2>Or pick a spot</h2>
     <select id="city" aria-label="Go to a city"><option value="">Go to a city…</option></select>
@@ -63,7 +64,7 @@ const call = async (msg) => {
   return data;
 };
 const NAMES = { ask: 'Finding the place', data: 'Reading streets and buildings', build: 'Building the map', again: 'Trying a spot close by', trial: 'Letting computer drivers test it' };
-const locked = (yes) => { $('code').hidden = !yes; $('ask').hidden = $('log').hidden = $('choose').hidden = yes; if (!yes) void openMap(); };
+const locked = (yes) => { $('code').hidden = !yes; $('ask').hidden = $('log').hidden = $('size').hidden = $('choose').hidden = yes; if (!yes) void openMap(); };
 $('code').onsubmit = async (e) => { e.preventDefault(); code = $('secret').value.trim(); await enter(true); };
 async function enter(tell) {
   try { await call({ t: 'record' }); localStorage.setItem('maker.code', code); locked(false); $('out').replaceChildren(); $('text').focus(); }
@@ -75,7 +76,7 @@ async function make(text, at) {
   busy = true; $('make').disabled = $('here').disabled = true;
   const list = el('ol'); $('out').replaceChildren(list); if (at) $('out').scrollIntoView({ block: 'center' }); const seen = []; const t0 = Date.now();
   try {
-    const { id } = await call({ t: 'make', text, at });
+    const { id } = await call({ t: 'make', text, at, half: wide() });
     for (;;) {
       const j = await call({ t: 'look', id });
       if (j.step && seen.at(-1) !== j.step) seen.push(j.step);
@@ -103,7 +104,7 @@ async function record() {
 // ---- the map to pick from ----
 // The free map pictures of OpenStreetMap, for light use only. A paid service needs a provider of its own.
 const TILES = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
-const HALF = 403; const CLOSE = 13;
+const CLOSE = 13; const wide = () => Number($('wide').value) || 570;
 const pick = $('pick');
 let z = 4; let mid = [0, 0]; let spot = null; let saved = null; let busy = false;
 // Positions run from 0 to 1 across the whole world.
@@ -111,12 +112,13 @@ const toMap = (lat, lon) => { const s = Math.sin(lat * Math.PI / 180); return [l
 const toEarth = ([x, y]) => [Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI, (x - 0.5) * 360];
 const span = () => 256 * 2 ** z;
 const part = (lat, metres) => metres / (40075017 * Math.cos(lat * Math.PI / 180));
-const near = (lat, lon) => saved?.cities.find(([, a, b]) => Math.abs(lat - a) * 111320 + HALF + 310 < saved.half && Math.abs(lon - b) * 111320 * Math.cos(a * Math.PI / 180) + HALF + 310 < saved.half);
+const near = (lat, lon) => saved?.cities.find(([, a, b]) => Math.abs(lat - a) * 111320 + wide() + 310 < saved.half && Math.abs(lon - b) * 111320 * Math.cos(a * Math.PI / 180) + wide() + 310 < saved.half);
 async function openMap() {
   if (!saved) {
     mid = toMap(39, -96); draw();
     saved = await call({ t: 'cities' });
     for (const [name, lat, lon] of [...saved.cities].sort((a, b) => a[0].localeCompare(b[0]))) { const o = el('option', name); o.value = `${lat},${lon}`; $('city').append(o); }
+    for (const h of saved.halves) { const o = el('option', `${(h * 2).toLocaleString('en-US')} m wide`); o.value = h; o.selected = h === saved.usual; $('wide').append(o); }
   }
   draw();
 }
@@ -134,7 +136,7 @@ function draw() {
   }
   for (const [key, img] of shown) if (!keep.has(key)) { img.remove(); shown.delete(key); }
   $('marks').replaceChildren(...(saved?.cities ?? []).map(([, lat, lon]) => square(el('div', '', 'saved'), lat, lon, saved.half)).filter((m) => parseFloat(m.style.left) < w && parseFloat(m.style.top) < h && parseFloat(m.style.left) + parseFloat(m.style.width) > 0 && parseFloat(m.style.top) + parseFloat(m.style.height) > 0));
-  $('spot').hidden = !spot; if (spot) square($('spot'), ...spot, HALF);
+  $('spot').hidden = !spot; if (spot) square($('spot'), ...spot, wide());
   $('here').disabled = !spot || busy;
   $('hint').textContent = !spot ? 'Click the map to choose the middle of the battle. Places in the green squares are saved already.' : near(...spot) ? 'The orange square is your map. Its data is saved already.' : 'The orange square is your map. Its data is fetched first, which takes a little longer.';
 }
@@ -171,6 +173,7 @@ pick.onkeydown = (e) => {
 };
 $('in').onclick = () => zoom(1); $('less').onclick = () => zoom(-1); addEventListener('resize', draw);
 $('city').onchange = () => { if (!$('city').value) return; mid = toMap(...$('city').value.split(',').map(Number)); z = 14; spot = null; draw(); };
+$('wide').onchange = draw;
 $('here').onclick = () => { if (spot) void make('', spot); };
 if (code) await enter(false); else locked(true);
 </script>

@@ -60,6 +60,7 @@ test('the map maker asks for a code, works one by one, stops at the limit and ke
   assert.equal((await call({ code: 'wrong', t: 'make', text: 'Moab' })).status, 403);
   assert.equal((await call({ code, t: 'make', text: 'x' })).status, 400);
   for (const at of [[48.85, 2.35], ['x', 1], [28], 'here']) assert.equal((await call({ code, t: 'make', at })).status, 400, JSON.stringify(at));
+  for (const half of [806, 100, 'x']) assert.equal((await call({ code, t: 'make', text: 'Moab', half })).status, 400, 'only widths that are offered here');
   assert.equal(((await call({ code, t: 'cities' })).data.cities as unknown[]).length, 100);
   const ids: string[] = [];
   for (const text of ['Moab', 'Texas', 'crash']) ids.push((await call({ code, t: 'make', text })).data.id);

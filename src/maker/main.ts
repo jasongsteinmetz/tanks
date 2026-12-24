@@ -4,6 +4,7 @@
 //
 //   echo '{"text":"Wrigley Field"}' | node src/maker/main.ts            asks Claude which place is meant
 //   echo '{"at":[38.57,-109.55]}' | node …                              a point picked on the map, needs no key
+//   echo '{"at":[38.57,-109.55],"half":806}' | node …                   the same twice as wide as usual
 //   echo '{"spot":{"name":"Moab","lat":38.57,"lon":-109.55}}' | node …   needs no key
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -44,7 +45,7 @@ const say = (step: string): void => {
 };
 
 async function run(): Promise<Partial<Result>> {
-  const { text, key, at, ...rest } = JSON.parse(await all(process.stdin)) as { text?: string; key: string; at?: [number, number]; spot?: Partial<Answer> };
+  const { text, key, at, half, ...rest } = JSON.parse(await all(process.stdin)) as { text?: string; key: string; at?: [number, number]; half?: number; spot?: Partial<Answer> };
   // The map names itself, once its data is there.
   const spot = at ? { name: '', place: '', lat: at[0], lon: at[1] } : rest.spot;
   const dir = process.env.STATE_DIRECTORY ?? '.';
@@ -59,7 +60,7 @@ async function run(): Promise<Partial<Result>> {
   if (verdict !== 'place') return { verdict, reply, ideas, usd, tokens };
   const known = { name, place: place || 'the spot you picked', lat, lon, usd, tokens };
   try {
-    const m = await buildMap({ key: key ?? 'made', name, place, story: a.story, lat, lon }, join(dir, 'mapdata'), start + (TIME - 5) * 1000, say);
+    const m = await buildMap({ key: key ?? 'made', name, place, story: a.story, lat, lon, ...(half && { half }) }, join(dir, 'mapdata'), start + (TIME - 5) * 1000, say);
     await mkdir(join(dir, 'made'), { recursive: true });
     await writeFile(join(dir, 'made', `${key ?? 'made'}.json`), JSON.stringify(m.data));
     const t = m.trials[0]!;

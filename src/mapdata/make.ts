@@ -690,7 +690,7 @@ function fair(data: PlaceData, lines: readonly Line[], notes: string[]): void {
     if (found.length >= 4 && between.length >= 2) break;
   }
   if (data.pairs.length < 2 || !data.between.length) throw new Error('Not enough fair places for command tanks');
-  const depots = pairs(8, 34, 70, 1);
+  const depots = pairs(Math.round(8 * Math.max(1, half / 403) ** 1.5), 34, 70, 1);
   data.supplies = depots.flatMap(([p, q], i) => [p, q].map((s) => [dm(s.x), dm(s.z), i % 2]));
   notes.push(`${lines.filter((l) => l.rank).length} streets, ${data.bridges.length} bridges, start to start ${Math.round(way)} m, ${data.pairs.length} pairs and ${data.between.length} places between for command tanks, ${data.supplies.length} supply points`);
 

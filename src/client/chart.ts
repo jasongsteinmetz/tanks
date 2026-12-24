@@ -235,7 +235,8 @@ export class Chart {
   }
 
   private grid(): void {
-    for (let a = -400; a <= 400; a += 100) {
+    const most = Math.floor((this.half - 1) / 100) * 100;
+    for (let a = -most; a <= most; a += 100) {
       this.line([[a, -this.half], [a, this.half]], 'rgba(40,52,72,.42)', 0.6);
       this.line([[-this.half, a], [this.half, a]], 'rgba(40,52,72,.42)', 0.6);
     }
