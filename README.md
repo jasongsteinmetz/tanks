@@ -142,6 +142,32 @@ the maps yet. See it with `npm run dev` at `/templates.html?view=downtown`, `hom
   each takes about 11 MB on the graphics card. Every other picture takes about 3 MB.
 - To add a style, draw its SVG and give it a line in `STYLES`. `test/templates.test.ts` checks it.
 
+### Map data of real places
+
+`src/mapdata` gets streets, buildings, water, ground cover, trees and heights of a real place, in
+metres from its middle. No map uses it yet.
+
+```
+const { area } = await loadArea({ lat: 32.7763, lon: -96.7969, half: 400 }, { dir: 'mapdata' });
+```
+
+- The 100 largest cities of the United States (Census estimates for July 2025) are saved, each as a
+  square of 8 km around its centre. The list is `src/mapdata/cities.json`. A city is downloaded the
+  first time it is wanted and then kept in `dir`, which may be emptied at any time.
+- Any other place is read straight from the sources, which takes a few seconds longer. Outside the
+  United States there are no heights.
+- Buildings carry OpenStreetMap tags, as `templates/styles.ts` reads them, and `osm` names the
+  element, to find landmarks. Tags such as `start_date`, `shop` and `building:architecture` are not in
+  the source.
+- `.github/workflows/mapdata.yml` looks every Monday for a new edition of
+  [Overture Maps](https://overturemaps.org), which comes about once a month, and then replaces the
+  files in the release `mapdata` of this repository. If any city fails, the old files stay. GitHub
+  stops scheduled jobs after 60 days without a commit and sends an email; one click under Actions
+  starts them again. Overture deletes editions after about two months, and places outside the saved
+  cities then fail until the job has run.
+- `node tools/mapdata.mjs load 32.7763 -96.7969` times one place, and `--live` leaves out the saved
+  city. It needs a folder that `node tools/mapdata.mjs update --only=dallas-tx` has filled.
+
 ## Measured
 
 On an ordinary desktop processor:
