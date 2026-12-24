@@ -81,12 +81,21 @@ export class Panes {
     return id;
   }
 
+  /** A number for one more wall. */
+  another(): number {
+    return this.next++;
+  }
+
   /** Remembers where the windows of a finished mesh are. */
   add(g: THREE.BufferGeometry): void {
-    const wall = g.getAttribute('wall').array;
+    this.note(g.boundingSphere!, g.getAttribute('position').array, g.getAttribute('normal').array, g.getAttribute('wall').array);
+  }
+
+  /** The same for walls that are drawn in another way. Normals have four numbers, up to 127. */
+  note(sphere: THREE.Sphere, position: ArrayLike<number>, normal: ArrayLike<number>, wall: ArrayLike<number>): void {
     const quads: number[] = [];
     for (let i = 0; i < wall.length; i += 16) if (wall[i + 2]! >= KINDS) quads.push(i / 4);
-    if (quads.length) this.walls.push({ sphere: g.boundingSphere!, position: g.getAttribute('position').array, normal: g.getAttribute('normal').array, wall, quads: new Uint32Array(quads) });
+    if (quads.length) this.walls.push({ sphere, position, normal, wall, quads: new Uint32Array(quads) });
   }
 
   /** Makes room for all walls. Call it once, when they are known. */

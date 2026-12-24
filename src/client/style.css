@@ -13,7 +13,7 @@ html, body { margin: 0; height: 100%; background: #05070a; overflow: hidden; }
 .menu.pause, .menu.end { background: rgba(4, 6, 8, .62); }
 .menu.start:not(.sub) { justify-items: start; padding-left: 8vw; background: linear-gradient(90deg, rgba(4, 6, 8, .72), rgba(4, 6, 8, 0) 62%); }
 .title h1 { font-size: clamp(64px, 13vmin, 170px); margin: 0; line-height: .86; letter-spacing: .03em; font-weight: 700; }
-.title p { color: var(--dim); font-size: 20px; margin: 18px 0 38px; max-width: 24em; }
+.title p { color: var(--dim); font-size: 20px; margin: 18px 0 38px; max-width: 20.6em; }
 .panel { background: var(--glass); border: 1px solid var(--line); padding: 28px 32px; width: min(620px, 92vw); max-height: 92vh; overflow: auto; box-sizing: border-box; display: grid; gap: 16px; backdrop-filter: blur(10px); }
 .panel.narrow { width: min(400px, 92vw); }
 .panel.wide { width: min(860px, 94vw); }

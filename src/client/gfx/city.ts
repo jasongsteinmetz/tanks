@@ -10,6 +10,7 @@ import { type Broken, Panes } from './panes.ts';
 import { Blink } from './geo.ts';
 import { CityGround } from './cityground.ts';
 import { env } from './env.ts';
+import type { Ground } from './ground.ts';
 import type { Lights } from './lights.ts';
 import { Move, PieceBins, type Template } from './pieces.ts';
 import { propMaterial, Scenery } from './scenery.ts';
@@ -22,32 +23,20 @@ const SHEETS = [0x5f6b6c, 0x54615a, 0x6e5a48, 0x4d565e];
 const BOXES = [0x6a2f1c, 0x22445c, 0x3d5236, 0x6b5a20, 0x4b4e52];
 
 export class City extends Scenery {
-  readonly ground: CityGround;
+  readonly ground: Ground;
   protected readonly panes = new Panes(facadeLayout);
   /** Wall panels with glass in them. */
   private readonly glazed: { id: number; w: Broken }[] = [];
 
   constructor(world: World, s: Surfaces, lights: Lights) {
     super(world, s, lights);
-    this.ground = new CityGround(world, s);
+    this.ground = this.lay(world, s);
     this.group.add(this.ground.group);
 
     const still = new FaceBins(false, this.panes);
     const falling = new FaceBins(true, this.panes);
     const pieces = new PieceBins();
-    for (const b of world.buildings) {
-      const id = world.solids.length + b.id;
-      if (b.hollow) {
-        this.state.define(id, b.y, Move.Shatter);
-        const paint = b.style === Style.Warehouse ? SHEETS[b.seed % SHEETS.length]! : BRICKS[b.seed % BRICKS.length]!;
-        pieces.place(shellTemplate(b, paint), new THREE.Matrix4().makeTranslation(b.x, b.y, b.z), id, paint, 0.5);
-      } else if (world.solids[b.first]!.kind === Kind.Mass) massBuilding(still, b);
-      else {
-        this.state.define(id, b.y, Move.Module);
-        fallingBuilding(falling, b, id);
-      }
-    }
-    this.decks(still);
+    this.raise(still, falling, pieces);
     this.rubble(pieces);
     this.solids(still, pieces);
     this.indoors(pieces);
@@ -62,6 +51,33 @@ export class City extends Scenery {
   }
 
   // ---- building the scene ----
+  // Other towns draw their own ground and buildings. These run while the scene is being made.
+
+  protected lay(world: World, s: Surfaces): Ground {
+    return new CityGround(world, s);
+  }
+
+  protected raise(still: FaceBins, falling: FaceBins, pieces: PieceBins): void {
+    const { world } = this;
+    for (const b of world.buildings) {
+      const id = world.solids.length + b.id;
+      if (b.hollow) {
+        this.state.define(id, b.y, Move.Shatter);
+        const paint = b.style === Style.Warehouse ? SHEETS[b.seed % SHEETS.length]! : BRICKS[b.seed % BRICKS.length]!;
+        pieces.place(shellTemplate(b, paint), new THREE.Matrix4().makeTranslation(b.x, b.y, b.z), id, paint, 0.5);
+      } else if (world.solids[b.first]!.kind === Kind.Mass) massBuilding(still, b);
+      else {
+        this.state.define(id, b.y, Move.Module);
+        fallingBuilding(falling, b, id);
+      }
+    }
+    this.decks(still);
+  }
+
+  /** Draws a thing in a way of its own. False leaves it to the city. */
+  protected special(_s: Solid, _pieces: PieceBins, _m: THREE.Matrix4, _rnd: number): boolean {
+    return false;
+  }
 
   private decks(f: FaceBins): void {
     const raw = [Face.Raw, Face.Raw, -1, Face.Raw, Face.Raw, Face.Raw] as const;
@@ -100,15 +116,19 @@ export class City extends Scenery {
     for (const h of this.world.mounds) {
       if (h.building >= 0) continue;
       const n = Math.round(h.hx * h.hz * 0.95);
-      for (let i = 0; i < n; i++) drop(h.x + r.range(-1, 1) * h.hx, h.z + r.range(-1, 1) * h.hz, r.chance(0.12) ? r.range(1.1, 2.2) : r.range(0.25, 0.9), 0.12);
+      for (let i = 0; i < n; i++) {
+        const [a, c] = [r.range(-1, 1) * h.hx, r.range(-1, 1) * h.hz];
+        drop(h.x + a * h.cos + c * h.sin, h.z - a * h.sin + c * h.cos, r.chance(0.12) ? r.range(1.1, 2.2) : r.range(0.25, 0.9), 0.12);
+      }
     }
     // A little debris lies along most walls.
-    for (const b of this.world.buildings) {
-      const n = b.style === Style.House ? 5 : 16;
+    for (const o of this.world.buildings) {
+      const n = o.style === Style.House ? 5 : 16;
+      const b = o.hollow ? o : this.world.solids[o.first]!;
       for (let i = 0; i < n; i++) {
         const along = r.range(-1, 1);
-        const [x, z] = r.chance(0.5) ? [b.x + along * b.hx, b.z + (r.chance(0.5) ? 1 : -1) * (b.hz + r.range(0.3, 1.8))] : [b.x + (r.chance(0.5) ? 1 : -1) * (b.hx + r.range(0.3, 1.8)), b.z + along * b.hz];
-        drop(x, z, r.range(0.12, 0.42), 0.1);
+        const [a, c] = r.chance(0.5) ? [along * b.hx, (r.chance(0.5) ? 1 : -1) * (b.hz + r.range(0.3, 1.8))] : [(r.chance(0.5) ? 1 : -1) * (b.hx + r.range(0.3, 1.8)), along * b.hz];
+        drop(b.x + a * b.cos + c * b.sin, b.z - a * b.sin + c * b.cos, r.range(0.12, 0.42), 0.1);
       }
     }
   }
@@ -120,6 +140,7 @@ export class City extends Scenery {
     for (const s of world.solids) {
       if (s.y1 < -20) continue;
       const rnd = ((s.variant * 7919) % 1000) / 1000;
+      if (this.special(s, pieces, m, rnd)) continue;
       const y = world.plan.height(s.x, s.z);
       const pick = <T>(list: readonly T[]): T => list[s.variant % list.length]!;
       const on = s.variant % 11 === 0;
@@ -283,7 +304,7 @@ export class City extends Scenery {
     if (type === 'glass') this.glazed.push({ id: s.id, w: { x: s.x, y: s.y0 + h / 2 - 0.05, z: s.z, nx, ny: 0, nz, hw: half, hh: h / 2 - 0.75 } });
   }
 
-  private weeds(): void {
+  protected weeds(): void {
     const { world } = this;
     const r = new Rng(hashInt(world.seed, 31));
     this.grass(r, (put) => {

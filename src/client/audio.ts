@@ -2,7 +2,7 @@
 
 import type * as THREE from 'three/webgpu';
 import { Outcome } from '../shared/ballistics.ts';
-import { MapId, Part, Shell, SPECS, TankClass, Team } from '../shared/config.ts';
+import { MapId, modern, Part, Shell, SPECS, TankClass, Team } from '../shared/config.ts';
 import { clamp, lerp, saturate } from '../shared/math.ts';
 import { Flag } from '../shared/protocol.ts';
 import { rainIn, Weather } from '../shared/sky.ts';
@@ -326,7 +326,7 @@ export class Sound {
       this.play('brick', x, y, z, 1.2, 0.8);
       return;
     }
-    if (this.map !== MapId.City && !(desert && (kind === Kind.Barrier || kind === Kind.Sign)) && this.brokeRural(kind, x, y, z)) return;
+    if (!modern(this.map) && !(desert && (kind === Kind.Barrier || kind === Kind.Sign)) && this.brokeRural(kind, x, y, z)) return;
     const name = kind === Kind.Glass || kind === Kind.Shelter ? 'glass'
       : kind === Kind.Brick || kind === Kind.Column || kind === Kind.Barrier ? 'brick'
       : kind === Kind.Tree || kind === Kind.Fence ? 'wood'
@@ -452,7 +452,7 @@ export class Sound {
     this.hold('patter', 'rain', this.inside, own ? 0.35 * rain * deep : 0, 0.7, 1300);
     this.hold('wind', 'wind', this.world, (0.06 + 0.08 * open) * gusty(g.net.world));
     const sirenAt = now * 0.05;
-    this.hold('siren', 'siren', this.world, this.map !== MapId.City ? 0 : 0.05 + 0.05 * Math.sin(now * 0.21), 1, 700, [this.x + Math.sin(sirenAt) * 50, this.y + 8, this.z + Math.cos(sirenAt) * 50]);
+    this.hold('siren', 'siren', this.world, !modern(this.map) ? 0 : 0.05 + 0.05 * Math.sin(now * 0.21), 1, 700, [this.x + Math.sin(sirenAt) * 50, this.y + 8, this.z + Math.cos(sirenAt) * 50]);
     const fire = g.view.effects.nearestFire(this.x, this.y, this.z);
     this.hold('fire', 'fire', this.world, fire ? 0.75 / (1 + (fire.d / 9) ** 1.5) : 0, 1, 9000, fire ? [fire.x, fire.y, fire.z] : [0, 0, 0]);
 
@@ -493,7 +493,7 @@ export class Sound {
     this.world.gain.setTargetAtTime(0.75, c.currentTime, 0.1);
     this.hold('rain', 'rain', this.world, 0.42 * rainIn(world.sky));
     this.hold('wind', 'wind', this.world, 0.12 * gusty(world));
-    this.hold('siren', 'siren', this.world, map !== MapId.City ? 0 : 0.05, 1, 700, [this.x + 40, this.y, this.z + 30]);
+    this.hold('siren', 'siren', this.world, !modern(map) ? 0 : 0.05, 1, 700, [this.x + 40, this.y, this.z + 30]);
     this.music(0.12);
   }
 

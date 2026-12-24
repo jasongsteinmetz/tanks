@@ -38,10 +38,11 @@ export abstract class Ground {
   /** Four bytes for each pixel. The first three say how much is street, paving and rubble. */
   protected cover: Uint8Array;
 
-  constructor(world: World) {
+  /** `size` is given for ground that goes on beyond the limit of the map. */
+  constructor(world: World, size?: number) {
     this.world = world;
-    this.size = world.half * 2 + 8;
-    this.pixels = world.half > HALF ? 1600 : MASK;
+    this.size = size ?? world.half * 2 + 8;
+    this.pixels = size ? 2048 : world.half > HALF ? 1600 : MASK;
     this.cover = new Uint8Array(this.pixels * this.pixels * 4);
   }
 
@@ -69,7 +70,7 @@ export abstract class Ground {
   }
 
   private tile(x0: number, z0: number): THREE.BufferGeometry {
-    const n = TILE / CELL;
+    const n = TILE / this.cell(x0 + TILE / 2, z0 + TILE / 2);
     const g = new THREE.PlaneGeometry(TILE, TILE, n, n);
     g.rotateX(-Math.PI / 2);
     g.translate(x0 + TILE / 2, 0, z0 + TILE / 2);
@@ -77,10 +78,20 @@ export abstract class Ground {
     return g;
   }
 
+  /** Metres between two points of the ground around here. A divisor of 74. */
+  protected cell(_x: number, _z: number): number {
+    return CELL;
+  }
+
+  /** Height of the ground as it is drawn. */
+  protected level(x: number, z: number): number {
+    return this.world.terrain(x, z);
+  }
+
   private shape(g: THREE.BufferGeometry): void {
     const p = g.getAttribute('position') as THREE.BufferAttribute;
     const nrm = g.getAttribute('normal') as THREE.BufferAttribute;
-    const h = (x: number, z: number): number => this.world.terrain(x, z);
+    const h = (x: number, z: number): number => this.level(x, z);
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i);
       const z = p.getZ(i);

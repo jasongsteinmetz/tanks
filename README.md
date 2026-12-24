@@ -37,9 +37,13 @@ Four maps, each different for every match and playable in all modes:
   in OpenStreetMap. The slopes are made up, because that data has no heights, and the Spital quarter in
   the south is left out. The wall can be shot down. The Plönlein, the fork with the yellow house, is
   drawn after the real place.
+- **Tampa**: 806 m of downtown Tampa with the Hillsborough River and the Kennedy bridge, made
+  automatically from map data. Streets, the outlines of the buildings and most heights are real. The walls come
+  from the template pictures. The smaller buildings fall, the towers do not.
 
 Every map can be played by day, at dusk or at night, in clear weather, under clouds, in rain, a
 thunderstorm or fog. The city and the German maps can also have snow, and the desert a dust storm.
+Tampa has neither.
 Fog, snow and dust shorten how far everybody sees, the computer's tanks included.
 
 Pick the map, the time of day and the weather on the start screen for single player. In a lobby
@@ -116,6 +120,8 @@ Lobbies and matches live in memory only. There is no database and there are no a
 | `node tools/ticks.mjs versus 8` | How long each step of a match takes, and the data each player gets. Also `--map=village` |
 | `node tools/soak.mjs` | Many matches in a row on all maps, to see that the server's memory stays level |
 | `node tools/balance.mjs solo 20 1` | Lets the computer play many matches, to compare difficulty. Also `--map=village` |
+| `node tools/place.mjs tampa` | Makes a map from city data, tries it out and prints how long every step took |
+| `node tools/sheets.mjs` | Measures the template pictures again. Needed after changing one |
 | `node tools/map.mjs` | Draws the plan of a map. Its first lines list the options |
 | `node tools/solo.mjs` | Single player from start to victory, defeat and restart, without a server |
 | `node tools/play.mjs name "gl&q=1" "solo; scene firefight; frames 2; shot a"` | Plays steps and saves pictures in `shots/`. `map=village` in the query picks the map |

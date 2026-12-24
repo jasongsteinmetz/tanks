@@ -56,9 +56,9 @@ export class World {
   private stamp = 0;
 
   /** Without a wish the map has its usual sky. */
-  constructor(seed: number, map: MapId = MapId.City, sky?: unknown) {
+  constructor(seed: number, map: MapId | Plan = MapId.City, sky?: unknown) {
     this.seed = seed >>> 0;
-    this.plan = MAPS[map]!;
+    this.plan = typeof map === 'object' ? map : MAPS[map]!;
     this.sky = skyOf(this.plan, sky);
     this.half = this.plan.half;
     this.across = Math.ceil((this.half * 2 + 40) / CELL);

@@ -8,9 +8,9 @@
 // Classes belong on gradients and patterns too, because their insides keep their own classes.
 
 import * as THREE from 'three/webgpu';
-import { readSheet, type Sheet } from './sheet.ts';
+import sheets from './sheets.json' with { type: 'json' };
+import type { Sheet } from './sheet.ts';
 import type { Plan } from './shell.ts';
-import { MATERIALS, STYLES } from './styles.ts';
 
 const files = import.meta.glob('./svg/*.svg', { query: '?raw', import: 'default' });
 
@@ -20,11 +20,11 @@ const read = (name: string): Promise<string> => {
   return file();
 };
 
-/** Measurements of every facade and wall material, which `plan` needs before the pictures are chosen. */
-export async function measure(): Promise<(name: string) => Sheet> {
-  const names = [...new Set(Object.values(STYLES).map((s): string => s.facade)), ...MATERIALS];
-  const sheets = new Map(await Promise.all(names.map(async (n) => [n, readSheet(await read(n))] as const)));
-  return (name) => sheets.get(name)!;
+/** Measurements of a picture, which are known before it is drawn. */
+export function sheetOf(name: string): Sheet {
+  const s = (sheets as Record<string, Sheet>)[name];
+  if (!s) throw new Error(`There are no measurements of ${name}. Run node tools/sheets.mjs`);
+  return s;
 }
 
 // The rules name no parent, because `svg rect` would miss everything drawn through <use>.
@@ -96,6 +96,38 @@ function cutWalls(picture: Uint8ClampedArray, walls: Uint8ClampedArray): void {
   }
 }
 
+/** Where the glass is in one bay of one storey, as shares of it from the left and from the floor. */
+export interface Glass {
+  u: number;
+  v: number;
+  hu: number;
+  hv: number;
+}
+
+/** Finds the glass in each bay of each storey of a facade: rows from the top, and the ground floor last. */
+function glassIn(parts: Uint8ClampedArray, size: number, sheet: Sheet): (Glass | null)[][] {
+  const { bays, floors, floor, ground, cap, height } = sheet;
+  return Array.from({ length: floors + 1 }, (_, row) => {
+    const j0 = Math.round(((cap + row * floor) / height) * size);
+    const j1 = Math.min(size, Math.round(((cap + row * floor + (row < floors ? floor : ground)) / height) * size));
+    return Array.from({ length: bays }, (_, bay) => {
+      const [i0, i1] = [Math.round((bay / bays) * size), Math.round(((bay + 1) / bays) * size)];
+      let [a, b, c, d, n] = [i1, i0, j1, j0, 0];
+      for (let j = j0; j < j1; j += 2) for (let i = i0; i < i1; i += 2) {
+        if (parts[(j * size + i) * 4]! < 200) continue;
+        n++;
+        a = Math.min(a, i);
+        b = Math.max(b, i);
+        c = Math.min(c, j);
+        d = Math.max(d, j);
+      }
+      if (n * 4 < (i1 - i0) * (j1 - j0) * 0.015) return null;
+      const [w, h] = [i1 - i0, j1 - j0];
+      return { u: ((a + b) / 2 - i0) / w, v: 1 - ((c + d) / 2 - j0) / h, hu: (b - a) / 2 / w, hv: (d - c) / 2 / h };
+    });
+  });
+}
+
 export interface Pages {
   colour: THREE.DataArrayTexture;
   surface: THREE.DataArrayTexture;
@@ -103,6 +135,8 @@ export interface Pages {
   bays: number[];
   /** Size of each picture in metres. */
   sizes: [number, number][];
+  /** Glass of each facade, once it is drawn. */
+  glass: (Glass | null)[][][];
 }
 
 export interface TemplateArt {
@@ -113,25 +147,34 @@ export interface TemplateArt {
   walls: Pages | null;
   sheet: (name: string) => Sheet;
   layer: (name: string) => number;
+  /** Resolves when all pictures are drawn. Until then the walls are plain. */
+  ready: Promise<void>;
+  dispose: () => void;
 }
 
 /** Loads only the pictures these buildings need. On the graphics card a facade takes about 11 MB, and any other picture 3 MB. */
-export async function loadArt(plans: Iterable<Plan>): Promise<TemplateArt> {
+export function startArt(plans: Iterable<Plan>): TemplateArt {
   const used = [...plans];
-  const sheets = new Map<string, Sheet>();
   const layers = new Map<string, number>();
-  const load = async (names: string[], size: number): Promise<Pages> => {
+  const jobs: Promise<void>[] = [];
+  const made: THREE.DataArrayTexture[] = [];
+  let gone = false;
+  const load = (names: string[], size: number, facade = false): Pages => {
     const bytes = size * size * 4;
-    const [a, b] = [new Uint8Array(bytes * names.length), new Uint8Array(bytes * names.length)];
-    await Promise.all(names.map(async (name, i) => {
+    const [a, b] = [new Uint8Array(bytes * names.length).fill(120), new Uint8Array(bytes * names.length)];
+    for (let o = 0; o < b.length; o += 4) b[o] = b[o + 1] = 128;
+    for (let o = 3; o < a.length; o += 4) a[o] = 0;
+    names.forEach((n, i) => layers.set(n, i));
+    const glass: Pages['glass'] = names.map(() => []);
+    const drawn = Promise.all(names.map(async (name, i) => {
       const svg = await read(name);
-      const sheet = readSheet(svg);
-      sheets.set(name, sheet);
-      layers.set(name, i);
+      if (gone) return;
+      const sheet = sheetOf(name);
       const cut = / class="(wall|[^"]* wall)\b/.test(svg);
       const [picture, parts, walls] = await Promise.all([draw(svg, size, ''), draw(svg, size, PARTS), cut ? draw(svg, size, WALLS) : null]);
       if (walls) cutWalls(picture, walls);
       else for (let o = 3; o < bytes; o += 4) picture[o] = 0;
+      if (facade) glass[i] = glassIn(parts, size, sheet);
       a.set(picture, i * bytes);
       surface(parts, size, sheet, b.subarray(i * bytes, (i + 1) * bytes));
     }));
@@ -145,21 +188,29 @@ export async function loadArt(plans: Iterable<Plan>): Promise<TemplateArt> {
       t.generateMipmaps = true;
       t.anisotropy = 8;
       t.needsUpdate = true;
+      made.push(t);
       return t;
     };
-    return { colour: page(a, true), surface: page(b, false), bays: names.map((n) => sheets.get(n)!.bays), sizes: names.map((n) => [sheets.get(n)!.width, sheets.get(n)!.height]) };
+    const [colour, slopes] = [page(a, true), page(b, false)];
+    jobs.push(drawn.then(() => {
+      if (gone) return;
+      colour.needsUpdate = slopes.needsUpdate = true;
+    }));
+    return { colour, surface: slopes, bays: names.map((n) => sheetOf(n).bays), sizes: names.map((n) => [sheetOf(n).width, sheetOf(n).height]), glass };
   };
   const some = (pick: (p: Plan) => (string | null)[]): string[] => [...new Set(used.flatMap(pick))].filter((n) => n !== null);
   const materials = some((p) => [p.wall]);
-  const [facades, roofs, walls] = await Promise.all([
-    load(some((p) => [p.style.facade]), WALL),
-    load(some((p) => (p.shape === 'gable' ? [p.roof, p.gable] : [p.roof])), ROOF),
-    materials.length ? load(materials, ROOF) : null,
-  ]);
-  const get = <T>(map: Map<string, T>, name: string): T => {
-    const v = map.get(name);
+  const facades = load(some((p) => [p.style.facade]), WALL, true);
+  const roofs = load(some((p) => (p.shape === 'gable' ? [p.roof, p.gable] : [p.roof])), ROOF);
+  const walls = materials.length ? load(materials, ROOF) : null;
+  const layer = (name: string): number => {
+    const v = layers.get(name);
     if (v === undefined) throw new Error(`Template ${name} was not loaded`);
     return v;
   };
-  return { facades, roofs, walls, sheet: (name) => get(sheets, name), layer: (name) => get(layers, name) };
+  const dispose = (): void => {
+    gone = true;
+    for (const t of made) t.dispose();
+  };
+  return { facades, roofs, walls, sheet: sheetOf, layer, ready: Promise.all(jobs).then(() => {}), dispose };
 }

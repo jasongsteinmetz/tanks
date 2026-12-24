@@ -6,10 +6,10 @@ import { Match } from '../src/shared/match.ts';
 import { sameSky, skyOf, Time, VISION, Weather, WEATHERS } from '../src/shared/sky.ts';
 import { lightOf } from '../src/client/gfx/light.ts';
 
-test('snow falls only on the city and the German towns, and dust only blows in the desert', () => {
+test('snow falls only on the city and the German towns, never in Tampa, and dust only blows in the desert', () => {
   for (const p of MAPS) {
     const desert = p.id === MapId.Desert;
-    assert.equal(p.weathers.includes(Weather.Snow), !desert, p.name);
+    assert.equal(p.weathers.includes(Weather.Snow), !desert && p.id !== MapId.Tampa, p.name);
     assert.equal(p.weathers.includes(Weather.Dust), desert, p.name);
     for (const w of [Weather.Clear, Weather.Cloudy, Weather.Rain, Weather.Storm, Weather.Fog]) assert.ok(p.weathers.includes(w), `${p.name}: ${WEATHERS[w]}`);
     assert.ok(p.weathers.includes(p.sky.weather));

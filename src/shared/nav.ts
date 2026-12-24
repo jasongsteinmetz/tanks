@@ -157,6 +157,46 @@ export class Nav {
     return [];
   }
 
+  /** Metres to every cell from one place, along ways that tanks can take. */
+  flood(x: number, z: number): Float32Array {
+    const { n, cost } = this;
+    const out = new Float32Array(n * n).fill(Infinity);
+    const at = this.snap(x, z);
+    const start = this.cell(at.z) * n + this.cell(at.x);
+    this.heap.length = 0;
+    this.heapF.length = 0;
+    // Bad ground counts as farther, as it does for routes. The way itself is kept beside it.
+    const effort = new Float32Array(n * n).fill(Infinity);
+    effort[start] = out[start] = 0;
+    this.pushHeap(start, 0);
+    const done = new Uint8Array(n * n);
+    while (this.heap.length) {
+      const o = this.popHeap();
+      if (done[o]) continue;
+      done[o] = 1;
+      const i = o % n;
+      const j = (o / n) | 0;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const [ni, nj] = [i + di, j + dj];
+        const m = nj * n + ni;
+        if ((!di && !dj) || ni < 0 || nj < 0 || ni >= n || nj >= n || cost[m] === BLOCKED || done[m]) continue;
+        if (di && dj && (cost[j * n + ni] === BLOCKED || cost[nj * n + i] === BLOCKED)) continue;
+        const long = di && dj ? 1.414 : 1;
+        const e = effort[o]! + long * cost[m]!;
+        if (e >= effort[m]!) continue;
+        effort[m] = e;
+        out[m] = out[o]! + long * CELL;
+        this.pushHeap(m, e);
+      }
+    }
+    return out;
+  }
+
+  /** What `flood` says about a place. */
+  reading(f: Float32Array, x: number, z: number): number {
+    return f[this.cell(z) * this.n + this.cell(x)]!;
+  }
+
   private trace(goal: number): Point[] {
     const cells: number[] = [];
     for (let n = goal; n >= 0; n = this.from[n]!) cells.push(n);

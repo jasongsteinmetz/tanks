@@ -324,7 +324,7 @@ export function wagon(look: number): Template {
 
 const BARK: PartStyle = { color: 0x231c15, rough: 0.95, metal: 0, blink: Blink.Sway };
 
-function limbs(m: ModelBuilder, r: Rng, a: THREE.Vector3, dir: THREE.Vector3, len: number, rad: number, depth: number, opt: { forks: number; spread: number; lift: number; leaves: number; leaf: PartStyle; keep: number }): void {
+export function limbs(m: ModelBuilder, r: Rng, a: THREE.Vector3, dir: THREE.Vector3, len: number, rad: number, depth: number, opt: { forks: number; spread: number; lift: number; leaves: number; leaf: PartStyle; keep: number }): void {
   const b = a.clone().addScaledVector(dir, len);
   const g = new THREE.CylinderGeometry(rad * 0.62, rad, len * 1.03, depth > 1 ? 7 : 4, 1, true);
   g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir));

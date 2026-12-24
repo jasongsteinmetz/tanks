@@ -6,7 +6,7 @@ import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { env } from '../gfx/env.ts';
 import { makeSurfaces } from '../gfx/textures.ts';
-import { loadArt, measure } from './art.ts';
+import { sheetOf, startArt } from './art.ts';
 import { templateMaterial } from './material.ts';
 import { boxSite, planAll, type Point, ShellBuilder, type Site } from './shell.ts';
 import { type Region, type Style, STYLES, type StyleName, type Tags, MATERIALS } from './styles.ts';
@@ -120,14 +120,15 @@ floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
 
-const sheets = await measure();
+const sheets = sheetOf;
 const planned = planAll(sites, region, sheets, 24);
 planned.forEach(({ plan: p }, i) => {
   if (forced[i]) p.wall = forced[i];
 });
 // Only the pictures in use are loaded.
 const started = performance.now();
-const art = await loadArt(planned.map(({ plan }) => plan));
+const art = startArt(planned.map(({ plan }) => plan));
+await art.ready;
 const loading = performance.now() - started;
 const shells = new ShellBuilder(art.sheet, art.layer);
 for (const { site, plan } of planned) shells.add(site, plan);

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { Btn, COMMAND_TANKS, Mode, SPECS, TankClass, Team, TICK_RATE } from '../src/shared/config.ts';
 import type { GameEvent } from '../src/shared/events.ts';
 import { MAPS } from '../src/shared/maps.ts';
+import { isPlace } from '../src/shared/place.ts';
 import { Match, type Tank } from '../src/shared/match.ts';
 import { Kind } from '../src/shared/world.ts';
 
@@ -165,12 +166,16 @@ test('a browser cannot move faster by sending more commands', () => {
 for (const { id: map, name } of MAPS) test(`breaking enough walls brings a building down and opens the way: ${name}`, () => {
   const m = new Match({ seed: 5, map, mode: Mode.Coop });
   m.addSeat(1, 'A', Team.A, true);
-  const shop = m.world.buildings.find((b) => b.hollow && b.count > 8)!;
-  const before = m.world.terrain(shop.x, shop.z);
-  for (let i = shop.first; i < shop.first + shop.count; i++) m.hurtSolid(m.world.solids[i]!, 9999, 0, 1, 1, null);
-  run(m, 4);
-  assert.equal(m.world.buildingState[shop.id], 3);
-  assert.ok(m.world.terrain(shop.x, shop.z) > before + 0.3, 'rubble is left behind');
+  // Maps made from city data have no buildings to drive through, only ones that fall as a whole.
+  const shop = m.world.buildings.find((b) => b.hollow && b.count > 8);
+  assert.equal(!shop, isPlace(m.world.plan));
+  if (shop) {
+    const before = m.world.terrain(shop.x, shop.z);
+    for (let i = shop.first; i < shop.first + shop.count; i++) m.hurtSolid(m.world.solids[i]!, 9999, 0, 1, 1, null);
+    run(m, 4);
+    assert.equal(m.world.buildingState[shop.id], 3);
+    assert.ok(m.world.terrain(shop.x, shop.z) > before + 0.3, 'rubble is left behind');
+  }
 
   const tall = m.world.buildings.find((b) => !b.hollow && m.world.solids[b.first]!.kind === Kind.Collapse)!;
   const solid = m.world.solids[tall.first]!;

@@ -63,10 +63,14 @@ export class Survivors {
       const b = roofs.splice(r.int(roofs.length), 1)[0]!;
       const side = r.int(4);
       const along = r.range(-0.7, 0.7);
-      const yaw = (side * Math.PI) / 2;
+      // On irregular buildings they stand on the largest part.
+      const part = world.solids[b.first]!;
+      const yaw = (side * Math.PI) / 2 + part.yaw;
       const out = 0.62;
-      const x = b.x + (side % 2 ? (side === 1 ? 1 : -1) * (b.hx - out) : along * b.hx);
-      const z = b.z + (side % 2 ? along * b.hz : (side === 0 ? 1 : -1) * (b.hz - out));
+      const a = side % 2 ? (side === 1 ? 1 : -1) * (part.hx - out) : along * part.hx;
+      const c = side % 2 ? along * part.hz : (side === 0 ? 1 : -1) * (part.hz - out);
+      const x = part.x + a * part.cos + c * part.sin;
+      const z = part.z - a * part.sin + c * part.cos;
       const look = coats[i % coats.length]!;
       const group = new THREE.Group();
       group.position.set(x, b.y + b.h, z);

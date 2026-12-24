@@ -6,7 +6,9 @@ import {
 } from 'three/tsl';
 import { MapId } from '../../shared/config.ts';
 import { Rng } from '../../shared/math.ts';
+import type { Plan } from '../../shared/layout.ts';
 import { MAPS } from '../../shared/maps.ts';
+import { isPlace } from '../../shared/place.ts';
 import { HALF } from '../../shared/world.ts';
 import { env } from './env.ts';
 import type { Surfaces } from './textures.ts';
@@ -87,7 +89,7 @@ export class Sky {
   /** Shows what lies beyond the edge of a map. */
   surround(map: MapId): void {
     this.horizon?.removeFromParent();
-    this.horizon = this.made.get(map) ?? (map === MapId.Village || map === MapId.Rothenburg ? this.hills(Math.max(1, (MAPS[map]!.half * 1.42 + 40) / 470)) : map === MapId.Desert ? this.dunes() : this.skyline());
+    this.horizon = this.made.get(map) ?? (map === MapId.Village || map === MapId.Rothenburg ? this.hills(Math.max(1, (MAPS[map]!.half * 1.42 + 40) / 470)) : map === MapId.Desert ? this.dunes() : this.skyline(MAPS[map]!));
     this.made.set(map, this.horizon);
     this.group.add(this.horizon);
   }
@@ -166,7 +168,9 @@ export class Sky {
   }
 
   /** Ruined towers beyond the edge of the map, which stand out against flashes. */
-  private skyline(): THREE.Mesh {
+  private skyline(plan: Plan): THREE.Mesh {
+    // Real places go on beyond their limit, so the towers stand further away.
+    const far = isPlace(plan) ? plan.land().reach + 30 : HALF + 55;
     const rng = new Rng(4242);
     const pos: number[] = [];
     // Metres along the wall and up, and a number for each tower. Roofs have a negative one.
@@ -188,8 +192,9 @@ export class Sky {
     for (let i = 0; i < 240; i++) {
       const a = (i / 240) * Math.PI * 2 + rng.range(-0.02, 0.02);
       // The map is a square, so its corners reach further out than its sides.
-      const r = Math.max(rng.range(410, 720), (HALF + 55 + rng.range(0, 120)) / Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a))));
-      const h = rng.chance(0.16) ? rng.range(80, 170) : rng.range(18, 70);
+      const r = Math.max(rng.range(410, 720), (far + rng.range(0, 120)) / Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a))));
+      // Around a real town the houses are lower than its middle.
+      const h = (rng.chance(0.16) ? rng.range(80, 170) : rng.range(18, 70)) * (far > HALF + 55 ? 0.42 : 1);
       const x = Math.sin(a) * r;
       const z = Math.cos(a) * r;
       const w = rng.range(7, 19);

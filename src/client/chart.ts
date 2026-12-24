@@ -4,6 +4,7 @@
 import { RIVER } from '../shared/city.ts';
 import { MapId } from '../shared/config.ts';
 import { lookOf } from '../shared/lots.ts';
+import { isPlace, points } from '../shared/place.ts';
 import { STREAM_LINE } from '../shared/village.ts';
 import { Kind, type Patch, Style, type World, type Zone } from '../shared/world.ts';
 
@@ -118,6 +119,23 @@ export class Chart {
       c.fillStyle = '#5f8a9c';
       c.fillRect(-this.half, RIVER.z0, this.half * 2, RIVER.z1 - RIVER.z0);
       for (const z of [RIVER.z0, RIVER.z1]) this.line([[-this.half, z], [this.half, z]], '#2f5566', 1);
+    } else if (isPlace(w.plan)) {
+      const { data } = w.plan.land();
+      const shape = (v: readonly number[], fill: string): void => {
+        c.fillStyle = fill;
+        c.beginPath();
+        points(v).forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z)));
+        c.closePath();
+        c.fill();
+      };
+      for (const l of data.lawns) shape(l, '#98a274');
+      for (const l of data.plazas) shape(l, '#c4baa2');
+      for (const v of data.waters) {
+        shape(v, '#5f8a9c');
+        c.strokeStyle = '#2f5566';
+        c.lineWidth = 1;
+        c.stroke();
+      }
     } else if (w.map === MapId.Village) {
       this.line(STREAM_LINE, '#2f5566', 12);
       this.line(STREAM_LINE, '#5f8a9c', 10);
@@ -134,7 +152,11 @@ export class Chart {
     shade.width = shade.height = n;
     const s = shade.getContext('2d')!;
     const img = s.createImageData(n, n);
+    const place = isPlace(w.plan) ? w.plan.land() : null;
+    /** Banks and bridges of a real place are drawn as such, and not as hills. */
+    const built = (x: number, z: number): boolean => !!place && [-5, 0, 5].some((a) => [-5, 0, 5].some((b) => place.afloat(x + a, z + b) || place.onBridge(x + a, z + b)));
     for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
+      if (built(i * STEP - this.half, j * STEP - this.half)) continue;
       const slope = (h[j * n + i + 1]! - h[j * n + i - 1]! + h[(j + 1) * n + i]! - h[(j - 1) * n + i]!) / (STEP * 2);
       const o = (j * n + i) * 4;
       img.data[o] = img.data[o + 1] = img.data[o + 2] = slope > 0 ? 255 : 0;
@@ -152,6 +174,7 @@ export class Chart {
       if (wet(z)) continue;
       for (let i = 0; i < n - 1; i++) {
         const x = i * STEP - this.half;
+        if (built(x, z)) continue;
         const q = [h[j * n + i]!, h[j * n + i + 1]!, h[(j + 1) * n + i + 1]!, h[(j + 1) * n + i]!] as const;
         const top = Math.max(...q);
         for (let l = Math.floor(Math.min(...q) / RISE) + 1; l * RISE <= top; l++) {
@@ -238,6 +261,7 @@ export class Chart {
 
   private houses(): void {
     const { c, w } = this;
+    if (isPlace(w.plan)) return this.blocks();
     for (const b of w.buildings) turned(c, { ...b, x: b.x + 1.2, z: b.z + 1.2 }, () => {
       c.fillStyle = 'rgba(30,24,16,.4)';
       c.fillRect(-b.hx, -b.hz, b.hx * 2, b.hz * 2);
@@ -286,6 +310,35 @@ export class Chart {
         c.moveTo(-s.hx, -s.hz * k);
         c.lineTo(s.hx, s.hz * k);
       }
+      c.stroke();
+    });
+  }
+
+  /** Buildings of a real place, in their true outline. */
+  private blocks(): void {
+    const { c, w } = this;
+    if (!isPlace(w.plan)) return;
+    const { houses } = w.plan.land().data;
+    const standing = new Set(w.buildings.map((b) => (b.look ?? 0) - 1));
+    const trace = (v: readonly number[], off: number): void => {
+      c.beginPath();
+      points(v).forEach(([x, z], i) => (i ? c.lineTo(x + off, z + off) : c.moveTo(x + off, z + off)));
+      c.closePath();
+    };
+    houses.forEach((h, i) => {
+      if (!standing.has(i)) return;
+      trace(h.outline, 1.2);
+      c.fillStyle = 'rgba(30,24,16,.4)';
+      c.fill();
+    });
+    houses.forEach((h, i) => {
+      if (!standing.has(i)) return;
+      trace(h.outline, 0);
+      // The taller, the darker.
+      c.fillStyle = h.tall > 600 ? '#4c423d' : h.tall > 250 ? '#5f524b' : '#7a6b61';
+      c.fill();
+      c.strokeStyle = INK;
+      c.lineWidth = 0.8;
       c.stroke();
     });
   }

@@ -11,6 +11,7 @@ import { GridLighting } from './gfx/lightgrid.ts';
 import { Lights } from './gfx/lights.ts';
 import { Sky } from './gfx/sky.ts';
 import { Signs } from './gfx/signs.ts';
+import { Place } from './gfx/place.ts';
 import type { Scenery } from './gfx/scenery.ts';
 import { Survivors } from './gfx/survivors.ts';
 import { Spectacle } from './gfx/spectacle.ts';
@@ -24,7 +25,7 @@ import { Town } from './gfx/town.ts';
 import { Village } from './gfx/village.ts';
 
 /** What draws each map. */
-const SCENES = { [MapId.City]: City, [MapId.Village]: Village, [MapId.Desert]: Desert, [MapId.Rothenburg]: Town } as const;
+const SCENES = { [MapId.City]: City, [MapId.Village]: Village, [MapId.Desert]: Desert, [MapId.Rothenburg]: Town, [MapId.Tampa]: Place } as const;
 
 export class View {
   readonly stage: Stage;

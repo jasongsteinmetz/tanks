@@ -199,3 +199,10 @@ test('broken outlines are repaired or left out', () => {
   assert.equal(inset(rect(4, 10), 2.5), null);
   assert.ok(Math.abs(area(inset(rect(4, 10), 1)!) - 16) < 1e-9);
 });
+
+test('the saved measurements of the pictures are up to date', () => {
+  const saved = JSON.parse(readFileSync('src/client/templates/sheets.json', 'utf8')) as Record<string, Sheet>;
+  const names = readdirSync('src/client/templates/svg').map((f) => f.replace('.svg', ''));
+  assert.deepEqual(Object.keys(saved).sort(), names.sort());
+  for (const n of names) assert.deepEqual(saved[n], sheet(n), `${n}: run node tools/sheets.mjs`);
+});
