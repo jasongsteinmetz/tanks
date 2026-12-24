@@ -1,11 +1,12 @@
 // Drivers for the machines, for empty places in versus and for players who lost
 // their connection. They press the same buttons as a person and obey the same limits.
 
+import { spreadOf } from './aim.ts';
 import { solveElevation } from './ballistics.ts';
 import { Btn, DT, Mode, Part, SHELLS, Shell, SPECS, TankClass, Team, TICK_RATE } from './config.ts';
 import type { Match, Tank } from './match.ts';
 import { clamp, type Rng, wrapAngle } from './math.ts';
-import { VISION } from './sky.ts';
+import { GLOOM, VISION } from './sky.ts';
 import type { Point } from './nav.ts';
 import { gunRay, type GunRay } from './tank.ts';
 
@@ -27,12 +28,20 @@ export interface Brain {
   visible: boolean;
   /** Seconds the target has been in view, which delays the first shot. */
   watched: number;
+  /** Seconds the loaded gun has pointed at the target, waiting for a small circle. */
+  ready: number;
+  /** Seconds in which the loaded gun could not reach the target from here. */
+  barred: number;
+  /** 0 likes to fight from close up, 1 from far away. */
+  nerve: number;
   /** Aiming error in radians. It shrinks while the target is watched. */
   errYaw: number;
   errPitch: number;
   leader: number;
   /** Flank to prefer: 1 left, -1 right. */
   side: number;
+  /** On the way towards an enemy, which ends as soon as it can be fired at from here. */
+  closing: boolean;
   stuck: number;
   reverse: number;
   reverseTurn: number;
@@ -49,7 +58,7 @@ export interface Brain {
 export function newBrain(t: Tank, rng: Rng): Brain {
   return {
     mood: 'patrol', moodAt: 0, nextThink: rng.int(10), path: [], step: 0, goal: null, target: -1, lastX: 0, lastZ: 0, lastSeen: -9999, visible: false,
-    watched: 0, errYaw: 0, errPitch: 0, leader: -1, side: rng.chance(0.5) ? 1 : -1, stuck: 0, reverse: 0, reverseTurn: 0, hurtBy: -1, hurtAt: -9999,
+    watched: 0, ready: 0, barred: 0, nerve: rng.next(), errYaw: 0, errPitch: 0, leader: -1, side: rng.chance(0.5) ? 1 : -1, closing: false, stuck: 0, reverse: 0, reverseTurn: 0, hurtBy: -1, hurtAt: -9999,
     hpMark: t.hp, rest: 0, glance: rng.range(-1, 1), buttons: 0, slow: false,
   };
 }
@@ -65,22 +74,36 @@ function setMood(m: Match, b: Brain, mood: Mood): void {
 
 const secondsIn = (m: Match, b: Brain): number => (m.tick - b.moodAt) * DT;
 
+/** Farthest that tanks notice each other on this map at this hour. */
+const sightOf = (m: Match): number => m.world.plan.fight[1] * GLOOM[m.world.sky.time]!;
+
+/** How far from its target a tank stops to fire. */
+function stand(m: Match, t: Tank, b: Brain): number {
+  const [near, far] = m.world.plan.fight;
+  // The heaviest have the best guns but turn slowly, so they come closer.
+  const share = t.seat ? 0.7 : t.body.cls === TankClass.Sleeper ? 0.7 : 1;
+  return Math.min((near + (far - near) * b.nerve) * share, sightOf(m) * 0.9, VISION[m.world.sky.weather]! * 0.8);
+}
+
 /** Distance at which a tank stands out to somebody looking. */
 function signature(m: Match, t: Tank): number {
   let r = 52;
   if (t.idle > 3.5) r = 30;
   else if (Math.abs(t.body.v) < 1) r = 42;
+  const sight = sightOf(m);
+  r *= sight / 75;
   if (t.lights) r += 62;
-  if (t.sinceFire < 1.6) r = Math.max(r, 185);
+  if (t.sinceFire < 1.6) r = Math.max(r, 185, sight);
   if (t.mgOn) r = Math.max(r, 120);
   if (t.burn > 0) r += 35;
-  return r * (1 + m.anger * 0.35);
+  return Math.min(r * (1 + m.anger * 0.35), Math.max(185, sight * 1.1));
 }
 
 function go(m: Match, t: Tank, x: number, z: number): void {
   const b = t.brain!;
   if (b.goal && Math.hypot(b.goal.x - x, b.goal.z - z) < 7 && b.step < b.path.length) return;
   b.goal = { x, z };
+  b.closing = false;
   b.path = m.nav.path(t.body.x, t.body.z, x, z);
   b.step = Math.min(1, b.path.length);
 }
@@ -98,12 +121,13 @@ function perceive(m: Match, t: Tank, b: Brain): void {
   let heard: Tank | null = null;
   let heardScore = Infinity;
   const blind = t.blind > 0 ? 0.35 : 1;
+  const reach = Math.max(260, sightOf(m) * 1.1);
   for (const o of m.tanks) {
     if (o.team === t.team || o.dormant || o.protect > 0) continue;
     const dx = o.body.x - me.x;
     const dz = o.body.z - me.z;
     const d = Math.hypot(dx, dz);
-    if (d > 260) continue;
+    if (d > reach) continue;
     if (o.noise > d && d < heardScore) {
       heardScore = d;
       heard = o;
@@ -168,6 +192,35 @@ function hunters(m: Match, me: Tank, prey: Tank): number {
   let n = 0;
   for (const t of m.tanks) if (t !== me && t.team === Team.Machines && t.brain!.target === prey.id && t.brain!.mood !== 'patrol' && !t.dormant) n++;
   return n;
+}
+
+/** The nearest place from which a spot can be fired at from between these two distances. */
+function overlook(m: Match, t: Tank, x: number, z: number, near: number, far: number): Point | null {
+  const me = t.body;
+  const from = Math.atan2(me.x - x, me.z - z);
+  const y = m.world.ground(x, z, me.y + 1) + 1.8;
+  let best: Point | null = null;
+  let least = Infinity;
+  for (let i = 0; i < 24; i++) {
+    const a = from + m.rng.range(-1.5, 1.5);
+    const r = m.rng.range(near, far);
+    const p = m.nav.snap(x + Math.sin(a) * r, z + Math.cos(a) * r);
+    const way = Math.hypot(p.x - me.x, p.z - me.z);
+    if (way > least || way < 8 || !m.world.clear(p.x, m.world.ground(p.x, p.z, me.y + 1) + 2.4, p.z, x, y, z)) continue;
+    least = way;
+    best = p;
+  }
+  return best;
+}
+
+/** Drives to where a place can be seen and fired at from a distance, or to the place itself. */
+function approachTo(m: Match, t: Tank, b: Brain, x: number, z: number): void {
+  if (b.closing && b.step < b.path.length) return;
+  const far = Math.min(stand(m, t, b), Math.hypot(t.body.x - x, t.body.z - z));
+  const best = t.body.cls === TankClass.Hound || far < 40 ? null : overlook(m, t, x, z, far * 0.4, far);
+  if (best) go(m, t, best.x, best.z);
+  else go(m, t, x, z);
+  b.closing = true;
 }
 
 /** Finds a nearby spot that the target cannot see. */
@@ -341,11 +394,14 @@ function think(m: Match, t: Tank, b: Brain): void {
   switch (b.mood) {
     case 'fight': {
       if (!target) return setMood(m, b, 'patrol');
+      // Team mates keep up with the player and fire on the way.
+      if (lead && Math.hypot(lead.body.x - me.x, lead.body.z - me.z) > LEASH * 1.2) return escort(m, t, lead);
       const d = Math.hypot(target.body.x - me.x, target.body.z - me.z);
       if (!b.visible) {
         if (m.tick - b.lastSeen > TICK_RATE * 2.5) {
           setMood(m, b, 'search');
-          go(m, t, b.lastX, b.lastZ);
+          halt(b);
+          approachTo(m, t, b, b.lastX, b.lastZ);
         }
         return;
       }
@@ -359,7 +415,7 @@ function think(m: Match, t: Tank, b: Brain): void {
         return;
       }
       if (cls === TankClass.Sleeper) {
-        if (d > 48) go(m, t, target.body.x, target.body.z);
+        if (d > stand(m, t, b)) go(m, t, target.body.x, target.body.z);
         else halt(b);
         return;
       }
@@ -371,7 +427,8 @@ function think(m: Match, t: Tank, b: Brain): void {
         if (Math.abs(seen) < 1.05) {
           if (b.step < b.path.length) return;
           const side = seen < 0 ? -1 : 1;
-          for (const [turn, far] of [[1.7 * side, 30], [1.7 * side, 18], [-1.7 * side, 30], [2.4 * side, 24]] as const) {
+          const wide = m.world.plan.fight[0] / 2;
+          for (const [turn, far] of [[1.7 * side, wide], [1.4 * side, wide * 0.8], [1.7 * side, 30], [1.7 * side, 18], [-1.7 * side, 30], [2.4 * side, 24]] as const) {
             const x = target.body.x + Math.sin(target.body.yaw + turn) * far;
             const z = target.body.z + Math.cos(target.body.yaw + turn) * far;
             const p = m.nav.snap(x, z);
@@ -381,12 +438,14 @@ function think(m: Match, t: Tank, b: Brain): void {
       }
       // Fire, slip into cover while reloading, then come back out.
       const loaded = t.arms.reload < 1.2;
-      if (loaded && b.watched > (alone ? 2.2 : 5) && t.sinceFire > (alone ? 3 : 6)) {
+      if (loaded && b.barred > (alone ? 3.5 : 5)) {
         // The gun cannot reach the target from here, so try another place.
         if (b.step >= b.path.length) {
           const a = m.rng.range(0, 6.28);
           const r = m.rng.range(12, 32);
-          const p = m.nav.snap(target.body.x + Math.sin(a) * r, target.body.z + Math.cos(a) * r);
+          const from = Math.atan2(me.x - target.body.x, me.z - target.body.z) + m.rng.range(-0.7, 0.7);
+          const r2 = d * m.rng.range(0.55, 0.85);
+          const p = d < 70 ? m.nav.snap(target.body.x + Math.sin(a) * r, target.body.z + Math.cos(a) * r) : m.nav.snap(target.body.x + Math.sin(from) * r2, target.body.z + Math.cos(from) * r2);
           go(m, t, p.x, p.z);
         }
         return;
@@ -395,24 +454,32 @@ function think(m: Match, t: Tank, b: Brain): void {
         const c = coverFrom(m, t, target);
         if (c) return go(m, t, c.x, c.z);
       }
-      if (loaded && d > (t.seat ? 62 : 45)) go(m, t, target.body.x, target.body.z);
-      else if (loaded) halt(b);
+      // Too close for comfort: back off while the next shell goes in.
+      if (!loaded && !alone && !lead && d < m.world.plan.fight[0] * 0.45 && b.step >= b.path.length && m.rng.chance(0.25)) {
+        const p = overlook(m, t, target.body.x, target.body.z, m.world.plan.fight[0] * 0.5, stand(m, t, b));
+        if (p) return go(m, t, p.x, p.z);
+      }
+      const far = stand(m, t, b);
+      if (loaded && d > far) {
+        go(m, t, target.body.x, target.body.z);
+        b.closing = true;
+      } else if (loaded || (b.closing && d < far)) halt(b);
       return;
     }
     case 'withdraw':
       if (b.step >= b.path.length || secondsIn(m, b) > 24) setMood(m, b, b.visible ? 'fight' : 'patrol');
       return;
     case 'investigate':
-      go(m, t, b.lastX, b.lastZ);
-      if (b.step >= b.path.length || secondsIn(m, b) > 26) setMood(m, b, 'search');
+      if (b.step >= b.path.length && secondsIn(m, b) > 1) return setMood(m, b, 'search');
+      approachTo(m, t, b, b.lastX, b.lastZ);
+      if (secondsIn(m, b) > 26) setMood(m, b, 'search');
       return;
     case 'search':
       if (secondsIn(m, b) > 18) {
         setMood(m, b, 'patrol');
         halt(b);
       } else if (b.step >= b.path.length) {
-        const p = m.nav.snap(b.lastX + m.rng.range(-28, 28), b.lastZ + m.rng.range(-28, 28));
-        go(m, t, p.x, p.z);
+        approachTo(m, t, b, b.lastX + m.rng.range(-28, 28), b.lastZ + m.rng.range(-28, 28));
       }
       return;
     default: {
@@ -582,7 +649,13 @@ export function runBrain(m: Match, t: Tank): void {
     const offPitch = Math.abs(aimPitch - Math.asin(clamp(ray.dy, -1, 1)));
     const patience = t.seat ? 0.7 : 1.5 - m.anger * 0.6 + m.level.wait;
     const wide = Math.atan2(1.2, dist);
-    if (t.arms.reload === 0 && b.watched > patience && off < wide && offPitch < wide * 0.8 && b.mood !== 'freeze' && b.mood !== 'creep' && t.blind < 2) {
+    const steady = t.arms.reload === 0 && off < wide && offPitch < wide * 0.8;
+    b.ready = steady ? b.ready + DT : 0;
+    // Machines that wait for their turn stay where they are.
+    if (t.arms.reload > 0 || b.watched < patience) b.barred = 0;
+    else if (!steady || t.seat || target.mercy === 0) b.barred += DT;
+    // Wait until the circle fits the target, but not for ever.
+    if (steady && b.watched > patience && (spreadOf(me) * dist < 1.7 || b.ready > 3) && b.mood !== 'freeze' && b.mood !== 'creep' && t.blind < 2) {
       const machine = t.team === Team.Machines;
       if ((!machine || target.mercy === 0) && clearShot(m, t, target)) {
         buttons |= Btn.Fire;

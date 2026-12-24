@@ -20,7 +20,7 @@ tested in Chrome only.
 | | |
 | --- | --- |
 | **Single player** | Starts at once, can be paused, and runs without the match server. Destroy all five command tanks with a single life, on easy, normal or hard. |
-| **Co-op** | 2 to 4 players destroy all five command tanks within 12 minutes. |
+| **Co-op** | 2 to 4 players destroy all five command tanks within 15 minutes. |
 | **Versus** | Two teams of up to four. The team that did the most damage gets the command tank. First to three wins. Computer drivers fill empty places and hand over when someone joins. |
 
 Four maps, each different for every match and playable in all modes:
@@ -60,6 +60,7 @@ connection can be resumed for 30 seconds.
 | W S, up, down | Throttle, a quarter for each press | A D, left, right | Turn the hull |
 | Mouse | Aim the turret | Left button | Main gun |
 | Right button, held | Gunner's sight | Wheel | Into the sight, then magnification |
+| | | | **The ring** is where the next shell can land. It grows when you drive, turn, swing the turret or fire, and shrinks while you hold steady |
 | Space, held | Machine gun | Shift, held | Engine surge |
 | 1, 2 | Armour piercing, high explosive | F | Smoke |
 | L | Headlights | E, held | Repair while standing still |

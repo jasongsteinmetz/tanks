@@ -4,7 +4,8 @@ import * as THREE from 'three/webgpu';
 import { Outcome } from '../shared/ballistics.ts';
 import { COMMAND_TANKS, MATCH_SECONDS, Mode, overtimeOf, Part, Shell, SPECS, START_SMOKE, Team, VERSUS_TARGET } from '../shared/config.ts';
 import { type GameEvent, SAY_LINES, type SeatInfo } from '../shared/events.ts';
-import { clamp, saturate, wrapAngle } from '../shared/math.ts';
+import { spreadOf } from '../shared/aim.ts';
+import { clamp, lerp, saturate, wrapAngle } from '../shared/math.ts';
 import { BigMap } from './bigmap.ts';
 import { Chart } from './chart.ts';
 import type { Game } from './game.ts';
@@ -58,6 +59,9 @@ const SIGHT_SVG = `<svg viewBox="-500 -500 1000 1000" preserveAspectRatio="xMidY
   <path d="M-200 -7 V7 M-160 -7 V7 M-120 -7 V7 M-80 -7 V7 M80 -7 V7 M120 -7 V7 M160 -7 V7 M200 -7 V7" stroke-width="1.6"/>
   <path d="M-452 0 H-420 M420 0 H452 M0 -452 V-420 M0 420 V452" stroke-width="3"/><circle r="452" stroke-width="1.2" opacity=".5"/><g class="stadia"></g></g></svg>`;
 
+/** Smallest radius of the aiming circle on the screen, in pixels. */
+const SMALLEST = 7;
+
 interface Label {
   root: HTMLElement;
   name: Cell;
@@ -67,6 +71,9 @@ interface Label {
 }
 
 export class Hud {
+  private rings: SVGCircleElement[] = [];
+  private bloom = 0;
+  private shown = '';
   private readonly g: Game;
   private readonly root = el('div', 'hud');
   private readonly cells: Record<string, Cell> = {};
@@ -119,6 +126,7 @@ export class Hud {
     const gun = make('gun', 'gun');
     gun.innerHTML = '<svg viewBox="-24 -24 48 48"><circle class="back" r="15"/><circle class="load" r="15" pathLength="100" transform="rotate(-90)"/><circle class="dot" r="1.6"/></svg>';
     this.reload = gun.querySelector('.load')!;
+    this.rings = [...gun.querySelectorAll<SVGCircleElement>('.back, .load')];
     make('wait', 'wait', gun);
     make('mark', 'mark').innerHTML = '<svg viewBox="-20 -20 40 40"><path d="M-14 -14 L-6 -6 M14 -14 L6 -6 M-14 14 L-6 6 M14 14 L6 6"/></svg>';
     this.root.append(this.labelBox, this.hurtBox, this.noticeBox, this.bannerBox);
@@ -409,7 +417,7 @@ export class Hud {
         this.notice('HULL CRITICAL', 'bad');
       }
     }
-    this.place(cells.gun!, g.gunPoint, !own || g.menu);
+    if (this.place(cells.gun!, g.gunPoint, !own || g.menu)) this.circle(dt);
     this.place(cells.look!, rig.look, rig.inSight || !own || g.menu);
     cells.mark!.style('opacity', String(clamp((this.hitUntil - now) / 260, 0, 1).toFixed(2)));
 
@@ -464,6 +472,24 @@ export class Hud {
     // Names step back where the player is aiming.
     c.style('opacity', clamp((Math.hypot(x * 0.6, y - 12) - 20) / 60, 0.22, 1).toFixed(2));
     return true;
+  }
+
+  /** Draws the aiming circle as large as the area in which the next shell can land. */
+  private circle(dt: number): void {
+    const { camera } = this.g.view.stage;
+    const { body } = this.g.net.own!;
+    const { gunPoint, drawn } = this.g;
+    this.bloom = lerp(this.bloom, spreadOf(body), Math.min(1, dt * 22));
+    const reach = Math.hypot(gunPoint.x - drawn.x, gunPoint.y - drawn.y - 1.9, gunPoint.z - drawn.z);
+    const r = ((this.bloom * reach) / Math.max(1, gunPoint.distanceTo(camera.position))) * (innerHeight / 2 / Math.tan((camera.fov * Math.PI) / 360));
+    const size = Math.hypot(SMALLEST, r);
+    const shown = size.toFixed(1);
+    if (shown !== this.shown) {
+      this.shown = shown;
+      for (const c of this.rings) c.setAttribute('r', shown);
+      this.cells.wait!.style('left', `${Math.round(size) + 9}px`);
+    }
+    this.cells.gun!.style('opacity', '1');
   }
 
   private sight(): void {

@@ -13,6 +13,7 @@ import { clamp, hashInt, Rng } from './math.ts';
 import type { Plan } from './layout.ts';
 import type { Sky } from './sky.ts';
 import { Nav } from './nav.ts';
+import { luckOf, scatter, spreadOf } from './aim.ts';
 import { applyRecoil, type Body, gunRay, type GunRay, newBody, type Obstacle, stepTank, type TankInput } from './tank.ts';
 import { Kind, RULES, type Solid, World } from './world.ts';
 
@@ -570,7 +571,7 @@ export class Match {
   private readonly ray: GunRay = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0 };
 
   private fire(t: Tank): void {
-    const g = gunRay(t.body, this.ray);
+    const g = scatter(gunRay(t.body, this.ray), spreadOf(t.body), t.seat?.human ? luckOf(t.seat.lastSeq) : [this.rng.next(), this.rng.next()]);
     const spec = SHELLS[t.arms.type]!;
     const own = SPECS[t.body.cls]!;
     // Start inside the hull, so that a barrel poking through a wall cannot shoot past it.
@@ -699,14 +700,14 @@ export class Match {
   /** Share of its damage that a hit by this team does, which makes up for few players. */
   private harm(t: Tank, team: Team): number {
     if (t.site >= 0) {
-      // Two teams should have time to meet at a command tank. Two friends need it a little softer.
-      if (this.mode === Mode.Versus) return 0.5;
-      return this.mode === Mode.Coop ? clamp(1.9 - this.seats.length * 0.22, 1, 1.5) : this.level.boss / (1 + this.mates * MATE.boss);
+      // Two teams should have time to meet at a command tank. Two friends need it softer than four.
+      if (this.mode === Mode.Versus) return 0.65;
+      return this.mode === Mode.Coop ? clamp(2.4 - this.seats.length * 0.22, 1.5, 2) : this.level.boss / (1 + this.mates * MATE.boss);
     }
     if (team !== Team.Machines || !t.seat) return 1;
     if (this.mode === Mode.Solo) return this.level.harm * (1 + this.anger * 0.3) * (1 + this.mates * MATE.harm);
-    if (this.mode === Mode.Versus) return 0.7;
-    return Math.min(0.85, 0.45 + this.seats.length * 0.1);
+    if (this.mode === Mode.Versus) return 0.52;
+    return Math.min(0.6, 0.32 + this.seats.length * 0.07);
   }
 
   hurt(t: Tank, damage: number, by: Tank | null, team: Team, rack: boolean): void {

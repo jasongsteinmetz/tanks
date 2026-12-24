@@ -27,7 +27,7 @@ for (let seed = 1; seed <= Number(matches); seed++) {
     }
     for (const e of m.events.splice(0)) {
       if (e.k === 'kill') { count(s.by, `${e.byTeam === Team.Machines ? 'machines' : 'players'}>${e.victimTeam === Team.Machines ? SPECS[e.cls].name : 'player'}`); last = t; }
-      if (e.k === 'hit') { if (own(e.target)) { s.taken += e.damage; s.first ??= t; const by = m.tanks.find((o) => o.id === e.by); count(s.taker, by ? (SPECS[by.body?.cls ?? by.cls]?.name ?? "?") : 'gone', e.damage); } else s.dealt += e.damage; }
+      if (e.k === 'hit') { if (own(e.target)) { (s.reach ??= []).push(Math.round(Math.hypot((m.tanks.find((o) => o.id === e.by)?.body.x ?? e.x) - e.x, (m.tanks.find((o) => o.id === e.by)?.body.z ?? e.z) - e.z))); s.taken += e.damage; s.first ??= t; const by = m.tanks.find((o) => o.id === e.by); count(s.taker, by ? (SPECS[by.body?.cls ?? by.cls]?.name ?? "?") : 'gone', e.damage); } else s.dealt += e.damage; }
       if (e.k === 'break' && e.cause !== Cause.Shell) count(s.broke, kinds[m.world.solids[e.id].kind]);
       if (e.k === 'wake') s.wake++;
       if (e.k === 'supply' && !e.ready) s.supplies++;

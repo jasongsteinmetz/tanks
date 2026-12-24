@@ -593,6 +593,7 @@ export const DESERT: Plan = {
   half: HALF,
   sky: { time: Time.Day, weather: Weather.Clear },
   weathers: climate({ dust: true }),
+  fight: [250, 400],
   dry: true,
   key: 'desert',
   name: 'Desert Storm',

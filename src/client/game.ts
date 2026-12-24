@@ -29,6 +29,9 @@ type Over = Extract<GameEvent, { k: 'over' }>;
 const FLAMMABLE = new Set<number>([Kind.Car, Kind.Van, Kind.Police, Kind.Bus, Kind.Cart, Kind.Hay]);
 const BIG = new Set<number>([Kind.Brick, Kind.Bus, Kind.Tanker, Kind.Column, Kind.Metal, Kind.Barrier, Kind.Plank]);
 
+/** Steps of 0.09 s in which the path of the next shell is followed, enough for 450 metres. */
+const STEPS = 24;
+
 export class Game {
   readonly net: NetGame;
   readonly rig = new Rig();
@@ -728,7 +731,7 @@ export class Game {
     const vz = g.dz * spec.speed;
     this.gunGuess = -1;
     const step = 0.09;
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; i < STEPS; i++) {
       const ey = vy - GRAVITY * spec.drop * step * 0.5;
       const len = Math.hypot(vx, ey, vz) * step;
       const dx = (vx * step) / len;
@@ -743,7 +746,7 @@ export class Game {
         met = true;
         this.gunGuess = r.now.team === net.team ? -1 : guessHit(r.now.cls, h, type);
       }
-      if (met || i === 17) {
+      if (met || i === STEPS - 1) {
         this.gunPoint.set(x + dx * t, y + dy * t, z + dz * t);
         break;
       }

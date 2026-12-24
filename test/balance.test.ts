@@ -14,7 +14,7 @@ function alone(seed: number, level: Level): { seconds: number; down: number } {
   return { seconds: m.time, down: m.destroyed };
 }
 
-const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+const seeds = Array.from({ length: 16 }, (_, i) => i + 1);
 const middle = (list: number[]): number => list.sort((a, b) => a - b)[list.length >> 1]!;
 
 test('the levels of single player really differ, and nobody dies at once on the easy ones', () => {

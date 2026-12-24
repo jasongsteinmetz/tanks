@@ -701,6 +701,7 @@ export const VILLAGE: Plan = {
   half: HALF,
   sky: { time: Time.Night, weather: Weather.Storm },
   weathers: climate({ snow: true }),
+  fight: [150, 250],
   key: 'village',
   name: 'German village',
   place: 'Krähenfurt',

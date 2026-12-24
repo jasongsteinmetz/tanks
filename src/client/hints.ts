@@ -23,6 +23,7 @@ const HINTS: Hint[] = [
   { id: 'smoke', text: 'F  for smoke when you need to get away', when: (g) => own(g).hp < SPECS[own(g).body.cls]!.hp * 0.5 && own(g).arms.smoke > 0, doing: (g) => own(g).arms.smokeWait > 0, enough: 0 },
   { id: 'drive', text: 'W  for more throttle, a quarter each press.  S  for less.  A  D  to turn', doing: (g) => Math.abs(own(g).body.v) > 1.5, enough: 1.2 },
   { id: 'aim', text: 'The turret follows the mouse. The ring is where the gun really points', enough: 5 },
+  { id: 'steady', text: 'Shells land somewhere inside the ring. Stop, and wait until it is small', when: (g) => own(g).body.bloom > 2, enough: 6 },
   { id: 'sight', text: 'Scroll in, or hold the right mouse button, for the gun sight', doing: (g) => g.rig.inSight, enough: 0.8 },
   { id: 'fire', text: 'Left mouse button to fire', doing: (g) => own(g).arms.reload > 0.5, enough: 0 },
   { id: 'goal', text: 'Destroy the command tanks. Red diamonds on the compass show the way', enough: 7 },

@@ -240,7 +240,7 @@ export class Menu {
       h('div', { class: 'row top' }, h('h2', {}, `Lobby ${l.code}`), h('span', { class: 'dim' }, l.private ? 'Private · only with the code or link' : 'Public'), copy),
       online.lost && h('p', { class: 'warn' }, 'The connection broke. Trying to come back.'),
       h('div', { class: 'modes' }, ...[Mode.Coop, Mode.Versus].map((m) => h('button', { type: 'button', class: l.mode === m ? 'on' : '', disabled: !host || l.playing, onclick: () => online.send({ t: 'mode', mode: m }) },
-        h('b', {}, MODE_NAME[m]), h('small', {}, m === Mode.Coop ? 'Destroy all five command tanks together in 12 minutes' : 'First team credited with three command tanks wins')))),
+        h('b', {}, MODE_NAME[m]), h('small', {}, m === Mode.Coop ? 'Destroy all five command tanks together in 15 minutes' : 'First team credited with three command tanks wins')))),
       this.pickMap(mapOf(l.map), l.sky, (map, sky) => {
         choose(map, sky);
         online.send({ t: 'map', map, sky });
@@ -328,7 +328,7 @@ export class Menu {
   private controls(): HTMLElement {
     return h('div', { class: 'panel' }, h('h2', {}, 'Controls'),
       h('dl', { class: 'keys' }, ...CONTROLS.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
-      h('p', { class: 'dim' }, 'Aim for the side and the rear. Angled plates bounce shells. Turrets turn slowly, so turn the hull as well.'),
+      h('p', { class: 'dim' }, 'Shells land somewhere inside the aiming ring. It grows when you drive, turn or fire, and shrinks while you hold steady. Aim for the side and the rear. Angled plates bounce shells. Turrets turn slowly, so turn the hull as well.'),
       h('div', { class: 'row' }, this.button('Back', () => this.open(''), 'main')));
   }
 

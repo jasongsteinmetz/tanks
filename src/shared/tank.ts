@@ -1,6 +1,7 @@
 // How a tank moves. The server, the single-player worker and the browser's own
 // prediction all run this same step, so they agree unless a message was late.
 
+import { kickBloom, stepBloom } from './aim.ts';
 import { Btn, DT, GRAVITY, Part, SPECS, type TankClass } from './config.ts';
 import { approach, clamp, wrapAngle } from './math.ts';
 import { RULES, type Solid, type World } from './world.ts';
@@ -38,6 +39,8 @@ export interface Body {
   hot: boolean;
   /** Seconds spent pushing against something breakable. */
   press: number;
+  /** Size of the aiming circle. 1 is at rest. */
+  bloom: number;
   /** Broken parts, as bits of Part. */
   parts: number;
 }
@@ -68,7 +71,7 @@ export interface Hulk {
 export function newBody(cls: TankClass, x: number, y: number, z: number, yaw: number): Body {
   return {
     cls, x, y, z, yaw, v: 0, slip: 0, w: 0, vy: 0, pitch: 0, roll: 0, pitchV: 0, rollV: 0,
-    turret: 0, turretV: 0, gun: 0, heat: 0, hot: false, press: 0, parts: 0,
+    turret: 0, turretV: 0, gun: 0, heat: 0, hot: false, press: 0, bloom: 1, parts: 0,
   };
 }
 
@@ -173,11 +176,12 @@ export function gunRay(b: Body, out: GunRay): GunRay {
   return out;
 }
 
-/** Rocks the hull away from a shot fired along the turret's direction. */
+/** Rocks the hull away from a shot fired along the turret's direction, and opens the aiming circle. */
 export function applyRecoil(b: Body, strength: number): void {
   b.pitchV += Math.cos(b.turret) * strength;
   b.rollV += Math.sin(b.turret) * strength * 0.8;
   b.v -= Math.cos(b.turret) * strength * 0.9;
+  kickBloom(b);
 }
 
 const want = { turret: 0, gun: 0 };
@@ -249,6 +253,7 @@ export function stepTank(world: World, b: Body, input: TankInput, others: readon
   b.turretV = approach(b.turretV, clamp(err * 9, -rate, rate), rate * 7 * DT);
   b.turret = wrapAngle(b.turret + (Math.abs(err) < Math.abs(b.turretV) * DT ? err : b.turretV * DT));
   b.gun = approach(b.gun, clamp(want.gun, spec.gunMin, spec.gunMax), spec.gunRate * (b.parts & Part.Gun ? 0.5 : 1) * DT);
+  stepBloom(b);
 }
 
 function collide(world: World, b: Body, hx: number, hz: number, driving: boolean, others: readonly Obstacle[], onCrush: (s: Solid, speed: number) => void): void {

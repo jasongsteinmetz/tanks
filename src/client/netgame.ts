@@ -7,6 +7,7 @@ import type { GameEvent, SeatInfo, SmokeInfo, WreckInfo } from '../shared/events
 import { type InputFrame, recoilOf, wreckObstacle } from '../shared/match.ts';
 import { clamp, lerp, lerpAngle } from '../shared/math.ts';
 import { type Contact, decodeState, encodeInput, type MatchStart, type Packed, roundAim, type StateMessage, type TankView } from '../shared/protocol.ts';
+import { luckOf, scatter, spreadOf } from '../shared/aim.ts';
 import { applyRecoil, type Body, gunRay, type GunRay, newBody, type Obstacle, stepTank, type Hulk } from '../shared/tank.ts';
 import { World } from '../shared/world.ts';
 
@@ -309,7 +310,7 @@ export class NetGame {
     });
     const acts = stepArms(b.cls as TankClass, own.arms, b.parts, f.buttons, b.v, own.hp < SPECS[b.cls]!.hp * MEND_BELOW);
     if (acts & Act.Fire) {
-      if (live) this.onLocal({ k: 'fire', ray: { ...gunRay(b, this.ray) } });
+      if (live) this.onLocal({ k: 'fire', ray: { ...scatter(gunRay(b, this.ray), spreadOf(b), luckOf(f.seq)) } });
       applyRecoil(b, recoilOf(b.cls));
     }
     if (live && acts & Act.Mg) this.onLocal({ k: 'mg' });

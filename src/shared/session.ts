@@ -13,6 +13,8 @@ export type Send = (data: string | ArrayBuffer) => void;
 
 /** Longest distance at which a tank is drawn. */
 const VIEW_RANGE = 270;
+/** On open maps tanks fight from farther away, and so they are shown from farther away. */
+const viewRange = (m: Match): number => Math.max(VIEW_RANGE, m.world.plan.fight[1] * 1.15);
 /** Seconds that a tank stays known after it was last seen or heard. */
 const LINGER = 1.1;
 const CONTACT_SECONDS = 5;
@@ -124,7 +126,8 @@ export class Session {
   private look(): void {
     const m = this.match;
     const linger = Math.round(LINGER * TICK_RATE);
-    const far = Math.min(150, VISION[m.world.sky.weather]!);
+    const far = Math.min(m.world.plan.fight[1], VISION[m.world.sky.weather]!);
+    const range = viewRange(m);
     for (const v of this.viewers.values()) {
       const me = this.focus(v);
       if (!me) continue;
@@ -133,7 +136,7 @@ export class Session {
         if (t.team === v.seat.team) continue;
         const b = t.body;
         const d = Math.hypot(b.x - a.x, b.z - a.z);
-        if (d > VIEW_RANGE) continue;
+        if (d > range) continue;
         const near = d < 26;
         const heard = t.noise * 0.8 > d;
         // The camera sits above the tank, and the target may step out before the next look.
@@ -168,9 +171,9 @@ export class Session {
     switch (e.k) {
       case 'shell':
       case 'end':
-        return e.owner === v.seat.tank?.id || within(e.x, e.z, 330);
+        return e.owner === v.seat.tank?.id || within(e.x, e.z, viewRange(this.match) + 60);
       case 'round':
-        return within(e.x, e.z, 420);
+        return within(e.x, e.z, viewRange(this.match) + 150);
       case 'hit':
         return e.by === v.seat.tank?.id || e.target === v.seat.tank?.id || within(e.x, e.z, 200);
       case 'wake':

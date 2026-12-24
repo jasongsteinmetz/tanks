@@ -44,6 +44,8 @@ export interface Plan {
   weathers: readonly Weather[];
   /** Sand lies on everything, and the ground is never wet for long. */
   dry?: boolean;
+  /** Distances at which tanks like to fight here, in metres. */
+  fight: readonly [near: number, far: number];
   /** Half the side of the square that can be played on, in metres. */
   half: number;
   /** Ground without decks or fallen buildings. */

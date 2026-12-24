@@ -464,6 +464,7 @@ export const ROTHENBURG: Plan = {
   half: HALF,
   sky: { time: Time.Day, weather: Weather.Clear },
   weathers: climate({ snow: true }),
+  fight: [150, 250],
   source: { text: 'Map data © OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright' },
   names: NAMES,
   key: 'rothenburg',

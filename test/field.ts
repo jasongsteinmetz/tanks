@@ -18,7 +18,7 @@ class Field extends Layout {
 export const HOUSE = { x: 40, z: 20, hx: 8, hz: 6 };
 
 export const FIELD: Plan = {
-  id: MapId.Village, key: 'field', name: 'Field', place: 'a field', story: '', half: 292,
+  id: MapId.Village, key: 'field', name: 'Field', place: 'a field', story: '', fight: [80, 200], half: 292,
   views: { menu: spot, street: spot, open: spot, hill: spot },
   sky: { time: Time.Day, weather: Weather.Clear }, weathers: climate({ snow: false }),
   height: () => 0, deep: () => false, rough: () => 0, wet: () => false, covered: () => false,

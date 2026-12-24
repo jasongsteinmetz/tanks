@@ -490,6 +490,7 @@ export function placePlan(id: MapId, data: PlaceData): PlacePlan {
     half: data.half,
     sky: { time: Time.Day, weather: Weather.Clear },
     weathers: climate({ snow: data.snow }),
+    fight: [80, 200],
     source: data.source,
     names: data.names.map((n): PlaceName => ({ text: n.text, points: points(n.at) })),
     key: data.key,

@@ -9,7 +9,7 @@ import { clamp, TAU } from './math.ts';
 import type { Sky } from './sky.ts';
 import type { Body } from './tank.ts';
 
-export const PROTOCOL = 4;
+export const PROTOCOL = 5;
 const MSG_INPUT = 1;
 const MSG_STATE = 2;
 
@@ -245,7 +245,7 @@ function unpackTank(id: number, p: Packed): TankView {
   };
 }
 
-const BODY_FLOATS = ['x', 'y', 'z', 'yaw', 'v', 'slip', 'w', 'vy', 'pitch', 'roll', 'pitchV', 'rollV', 'turret', 'turretV', 'gun', 'heat', 'press'] as const;
+const BODY_FLOATS = ['x', 'y', 'z', 'yaw', 'v', 'slip', 'w', 'vy', 'pitch', 'roll', 'pitchV', 'rollV', 'turret', 'turretV', 'gun', 'heat', 'press', 'bloom'] as const;
 const ARMS_FLOATS = ['reload', 'smokeWait', 'mgHeat', 'mgWait', 'repair', 'repairWait'] as const;
 
 export interface StateInput {

@@ -54,7 +54,7 @@ function noticed(weather: Weather, far: number): boolean {
     place(a, far, street.yaw);
     place(b, 0, street.yaw);
     m.step();
-    if (b.brain?.visible) return true;
+    if (b.brain?.visible && b.brain.target === a.id) return true;
   }
   return false;
 }

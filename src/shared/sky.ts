@@ -16,6 +16,9 @@ export interface Sky {
 /** Farthest that anybody makes out a tank, in metres. The haze on screen is made to match. */
 export const VISION: readonly number[] = [Infinity, Infinity, Infinity, Infinity, 70, 130, 80];
 
+/** Share of the usual distance at which tanks notice each other at each time of day. */
+export const GLOOM: readonly number[] = [1, 0.85, 0.65];
+
 /** The kinds of weather that a place can have. Snow and dust only come where they would in reality. */
 export function climate(has: { snow?: boolean; dust?: boolean }): readonly Weather[] {
   return [Weather.Clear, Weather.Cloudy, Weather.Rain, Weather.Storm, Weather.Fog, ...(has.snow ? [Weather.Snow] : []), ...(has.dust ? [Weather.Dust] : [])];
