@@ -2,11 +2,11 @@
 
 import type * as THREE from 'three/webgpu';
 import { Outcome } from '../shared/ballistics.ts';
-import { MapId, oldTown, Part, Shell, SPECS, TankClass, Team } from '../shared/config.ts';
-import { MAPS } from '../shared/maps.ts';
+import { MapId, Part, Shell, SPECS, TankClass, Team } from '../shared/config.ts';
 import { clamp, lerp, saturate } from '../shared/math.ts';
 import { Flag } from '../shared/protocol.ts';
-import { Kind } from '../shared/world.ts';
+import { rainIn, Weather } from '../shared/sky.ts';
+import { Kind, type World } from '../shared/world.ts';
 import type { Actor } from './actors.ts';
 import type { Game } from './game.ts';
 import { onChange, settings } from './settings.ts';
@@ -35,6 +35,9 @@ interface TankVoice {
   nextTalk: number;
   heard: number;
 }
+
+/** How loud the wind is. The desert is never quiet. */
+const gusty = ({ map, sky }: World): number => (sky.weather === Weather.Dust ? 3.2 : map === MapId.Desert ? 1.9 : sky.weather === Weather.Fog ? 0.5 : 1);
 
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -318,7 +321,7 @@ export class Sound {
       this.play('ricochet', x, y, z, 0.2, 0.7, 0.05);
       return;
     }
-    if (oldTown(this.map) && kind === Kind.Container) {
+    if (this.map === MapId.Rothenburg && kind === Kind.Container) {
       // The town wall comes down as loose stone.
       this.play('brick', x, y, z, 1.2, 0.8);
       return;
@@ -444,10 +447,10 @@ export class Sound {
     this.world.gain.setTargetAtTime(lerp(1, 0.62, deep), now, 0.05);
 
     const open = g.view.rain.open.value;
-    const dry = MAPS[this.map]!.sky !== 'storm';
-    this.hold('rain', 'rain', this.world, dry ? 0 : 0.42 * (0.35 + 0.65 * open));
-    this.hold('patter', 'rain', this.inside, own && !dry ? 0.35 * deep : 0, 0.7, 1300);
-    this.hold('wind', 'wind', this.world, (0.06 + 0.08 * open) * (this.map === MapId.Desert ? 1.9 : 1));
+    const rain = rainIn(g.net.world.sky);
+    this.hold('rain', 'rain', this.world, 0.42 * rain * (0.35 + 0.65 * open));
+    this.hold('patter', 'rain', this.inside, own ? 0.35 * rain * deep : 0, 0.7, 1300);
+    this.hold('wind', 'wind', this.world, (0.06 + 0.08 * open) * gusty(g.net.world));
     const sirenAt = now * 0.05;
     this.hold('siren', 'siren', this.world, this.map !== MapId.City ? 0 : 0.05 + 0.05 * Math.sin(now * 0.21), 1, 700, [this.x + Math.sin(sirenAt) * 50, this.y + 8, this.z + Math.cos(sirenAt) * 50]);
     const fire = g.view.effects.nearestFire(this.x, this.y, this.z);
@@ -479,7 +482,8 @@ export class Sound {
   }
 
   /** Quiet city and slow chords behind the menus. */
-  menu(camera: THREE.PerspectiveCamera, map: MapId): void {
+  menu(camera: THREE.PerspectiveCamera, world: World): void {
+    const { map } = world;
     this.map = map;
     const c = this.ctx;
     ({ x: this.x, y: this.y, z: this.z } = camera.position);
@@ -487,8 +491,8 @@ export class Sound {
     this.listen(camera);
     this.hull.frequency.setTargetAtTime(20000, c.currentTime, 0.1);
     this.world.gain.setTargetAtTime(0.75, c.currentTime, 0.1);
-    this.hold('rain', 'rain', this.world, MAPS[map]!.sky !== 'storm' ? 0 : 0.42);
-    this.hold('wind', 'wind', this.world, map === MapId.Desert ? 0.22 : 0.12);
+    this.hold('rain', 'rain', this.world, 0.42 * rainIn(world.sky));
+    this.hold('wind', 'wind', this.world, 0.12 * gusty(world));
     this.hold('siren', 'siren', this.world, map !== MapId.City ? 0 : 0.05, 1, 700, [this.x + 40, this.y, this.z + 30]);
     this.music(0.12);
   }

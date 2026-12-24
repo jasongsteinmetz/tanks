@@ -7,6 +7,7 @@ import { MapId } from './config.ts';
 import type { Plan } from './layout.ts';
 import { heading, Look, lookOf, type Lot, lot, LotLayout, snap, Wood } from './lots.ts';
 import { clamp, hashInt, lerp, noise2, Rng, saturate, smoothstep } from './math.ts';
+import { climate, Time, Weather } from './sky.ts';
 import { HALF, apart, type Hole, Kind, type Patch, type Path, type Spot, Style, within } from './things.ts';
 
 export type P = readonly [number, number];
@@ -698,7 +699,8 @@ class VillageLayout extends LotLayout {
 export const VILLAGE: Plan = {
   id: MapId.Village,
   half: HALF,
-  sky: 'storm',
+  sky: { time: Time.Night, weather: Weather.Storm },
+  weathers: climate({ snow: true }),
   key: 'village',
   name: 'German village',
   place: 'Krähenfurt',

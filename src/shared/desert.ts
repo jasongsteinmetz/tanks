@@ -6,6 +6,7 @@
 import { MapId } from './config.ts';
 import { Layout, type Plan } from './layout.ts';
 import { clamp, hashInt, lerp, noise2, Rng, smoothstep } from './math.ts';
+import { climate, Time, Weather } from './sky.ts';
 import { HALF, apart, type Building, type Hole, Kind, type Patch, type Path, type Solid, type Spot, Style, within } from './things.ts';
 import { curve, flip, heading, lineDistance, type P, snap } from './village.ts';
 
@@ -590,7 +591,9 @@ class DesertLayout extends Layout {
 export const DESERT: Plan = {
   id: MapId.Desert,
   half: HALF,
-  sky: 'desert',
+  sky: { time: Time.Day, weather: Weather.Clear },
+  weathers: climate({ dust: true }),
+  dry: true,
   key: 'desert',
   name: 'Desert Storm',
   place: 'Wadi al-Rimal',

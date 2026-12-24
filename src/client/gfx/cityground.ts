@@ -8,6 +8,7 @@ import { RIVER } from '../../shared/city.ts';
 import { Rng } from '../../shared/math.ts';
 import { HALF, type World, type Zone } from '../../shared/world.ts';
 import { env } from './env.ts';
+import { snowed } from './cover.ts';
 import { Ground, MASK, rainRipples, SIZE, triSample, type Vec2 } from './ground.ts';
 import { overlay } from './overlay.ts';
 import type { Surfaces } from './textures.ts';
@@ -77,22 +78,23 @@ export class CityGround extends Ground {
     // Water collects where the broad noise dips, and more so on roads.
     const low = broad.r.mul(0.62).add(mid.r.mul(0.38));
     const flat = smoothstep(0.985, 0.998, normalWorldGeometry.y);
-    const puddle = smoothstep(0.5, 0.42, low.add(float(1).sub(road).mul(0.05)).add(rubble.mul(0.3))).mul(flat);
-    const damp = smoothstep(0.66, 0.42, low);
+    const puddle = smoothstep(0.5, 0.42, low.add(float(1).sub(road).mul(0.05)).add(rubble.mul(0.3))).mul(flat).mul(env.wet);
+    const damp = smoothstep(0.66, 0.42, low).mul(env.wet.mul(0.75).add(0.25));
 
     const asphaltN = texture(s.asphalt, wp.mul(0.27));
     const concreteN = texture(s.concrete, wp.mul(0.4));
     const bump = mix(concreteN.xyz, asphaltN.xyz, road).mul(2).sub(1).xy;
     const cavity = mix(concreteN.w, asphaltN.w, road);
-    const rain = rainRipples(wp as Vec2);
+    const rain = rainRipples(wp as Vec2).mul(env.rain.mul(1.4).min(1));
     const near = smoothstep(75, 12, length(positionWorld.sub(cameraPosition)));
-    const slope = bump.mul(mix(float(0.75), float(1.3), rubble)).mul(float(1).sub(puddle)).add(rain.mul(puddle.mul(0.55).add(0.05)).mul(near));
+    const slope = bump.mul(mix(float(0.75), float(1.3), rubble)).mul(float(1).sub(puddle)).mul(env.snow.mul(-0.6).add(1)).add(rain.mul(puddle.mul(0.55).add(0.05)).mul(near));
     const n = normalWorldGeometry.add(vec3(slope.x, 0, slope.y)).normalize();
     mat.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
     mat.colorNode = color.mul(mix(float(1), float(0.55), damp)).mul(mix(float(1), float(0.4), puddle)).mul(cavity.mul(0.5).add(0.6));
     const dryish = mix(mix(float(0.86), float(0.6), paved), float(0.5), road).add(rubble.mul(0.25));
     mat.roughnessNode = tslClamp(mix(dryish.sub(damp.mul(0.24)).add(fine.a.sub(0.5).mul(0.16)), float(0.035), puddle), 0.03, 1);
     mat.metalnessNode = float(0);
+    snowed(mat, normalWorldGeometry.y, fine.g, mix(float(1), smoothstep(0.3, 0.62, mid.r.mul(0.75).add(fine.g.mul(0.25))).mul(0.5).add(0.4), road));
     return mat;
   }
 
@@ -185,6 +187,7 @@ export class CityGround extends Ground {
     const tone = texture(s.noise, positionWorld.xz.add(positionWorld.y).mul(0.6));
     mat.colorNode = vec3(0.13, 0.125, 0.115).mul(tone.g.mul(0.7).add(0.5));
     mat.roughnessNode = float(0.42).add(tone.a.mul(0.2));
+    snowed(mat, normalWorldGeometry.y, tone.g, 0.8);
     const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.24, 0.32, len - 0.03), mat, spots.length);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
@@ -215,7 +218,7 @@ export class CityGround extends Ground {
       const at = (dx: number, dz: number) => triSample(wp.add(vec2(dx, dz)).add(flow.mul(k)).mul(scale) as Vec2);
       return vec2(at(-e, 0).sub(at(e, 0)), at(0, -e).sub(at(0, e))) as Vec2;
     };
-    const n = vec3(0, 1, 0).add(vec3(wave(0.09, 1).x.mul(0.5).add(wave(0.31, 1.7).x.mul(0.35)), 0, wave(0.09, 1).y.mul(0.5).add(wave(0.31, 1.7).y.mul(0.35)))).add(vec3(rainRipples(wp as Vec2).x.mul(0.2), 0, rainRipples(wp as Vec2).y.mul(0.2)));
+    const n = vec3(0, 1, 0).add(vec3(wave(0.09, 1).x.mul(0.5).add(wave(0.31, 1.7).x.mul(0.35)), 0, wave(0.09, 1).y.mul(0.5).add(wave(0.31, 1.7).y.mul(0.35)))).add(vec3(rainRipples(wp as Vec2).x.mul(0.2), 0, rainRipples(wp as Vec2).y.mul(0.2)).mul(env.rain.mul(1.4).min(1)));
     mat.normalNode = cameraViewMatrix.mul(vec4(n.normalize(), 0)).xyz.normalize();
     const mesh = new THREE.Mesh(g, mat);
     mesh.position.set(0, RIVER.water, (RIVER.z0 + RIVER.z1) / 2);

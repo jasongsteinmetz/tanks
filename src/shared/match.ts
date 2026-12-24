@@ -10,6 +10,7 @@ import {
 } from './config.ts';
 import { Cause, type GameEvent, Met, type SeatInfo, type SmokeInfo, type WreckInfo } from './events.ts';
 import { clamp, hashInt, Rng } from './math.ts';
+import type { Sky } from './sky.ts';
 import { Nav } from './nav.ts';
 import { applyRecoil, type Body, gunRay, type GunRay, newBody, type Obstacle, stepTank, type TankInput } from './tank.ts';
 import { Kind, RULES, type Solid, World } from './world.ts';
@@ -102,6 +103,8 @@ export interface MatchOptions {
   seed: number;
   /** The city when left out. */
   map?: MapId;
+  /** Time of day and weather. The usual ones of the map when left out. */
+  sky?: Sky;
   mode: Mode;
   /** Shortens matches in tests. */
   seconds?: number;
@@ -144,7 +147,7 @@ export class Match {
     this.mode = opt.mode;
     this.limit = opt.mode === Mode.Solo ? Infinity : (opt.seconds ?? MATCH_SECONDS);
     this.level = opt.mode === Mode.Solo ? LEVELS[opt.level ?? Level.Normal]! : ONLINE;
-    this.world = new World(this.seed, opt.map);
+    this.world = new World(this.seed, opt.map, opt.sky);
     this.nav = new Nav(this.world);
     this.rng = new Rng(hashInt(this.seed, 501));
     this.hp = Float32Array.from(this.world.solids, (s) => RULES[s.kind]!.hp);

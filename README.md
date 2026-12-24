@@ -23,25 +23,27 @@ tested in Chrome only.
 | **Co-op** | 2 to 4 players destroy all five command tanks within 12 minutes. |
 | **Versus** | Two teams of up to four. The team that did the most damage gets the command tank. First to three wins. Computer drivers fill empty places and hand over when someone joins. |
 
-Five maps, each different for every match and playable in all modes:
+Four maps, each different for every match and playable in all modes:
 
 - **City**: a grid of streets with a river, a highway on pillars, shops, offices and parks.
 - **German village**: Krähenfurt, a made-up place in 1945. Half-timbered houses along winding
   lanes, a market square, a church whose tower can be brought down, a stream with a bridge and
   fords, farms, fields and a small railway halt.
-- **Desert Storm**: Wadi al-Rimal, a made-up oil field in February 1991, by daylight. Dunes with
+- **Desert Storm**: Wadi al-Rimal, a made-up oil field in February 1991. Dunes with
   trenches, burning wells under black smoke, a mud-brick village, an airfield with jets and
-  shelters, and a highway full of wrecks. Towers and oil tanks fall, and there is no rain.
-
+  shelters, and a highway full of wrecks. Towers and oil tanks fall.
 - **Rothenburg**: the old town of Rothenburg ob der Tauber on a morning in 1945, at true size and on a
   larger map of 806 m. Streets, about 1,000 houses, the town wall and its towers stand where they stand
   in OpenStreetMap. The slopes are made up, because that data has no heights, and the Spital quarter in
   the south is left out. The wall can be shot down. The Plönlein, the fork with the yellow house, is
   drawn after the real place.
-- **Rothenburg at dusk**: the same town in the evening after rain, with lit windows and lamps on wet cobbles.
 
-Pick the map on the start screen for single player. In a lobby the host picks it, until the
-match starts.
+Every map can be played by day, at dusk or at night, in clear weather, under clouds, in rain, a
+thunderstorm or fog. The city and the German maps can also have snow, and the desert a dust storm.
+Fog, snow and dust shorten how far everybody sees, the computer's tanks included.
+
+Pick the map, the time of day and the weather on the start screen for single player. In a lobby
+the host picks them, until the match starts.
 
 To join friends, choose **Join a lobby**, enter a name, and pick a lobby, type its code or
 open the link that the host copied. New lobbies are private: only people with the code or the
@@ -117,6 +119,7 @@ Lobbies and matches live in memory only. There is no database and there are no a
 Open the page with `?debug` for a panel that jumps to scenes, starts events, shows frame
 times and imitates a bad connection. `q=0` to `q=3` sets the graphics, `gl` forces WebGL 2,
 `map=city`, `map=village` or `map=desert` picks the map and `seed=7` its variant.
+`time=day`, `dusk` or `night` and `weather=clear`, `cloudy`, `rain`, `thunderstorm`, `fog`, `snow` or `dust` pick the sky.
 
 `src/shared` holds the rules that the server, the solo game and the browser's prediction all
 run. `src/server` holds lobbies and connections, `src/client` everything on screen.

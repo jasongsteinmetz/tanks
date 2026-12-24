@@ -3,10 +3,11 @@
 import { type Level, type MapId, Mode, Team } from '../shared/config.ts';
 import type { GameEvent } from '../shared/events.ts';
 import { mapOf, MAPS } from '../shared/maps.ts';
+import { type Sky, Time, TIMES, WEATHERS } from '../shared/sky.ts';
 import type { Quality } from './gfx/stage.ts';
 import { scoreTable, TEAM_CSS, TEAM_NAME } from './hud.ts';
 import type { Online } from './online.ts';
-import { change, settings } from './settings.ts';
+import { change, settings, skyFor } from './settings.ts';
 
 type Over = Extract<GameEvent, { k: 'over' }>;
 type Screen = 'start' | 'name' | 'list' | 'room' | 'pause' | 'end' | 'none';
@@ -45,6 +46,9 @@ const CONTROLS: readonly (readonly [string, string])[] = [
   ['W S · ↑ ↓', 'Throttle up or down a quarter, hold to go on'], ['A D · ← →', 'Turn the hull'], ['Mouse', 'Aim the turret'], ['Left button', 'Main gun'], ['Right button', 'Hold for the sight'], ['Wheel', 'Into the sight, magnification'],
   ['Space', 'Machine gun'], ['Shift', 'Engine surge'], ['1 · 2', 'AP or HE shells'], ['F', 'Smoke'], ['G', 'A-10 air support, once in each match: press to aim, again to call'], ['L', 'Headlights'], ['E', 'Hold still and repair, less each time'], ['Q', 'Mark a place'], ['C', 'Quick messages'], ['Tab', 'Scores'], ['M', 'Map of the whole place, press again to close'], ['P · Esc', 'Menu'],
 ];
+
+/** Remembers a map together with its sky. */
+const choose = (map: MapId, sky: Sky): void => change({ map, skies: { ...settings.skies, [MAPS[map]!.key]: sky } });
 
 export class Menu {
   private readonly box = h('div', { class: 'menu' });
@@ -198,7 +202,7 @@ export class Menu {
     };
     // Kept outside this screen, which is drawn again whenever the list of lobbies changes.
     const open = h('input', { type: 'checkbox', id: 'open', checked: this.openLobby, onchange: () => { this.openLobby = open.checked; } });
-    const make = (mode: Mode): void => online.send({ t: 'create', mode, map: settings.map, private: !this.openLobby });
+    const make = (mode: Mode): void => online.send({ t: 'create', mode, map: settings.map, sky: skyFor(settings.map), private: !this.openLobby });
     const rows = online.lobbies.map((l) => h('button', { type: 'button', class: 'lobby', disabled: l.players >= l.max, onclick: () => online.send({ t: 'join', code: l.code }) },
       h('b', {}, l.code), h('span', {}, MODE_NAME[l.mode]), h('span', {}, MAPS[mapOf(l.map)]!.name), h('span', {}, `${l.players} of ${l.max} players`), h('i', {}, l.players >= l.max ? 'Full' : l.playing ? 'Playing · join now' : 'Waiting')));
     return h('div', { class: 'panel' }, h('h2', {}, 'Lobbies'),
@@ -237,9 +241,9 @@ export class Menu {
       online.lost && h('p', { class: 'warn' }, 'The connection broke. Trying to come back.'),
       h('div', { class: 'modes' }, ...[Mode.Coop, Mode.Versus].map((m) => h('button', { type: 'button', class: l.mode === m ? 'on' : '', disabled: !host || l.playing, onclick: () => online.send({ t: 'mode', mode: m }) },
         h('b', {}, MODE_NAME[m]), h('small', {}, m === Mode.Coop ? 'Destroy all five command tanks together in 12 minutes' : 'First team credited with three command tanks wins')))),
-      this.pickMap(mapOf(l.map), (map) => {
-        change({ map });
-        online.send({ t: 'map', map });
+      this.pickMap(mapOf(l.map), l.sky, (map, sky) => {
+        choose(map, sky);
+        online.send({ t: 'map', map, sky });
       }, !host || l.playing),
       h('div', { class: 'teams' }, team(Team.A), versus && team(Team.B)),
       h('div', { class: 'row' },
@@ -281,18 +285,25 @@ export class Menu {
         solo && this.button('Leave', this.act.quit)));
   }
 
-  private pickMap(now: MapId, pick: (id: MapId) => void, off = false): HTMLElement {
-    const { source } = MAPS[now]!;
+  /** Map, time of day and weather. Only weather that fits the place is offered. */
+  private pickMap(now: MapId, sky: Sky, pick: (id: MapId, sky: Sky) => void, off = false): HTMLElement {
+    const { source, weathers } = MAPS[now]!;
+    const row = <T extends number>(label: string, kind: string, list: readonly T[], names: readonly string[], is: T, set: (v: T) => Sky): HTMLElement =>
+      h('div', { class: `choice ${kind}`, role: 'group', 'aria-label': label }, ...list.map((v) => this.button(names[v]!, () => {
+        if (v !== is) pick(now, set(v));
+      }, v === is ? 'on' : '', off)));
     return h('div', { class: 'pick' }, h('div', { class: 'choice maps', role: 'group', 'aria-label': 'Map' }, ...MAPS.map((m) => this.button(m.name, () => {
-      if (m.id !== now) pick(m.id);
+      if (m.id !== now) pick(m.id, skyFor(m.id));
     }, m.id === now ? 'on' : '', off))),
+      row('Time of day', 'times', Object.values(Time), TIMES, sky.time, (time) => ({ ...sky, time })),
+      row('Weather', 'weathers', weathers, WEATHERS, sky.weather, (weather) => ({ ...sky, weather })),
       source && h('a', { class: 'source', href: source.url, target: '_blank', rel: 'noopener' }, source.text));
   }
 
   /** Map of the next single-player match. */
   private maps(): HTMLElement {
-    return this.pickMap(settings.map, (map) => {
-      change({ map });
+    return this.pickMap(settings.map, skyFor(settings.map), (map, sky) => {
+      choose(map, sky);
       this.act.map();
       this.draw(true);
     });

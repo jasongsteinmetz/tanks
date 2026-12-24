@@ -7,6 +7,7 @@ import { type GameEvent, SAY_LINES } from './events.ts';
 import { type InputFrame, Match, type MatchOptions, type Seat, type Tank } from './match.ts';
 import { clamp } from './math.ts';
 import { type Contact, encodeState, Flag, type MatchStart, type Packed, packTank, type ServerMessage, type TankView } from './protocol.ts';
+import { VISION } from './sky.ts';
 
 export type Send = (data: string | ArrayBuffer) => void;
 
@@ -91,7 +92,7 @@ export class Session {
     const buildings: [number, number][] = [];
     m.world.buildingState.forEach((s, i) => s && buildings.push([i, s]));
     return {
-      t: 'start', seed: m.seed, map: m.world.map, mode: m.mode, tick: m.tick, limit: Number.isFinite(m.limit) ? m.limit : 0, you: seat.id, team: seat.team, broken, buildings,
+      t: 'start', seed: m.seed, map: m.world.map, sky: m.world.sky, mode: m.mode, tick: m.tick, limit: Number.isFinite(m.limit) ? m.limit : 0, you: seat.id, team: seat.team, broken, buildings,
       wrecks: m.wrecks, smokes: m.smokes, supplies: m.supplies.map((s) => s.ready), seats: m.seatInfo(), score: m.score, destroyed: m.destroyed, sites: this.sitesDown,
     };
   }
@@ -121,6 +122,7 @@ export class Session {
   private look(): void {
     const m = this.match;
     const linger = Math.round(LINGER * TICK_RATE);
+    const far = Math.min(150, VISION[m.world.sky.weather]!);
     for (const v of this.viewers.values()) {
       const me = this.focus(v);
       if (!me) continue;
@@ -143,9 +145,9 @@ export class Session {
         if (!seen && !heard) continue;
         v.until.set(t.id, m.tick + linger);
         // Hidden machines may be drawn, but they are not pointed out on the map.
-        const obvious = (seen && !t.dormant && t.cloak < 0.5 && !m.smoked(a.x, a.z, b.x, b.z) && d < 150) || (heard && !t.dormant);
+        const obvious = (seen && !t.dormant && t.cloak < 0.5 && !m.smoked(a.x, a.z, b.x, b.z) && d < far) || (heard && !t.dormant);
         if (!obvious) continue;
-        const clear = seen && d < 150;
+        const clear = seen && d < far;
         const blur = clear ? 0 : d * 0.1;
         const old = this.noted[v.seat.team as 0 | 1].get(t.id);
         if (old && old.seen && !clear && m.tick - old.at < TICK_RATE) continue;

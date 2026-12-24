@@ -185,8 +185,8 @@ export class DesertGround extends Ground {
     const swell = vec2(texture(s.noise, wp.mul(0.05).add(env.time.mul(0.004))).r, texture(s.noise, wp.mul(0.05).sub(env.time.mul(0.003))).g).sub(0.5).mul(0.05).mul(oil);
     const slope = soft.add(shove).add(pebble).add(swell);
     mat.normalNode = cameraViewMatrix.mul(vec4(N.add(vec3(slope.x, 0, slope.y)).normalize(), 0)).xyz.normalize();
-    mat.colorNode = color;
-    mat.roughnessNode = tslClamp(mix(mix(float(0.96), float(0.8), hard).sub(seep.mul(0.35)), float(0.05), oil), 0.04, 1);
+    mat.colorNode = color.mul(env.wet.mul(-0.42).add(1));
+    mat.roughnessNode = tslClamp(mix(mix(float(0.96), float(0.8), hard).sub(seep.mul(0.35)).sub(env.wet.mul(hard.mul(0.25).add(0.2))), float(0.05), oil), 0.04, 1);
     mat.metalnessNode = float(0);
     return mat;
   }

@@ -2,6 +2,7 @@
 
 import * as THREE from 'three/webgpu';
 import { MapId, TankClass, Team } from '../shared/config.ts';
+import { type Sky as Air, sameSky } from '../shared/sky.ts';
 import type { World } from '../shared/world.ts';
 import { City } from './gfx/city.ts';
 import { Desert } from './gfx/desert.ts';
@@ -23,7 +24,7 @@ import { Town } from './gfx/town.ts';
 import { Village } from './gfx/village.ts';
 
 /** What draws each map. */
-const SCENES = { [MapId.City]: City, [MapId.Village]: Village, [MapId.Desert]: Desert, [MapId.Rothenburg]: Town, [MapId.RothenburgDusk]: Town } as const;
+const SCENES = { [MapId.City]: City, [MapId.Village]: Village, [MapId.Desert]: Desert, [MapId.Rothenburg]: Town } as const;
 
 export class View {
   readonly stage: Stage;
@@ -57,9 +58,12 @@ export class View {
     this.beams = new Beams(this.surfaces);
     this.spectacle = new Spectacle(this.surfaces);
     this.effects = new Effects(this.surfaces, this.lights);
-    this.stage.scene.add(this.effects.group, this.rain.mesh, this.spectacle.group);
+    this.stage.scene.add(this.effects.group, this.rain.group, this.spectacle.group);
     this.setQuality(quality);
   }
+
+  /** Time of day and weather of the map on screen. */
+  private air: Air | null = null;
 
   /** Skips drawing, for automated players. */
   blind = false;
@@ -102,7 +106,7 @@ export class View {
 
   /** Shows a map. The same one again only needs to be made whole. */
   load(world: World): Scenery {
-    if (this.city?.seed === world.seed && this.city.map === world.map) {
+    if (this.city?.seed === world.seed && this.city.map === world.map && this.air && sameSky(this.air, world.sky)) {
       this.city.renew(world);
       this.signs?.renew();
       this.effects.load(world);
@@ -111,8 +115,9 @@ export class View {
     this.city?.dispose();
     this.lights.sources.clear();
     this.lights.beams.clear();
-    this.stage.setSky(world.plan.sky);
-    this.rain.mesh.visible = world.plan.sky === 'storm';
+    this.air = world.sky;
+    this.stage.setSky(world);
+    this.rain.show(world.sky);
     this.city = new SCENES[world.map](world, this.surfaces, this.lights);
     this.sky.surround(world.map);
     this.stage.scene.add(this.city.group);

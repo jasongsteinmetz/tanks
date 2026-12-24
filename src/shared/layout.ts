@@ -2,6 +2,7 @@
 
 import type { MapId } from './config.ts';
 import { Rng } from './math.ts';
+import type { Sky, Weather } from './sky.ts';
 import { Kind, type Solid, type Spot } from './things.ts';
 import type { World } from './world.ts';
 
@@ -38,8 +39,11 @@ export interface Plan {
   source?: { text: string; url: string };
   /** Names for the large map: of streets, with their course, and of places. */
   names?: readonly PlaceName[];
-  /** Storm at night, sun over the desert, a clear morning, or dusk after rain with the lamps lit. */
-  sky: 'storm' | 'desert' | 'clear' | 'dusk';
+  /** The usual time of day and weather, and the kinds of weather to choose from. */
+  sky: Sky;
+  weathers: readonly Weather[];
+  /** Sand lies on everything, and the ground is never wet for long. */
+  dry?: boolean;
   /** Half the side of the square that can be played on, in metres. */
   half: number;
   /** Ground without decks or fallen buildings. */

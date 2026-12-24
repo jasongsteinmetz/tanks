@@ -10,6 +10,7 @@ import type { Rng } from '../../shared/math.ts';
 import { Kind, type Solid, topples, within, type World } from '../../shared/world.ts';
 import { blinkNode, blinkValue } from './blink.ts';
 import { env } from './env.ts';
+import { snowed } from './cover.ts';
 import { Blink, Skin } from './geo.ts';
 import type { Ground } from './ground.ts';
 import type { Lights, LightSource } from './lights.ts';
@@ -93,6 +94,8 @@ export abstract class Scenery {
   }
 
   protected lamp(s: Solid, x: number, y: number, z: number, color: number, power: number, range: number, code: number, rnd: number, halo: number, cone = 0): void {
+    // Street lamps and shop lights are off by day.
+    if (env.day.value && (code === Blink.Lamp || code === Blink.Neon)) return;
     const source = this.lights.add(x, y - 0.25, z, color, 0, range);
     this.lamps.push({ solid: s.id, building: -1, source, code, rnd, power });
     if (halo > 0) this.halos.push({ x, y, z, size: halo, color, power: 1, code, rnd, id: s.id, cone });
@@ -256,6 +259,7 @@ export abstract class Scenery {
     const tone = varying(texture(s.noise, root.xz.mul(0.07), int(0) as never).g);
     mat.colorNode = mix(mix(vec3(0.012, 0.018, 0.007), vec3(0.042, 0.036, 0.016), tone), mix(vec3(0.3, 0.25, 0.12), vec3(0.46, 0.36, 0.19), tone), env.sand).mul(varying(positionLocal.y).mul(0.9).add(0.35));
     mat.roughnessNode = float(0.55);
+    snowed(mat, varying(positionLocal.y) as Float, tone as Float, 0.75);
 
     const tiles = new Map<string, number[]>();
     const plant = (x: number, z: number, size: number): void => {
@@ -410,15 +414,16 @@ export function propMaterial(s: Surfaces, store: StateStore): THREE.MeshStandard
   const top = smoothstep(0.6, 0.95, normalWorld.y);
   // Sand settles on everything in the desert.
   mat.colorNode = mix(color, vec3(0.42, 0.32, 0.2), env.sand.mul(top.mul(0.4).add(0.12)).mul(float(1).sub(burn)).mul(tone.g));
-  const wet = max(top.mul(0.55), smoothstep(0.5, 0.75, runs).mul(0.35)).mul(float(1).sub(env.day));
+  const wet = max(top.mul(0.55), smoothstep(0.5, 0.75, runs).mul(0.35)).mul(env.wet);
   mat.roughnessNode = mix(varying(surf.x).add(rust.mul(0.35)), float(0.13), wet.mul(float(1).sub(burn.mul(0.7)))).add(fine.a.sub(0.5).mul(0.08)).clamp(0.04, 1);
   mat.metalnessNode = varying(surf.y).mul(float(1).sub(rust)).mul(float(1).sub(burn.mul(0.8)));
   const shine = varying(glow.mul(blinkNode(code as Float, surf.w as Float)));
   const embers = smoothstep(0.62, 0.82, tone.g.mul(0.5).add(fine.g.mul(0.6))).mul(burn).mul(smoothstep(0, 0.6, sin(env.time.mul(0.9).add(at.x.mul(3))).mul(0.2).add(0.6)));
-  mat.emissiveNode = varying(base).mul(shine).mul(env.day.sub(env.sand).mul(-0.94).add(1)).mul(float(1).sub(burn)).add(vec3(1.3, 0.24, 0.03).mul(embers).mul(0.8));
+  mat.emissiveNode = varying(base).mul(shine).mul(env.day.mul(env.sand.oneMinus()).mul(-0.94).add(1)).mul(float(1).sub(burn)).add(vec3(1.3, 0.24, 0.03).mul(embers).mul(0.8));
   const side = n0.x.greaterThan(n0.z).select(vec3(0, 0, 1), vec3(1, 0, 0));
   const n = normalWorld.add(side.mul(relief.x.mul(0.8))).add(vec3(0, 1, 0).mul(relief.y.mul(0.8)).mul(float(1).sub(n0.y))).normalize();
   mat.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
+  snowed(mat, normalWorld.y as Float, fine.g as Float, float(1).sub(burn.mul(0.7)));
   return mat;
 }
 

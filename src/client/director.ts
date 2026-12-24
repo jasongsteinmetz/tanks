@@ -2,8 +2,9 @@
 // the seed and the match clock, so all players see it at the same moment without any messages.
 
 import * as THREE from 'three/webgpu';
-import { MapId, oldTown } from '../shared/config.ts';
+import { MapId } from '../shared/config.ts';
 import { hashInt, lerp, Rng, saturate } from '../shared/math.ts';
+import { Weather } from '../shared/sky.ts';
 import type { Path, Road, World } from '../shared/world.ts';
 import type { Sound } from './audio.ts';
 import { Fleeing } from './fleeing.ts';
@@ -66,7 +67,7 @@ export class Director {
     // After a long gap the missed events are left out.
     if (this.last === null || time - this.last > 3 || time < this.last - 1) this.last = time;
     if (time > this.last) {
-      if (this.world.plan.sky === 'storm') this.due(1, 11, 9, (_, r) => this.lightning(r));
+      if (this.world.sky.weather === Weather.Storm) this.due(1, 11, 9, (_, r) => this.lightning(r));
       this.due(2, 10, 5, (_, r) => this.farBlast(r));
       this.due(3, 90, 12, (n, r) => n > 0 && this.nuke(r));
       this.due(4, 29, 14, (_, r) => this.rockets(r));
@@ -241,7 +242,7 @@ export class Director {
       if (at) ways = ways.filter((o) => 'at' in o && Math.abs((o.vertical ? at.x : at.z) - o.at) < 25);
     }
     const way = ways[r.int(Math.max(1, ways.length))];
-    const [even, odd] = this.world.map === MapId.Village || oldTown(this.world.map) ? (['oldcar', 'lorry'] as const) : this.world.map === MapId.Desert ? (['car', 'truck'] as const) : (['car', 'police'] as const);
+    const [even, odd] = this.world.map === MapId.Village || this.world.map === MapId.Rothenburg ? (['oldcar', 'lorry'] as const) : this.world.map === MapId.Desert ? (['car', 'truck'] as const) : (['car', 'police'] as const);
     if (way) this.fleeing = new Fleeing(this.view, this.sound, this.world, way, n % 2 === 0 ? even : odd, r, at);
   }
 

@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { positionGeometry, saturate, uniform } from 'three/tsl';
 import { Outcome } from '../../shared/ballistics.ts';
-import { GRAVITY, MapId, oldTown, Shell, SHELLS, type TankClass, Team } from '../../shared/config.ts';
+import { GRAVITY, MapId, Shell, SHELLS, type TankClass, Team } from '../../shared/config.ts';
 import { Met, type SmokeInfo } from '../../shared/events.ts';
 import type { GunRay } from '../../shared/tank.ts';
 import { type Building, Kind, topples, type World } from '../../shared/world.ts';
@@ -330,8 +330,8 @@ export class Effects {
     if (d > 160) return;
     const ground = this.world?.terrain(x, z) ?? 0;
     const map = this.world?.map;
-    const wooden = WOODEN.has(kind) || ((map === MapId.Village || oldTown(map)) && VILLAGE_WOOD.has(kind)) || (map === MapId.Desert && DESERT_WOOD.has(kind));
-    const wall = kind === Kind.Brick || kind === Kind.Column || kind === Kind.Sandbag || (kind === Kind.Barrier && map !== MapId.Village && !oldTown(map)) || (kind === Kind.Container && oldTown(map));
+    const wooden = WOODEN.has(kind) || ((map === MapId.Village || map === MapId.Rothenburg) && VILLAGE_WOOD.has(kind)) || (map === MapId.Desert && DESERT_WOOD.has(kind));
+    const wall = kind === Kind.Brick || kind === Kind.Column || kind === Kind.Sandbag || (kind === Kind.Barrier && map !== MapId.Village && map !== MapId.Rothenburg) || (kind === Kind.Container && map === MapId.Rothenburg);
     if (wooden) {
       // Splinters, chaff and a little dust.
       const hay = kind === Kind.Hay;
@@ -522,7 +522,7 @@ export class Effects {
   /** Water, mud or dust thrown up behind a track. */
   spray(x: number, y: number, z: number, vx: number, vz: number, wet: number, speed: number): void {
     const water = wet > 0.5;
-    this.particles.add({ x: x + spread(0.3), y: y + 0.12, z: z + spread(0.3), vx: vx * 0.3 + spread(1.2), vy: rand(0.6, 1.4 + speed * 0.16), vz: vz * 0.3 + spread(1.2), fall: water ? 7 : 1, drag: 0.8, life: water ? rand(0.4, 0.8) : rand(0.8, 1.9), size: 0.16, grow: water ? 0.7 : rand(1, 2), look: water ? Look.Water : Look.Dust, color: water ? [1.15, 1.2, 1.3] : env.day.value ? [0.95, 0.76, 0.52] : [0.35, 0.29, 0.22], alpha: water ? 0.5 : 0.35, floor: y - 0.2 });
+    this.particles.add({ x: x + spread(0.3), y: y + 0.12, z: z + spread(0.3), vx: vx * 0.3 + spread(1.2), vy: rand(0.6, 1.4 + speed * 0.16), vz: vz * 0.3 + spread(1.2), fall: water ? 7 : 1, drag: 0.8, life: water ? rand(0.4, 0.8) : rand(0.8, 1.9), size: 0.16, grow: water ? 0.7 : rand(1, 2), look: water ? Look.Water : Look.Dust, color: water ? [1.15, 1.2, 1.3] : env.snow.value ? [1, 1.05, 1.15] : env.sand.value || (env.day.value && !env.wet.value) ? [0.95, 0.76, 0.52] : [0.35, 0.29, 0.22], alpha: water ? 0.5 : 0.35, floor: y - 0.2 });
   }
 
   /** Drops that burst on the ground and on armour near the camera. */

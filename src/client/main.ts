@@ -5,6 +5,7 @@ import { MapId, Mode, TankClass, Team } from '../shared/config.ts';
 import { mapOf, MAPS } from '../shared/maps.ts';
 import { clamp } from '../shared/math.ts';
 import type { MatchStart, ServerMessage } from '../shared/protocol.ts';
+import { sameSky, type Sky, skyOf } from '../shared/sky.ts';
 import { World } from '../shared/world.ts';
 import { Actor } from './actors.ts';
 import { Sound } from './audio.ts';
@@ -17,7 +18,7 @@ import { Input } from './input.ts';
 import { badLine, type Link } from './link.ts';
 import { Menu } from './menu.ts';
 import { Online } from './online.ts';
-import { change, firstVisit, settings } from './settings.ts';
+import { change, firstVisit, settings, skyFor, skyIn } from './settings.ts';
 import { View } from './view.ts';
 import { WorkerLink } from './workerlink.ts';
 
@@ -31,6 +32,7 @@ else await start();
 
 async function start(): Promise<void> {
   settings.map = mapOf(query.get('map') ?? settings.map);
+  if (query.has('time') || query.has('weather')) settings.skies[MAPS[settings.map]!.key] = skyOf(MAPS[settings.map]!, skyIn(query));
   const loading = document.createElement('div');
   loading.className = 'loading';
   loading.innerHTML = `<span>Entering ${MAPS[settings.map]!.place}</span><div class="pulse"></div>`;
@@ -65,7 +67,7 @@ async function start(): Promise<void> {
   let building = 0;
   let quitting = false;
   const pickSeed = (): number => Number(query.get('seed')) || 1 + Math.floor(Math.random() * 2 ** 30);
-  let world = new World(pickSeed(), settings.map);
+  let world = new World(pickSeed(), settings.map, skyFor(settings.map));
 
   const menu = new Menu(ui, online, {
     solo: () => {
@@ -95,8 +97,8 @@ async function start(): Promise<void> {
   addEventListener('resize', resize);
 
   /** The map of the next match: the one of the lobby, or the one chosen for single player. */
-  const wanted = (): { seed: number; map: MapId } => online.lobby ?? { seed: world.seed, map: settings.map };
-  const outdated = (): boolean => wanted().seed !== world.seed || wanted().map !== world.map;
+  const wanted = (): { seed: number; map: MapId; sky: Sky } => online.lobby ?? { seed: world.seed, map: settings.map, sky: skyFor(settings.map) };
+  const outdated = (): boolean => wanted().seed !== world.seed || wanted().map !== world.map || !sameSky(wanted().sky, world.sky);
 
   /** Builds the next map behind the menus, for example while people get ready. */
   function prepare(): void {
@@ -105,7 +107,7 @@ async function start(): Promise<void> {
     // Let the page show the click first.
     building = window.setTimeout(() => {
       if (game || !outdated()) return;
-      world = new World(wanted().seed, wanted().map);
+      world = new World(wanted().seed, wanted().map, wanted().sky);
       showScene();
     }, 60);
   }
@@ -197,7 +199,7 @@ async function start(): Promise<void> {
     game = null;
     link = null;
     quitting = false;
-    world = new World(wanted().seed, wanted().map);
+    world = new World(wanted().seed, wanted().map, wanted().sky);
     showScene();
   }
 
@@ -208,7 +210,7 @@ async function start(): Promise<void> {
       if (game.net.mode === Mode.Solo) link?.close();
     }
     return new Promise((done) => {
-      const l = new WorkerLink(seed, settings.map, settings.name || 'You', settings.level, settings.mates);
+      const l = new WorkerLink(seed, settings.map, skyFor(settings.map), settings.name || 'You', settings.level, settings.mates);
       l.onMessage = (data) => {
         if (typeof data !== 'string') {
           if (link === l) game?.receiveState(data);
@@ -295,7 +297,7 @@ async function start(): Promise<void> {
     env.tank.value.set(x, y, z);
     director?.update(drift, dt, camera, 0);
     view.effects.update(dt, camera, () => false);
-    sound.menu(camera, world.map);
+    sound.menu(camera, world);
     view.update(dt);
     view.render();
   }

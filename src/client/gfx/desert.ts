@@ -13,6 +13,7 @@ import { DesertGround } from './desertground.ts';
 import { buildDesert, mudWall } from './deserthouses.ts';
 import * as models from './desertmodels.ts';
 import { FaceBins } from './facade.ts';
+import { env } from './env.ts';
 import type { Lights } from './lights.ts';
 import { Panes } from './panes.ts';
 import { Move, PieceBins, type Template } from './pieces.ts';
@@ -217,7 +218,7 @@ export class Desert extends Scenery {
     const mid = texture(s.noise, flat.mul(1 / 13));
     const fine = texture(s.noise, flat.mul(0.43));
     const phase = positionWorld.y.mul(7).add(mid.r.mul(5)).add(flat.x.add(flat.y).mul(0.9));
-    mat.colorNode = mix(vec3(0.5, 0.365, 0.215), vec3(0.58, 0.445, 0.28), broad.r).mul(fine.g.mul(0.2).add(0.88)).mul(sin(phase).mul(0.035).add(1));
+    mat.colorNode = mix(vec3(0.5, 0.365, 0.215), vec3(0.58, 0.445, 0.28), broad.r).mul(fine.g.mul(0.2).add(0.88)).mul(sin(phase).mul(0.035).add(1)).mul(env.wet.mul(-0.42).add(1));
     mat.roughnessNode = float(0.96);
     const tilt = sin(phase.add(1.4)).mul(0.1).mul(smoothstep(0.3, 0.7, mid.g));
     mat.normalNode = cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(tilt, 0, tilt)).normalize(), 0)).xyz.normalize();

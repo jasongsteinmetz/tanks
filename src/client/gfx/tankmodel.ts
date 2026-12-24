@@ -7,6 +7,7 @@ import {
 import { SPECS, TankClass, Team } from '../../shared/config.ts';
 import { clamp } from '../../shared/math.ts';
 import { env } from './env.ts';
+import { snowed } from './cover.ts';
 import { ModelBuilder } from './geo.ts';
 import type { Surfaces } from './textures.ts';
 
@@ -443,7 +444,7 @@ function armourMaterial(s: Surfaces, cloaked: boolean): THREE.MeshStandardNodeMa
   const mud = smoothstep(1.15, 0.15, p.y.add(tone.r.mul(0.7)).sub(0.2)).mul(0.8);
   const upright = float(1).sub(abs(n.y));
   const streak = texture(s.noise, vec2(flat.x.mul(2.3), p.y.mul(0.22).add(env.time.mul(0.16)))).g;
-  const wet = smoothstep(0.5, 0.72, streak).mul(upright).mul(0.8).mul(float(1).sub(env.day));
+  const wet = smoothstep(0.5, 0.72, streak).mul(upright).mul(0.8).mul(env.wet);
   // Rust and soot run down from bolts and edges.
   const runs = smoothstep(0.52, 0.8, texture(s.noise, vec2(flat.x.mul(1.3), p.y.mul(0.1))).b).mul(upright);
   const blotch = smoothstep(0.35, 0.75, texture(s.noise, flat.mul(0.11)).g);
@@ -457,6 +458,7 @@ function armourMaterial(s: Surfaces, cloaked: boolean): THREE.MeshStandardNodeMa
   mat.roughnessNode = mix(mix(surf.x.mul(0.74).add(fine.a.mul(0.18)), 0.32, chips.mul(0.5)), 0.12, wet.mul(0.75)).add(mud.mul(0.18)).clamp(0.05, 1);
   mat.metalnessNode = mix(surf.y, 0.8, chips.mul(0.4)).mul(float(1).sub(mud.mul(0.9))).mul(float(1).sub(burnt.mul(0.6)));
   mat.normalNode = normalMap(texture(s.armour, flat.mul(0.9)), vec2(0.5));
+  snowed(mat, n.y as THREE.Node<'float'>, fine.g as THREE.Node<'float'>, float(0.55).mul(float(1).sub(burnt)));
   // A little heat shows only in a few places, a burning wreck glows all over.
   const ember = smoothstep(float(0.94).sub(heat.mul(0.24)), float(1.02).sub(heat.mul(0.2)), tone.g.mul(0.6).add(fine.g.mul(0.5))).mul(saturate(heat.mul(3)));
   // A faint edge of sky light keeps dark hulls readable against dark streets.

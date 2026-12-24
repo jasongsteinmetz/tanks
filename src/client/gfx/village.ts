@@ -7,6 +7,7 @@ import { type Building, Kind, type Solid, Style, within, type World } from '../.
 import { BRIDGE, lineDistance, Look, lookOf, STREAM_LINE, Wood } from '../../shared/village.ts';
 import { ARMS, armCell, boardCell, Boards, NAMES, nameCell, PLACE, SHOPS, TRADES, tradeCell } from './boards.ts';
 import { env } from './env.ts';
+import { snowed } from './cover.ts';
 import { FaceBins } from './facade.ts';
 import { buildFine, buildRail, type Extras } from './fine.ts';
 import { Blink } from './geo.ts';
@@ -147,7 +148,7 @@ export class Village extends Scenery {
     for (const { at: [x, y, z], power, range, halo } of lamps) {
       const rnd = ((Math.abs(x * 7.3 + z * 3.1) * 10) % 10) / 10;
       const source = this.lights.add(x, y, z, EVENING, 0, range);
-      this.lamps.push({ solid, building, source, code: Blink.Steady, rnd, power });
+      this.lamps.push({ solid, building, source, code: Blink.Steady, rnd, power: env.dusk.value ? power : power * 0.7 });
       if (halo) this.halos.push({ x, y, z, size: halo, color: EVENING, power: 1, code: Blink.Steady, rnd, id: entry, cone: 0 });
     }
   }
@@ -575,6 +576,7 @@ function firMaterial(): THREE.MeshStandardNodeMaterial {
   const high = varying(positionLocal.y);
   mat.colorNode = mix(vec3(0.011, 0.017, 0.009), vec3(0.02, 0.028, 0.013), tone).mul(high.mul(0.05).add(0.5));
   mat.roughnessNode = float(0.9);
+  snowed(mat, varying(normalLocal.y).mul(0.6).add(0.35) as THREE.Node<'float'>, tone as THREE.Node<'float'>, 0.8);
   // Boughs are thin, so both sides take light from above.
   mat.normalNode = cameraViewMatrix.mul(vec4(varying(normalLocal).mul(vec3(1, 0.6, 1)).add(vec3(0, 0.45, 0)).normalize(), 0)).xyz.normalize();
   return mat;

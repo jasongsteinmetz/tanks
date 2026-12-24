@@ -6,6 +6,7 @@ import { MapId } from './config.ts';
 import type { Plan } from './layout.ts';
 import { MAPS } from './maps.ts';
 import { clamp, noise2, smoothstep } from './math.ts';
+import { type Sky, skyOf } from './sky.ts';
 import { type Block, type Building, type Deck, type FirePoint, type Hole, type Mound, type Patch, type Path, type Road, type Solid, type Spot, type SupplySpot } from './things.ts';
 
 export * from './things.ts';
@@ -24,6 +25,7 @@ export interface RayHit {
 export class World {
   readonly seed: number;
   readonly plan: Plan;
+  readonly sky: Sky;
   readonly solids: Solid[] = [];
   readonly buildings: Building[] = [];
   readonly mounds: Mound[] = [];
@@ -53,9 +55,11 @@ export class World {
   private seen = new Int32Array(0);
   private stamp = 0;
 
-  constructor(seed: number, map: MapId = MapId.City) {
+  /** Without a wish the map has its usual sky. */
+  constructor(seed: number, map: MapId = MapId.City, sky?: unknown) {
     this.seed = seed >>> 0;
     this.plan = MAPS[map]!;
+    this.sky = skyOf(this.plan, sky);
     this.half = this.plan.half;
     this.across = Math.ceil((this.half * 2 + 40) / CELL);
     this.origin = -(this.across * CELL) / 2;

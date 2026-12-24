@@ -3,7 +3,7 @@
 
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraProjectionMatrix, cameraViewMatrix, cos, floor, Fn, fract, length, mix, positionGeometry, saturate, sin, smoothstep, texture, varying, vec2, vec3, vec4,
+  attribute, cameraProjectionMatrix, cameraViewMatrix, cos, float, floor, Fn, fract, length, mix, positionGeometry, saturate, sin, smoothstep, texture, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { env } from './env.ts';
 import { overlay } from './overlay.ts';
@@ -63,11 +63,12 @@ export function plumes(list: readonly Plume[], s: Surfaces): THREE.Mesh {
     const cell = floor(picked);
     const puff = texture(s.puffs, uv.clamp(0.03, 0.97).add(vec2(cell.mod(4), floor(cell.div(4)))).mul(0.25));
     const r = length(uv.sub(0.5)).mul(2);
-    const alpha = saturate(puff.x.mul(1.9)).mul(smoothstep(0.98, 0.7, r)).mul(smoothstep(0, 0.03, vt)).mul(smoothstep(1, 0.6, vt)).mul(smoothstep(2, 14, dist));
     const thick = dist.mul(env.fogDensity).mul(-0.5).exp();
+    // Far smoke is lost in fog and dust.
+    const alpha = saturate(puff.x.mul(1.9)).mul(smoothstep(0.98, 0.7, r)).mul(smoothstep(0, 0.03, vt)).mul(smoothstep(1, 0.6, vt)).mul(smoothstep(2, 14, dist)).mul(mix(float(1), thick, env.thick));
     const lit = vec3(0.03, 0.026, 0.023).mul(puff.y.mul(2.2).add(0.1).add(up.mul(0.35))).add(vec3(0.035, 0.029, 0.023).mul(vt.mul(vt)));
     const glow = vec3(1.5, 0.42, 0.06).mul(smoothstep(0.07, 0, vt)).mul(puff.x).mul(0.5);
-    return vec4(mix(env.fogColor.mul(0.75), lit.add(glow), thick).mul(alpha), alpha);
+    return vec4(mix(env.fogColor.mul(env.thick.mul(0.25).add(0.75)), lit.mul(vec3(1.67, 1.82, 2.13).mul(env.ambient)).add(glow), thick).mul(alpha), alpha);
   })();
   mat.colorNode = out.xyz;
   mat.opacityNode = out.w as THREE.Node<'float'>;

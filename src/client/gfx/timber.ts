@@ -6,6 +6,7 @@ import {
   abs, attribute, cameraPosition, cameraViewMatrix, cross, dot, exp, float, floor, fract, fwidth, length, max, min, mix, mod, normalWorld, positionWorld, round, sign, sin, smoothstep, step, texture, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { env } from './env.ts';
+import { snowed } from './cover.ts';
 import { SEEDS } from './facade.ts';
 import { movingPieces, type StateStore } from './pieces.ts';
 import { KINDS, lattice, type Layout, type Panes, shards } from './panes.ts';
@@ -192,7 +193,7 @@ export function timberMaterial(s: Surfaces, store: StateStore, panes: Panes): TH
   const fallen = step(tid.x, 0.018).mul(crisp);
   const fired = mix(mix(vec3(0.165, 0.062, 0.036), vec3(0.095, 0.046, 0.034), tid.y), vec3(0.052, 0.055, 0.062).mul(tid.y.mul(0.5).add(0.7)), slated);
   const moss = smoothstep(0.52, 0.72, spots.r.mul(0.6).add(blotch.g.mul(0.5))).mul(0.65);
-  const tiled = mix(float(1), float(0.55), env.dusk).mul(mix(fired.mul(spots.g.mul(0.5).add(0.65)), vec3(0.04, 0.05, 0.024), moss).mul(mix(float(0.8), edge.mul(0.75).add(0.3).mul(joint.mul(0.45).add(0.55)), crisp)).mul(float(1).sub(fallen.mul(0.9))));
+  const tiled = mix(float(1), float(0.55), env.film).mul(mix(fired.mul(spots.g.mul(0.5).add(0.65)), vec3(0.04, 0.05, 0.024), moss).mul(mix(float(0.8), edge.mul(0.75).add(0.3).mul(joint.mul(0.45).add(0.55)), crisp)).mul(float(1).sub(fallen.mul(0.9))));
 
   const dye = fract(seed.mul(13.3));
   const paint = mix(mix(vec3(0.028, 0.06, 0.036), vec3(0.1, 0.028, 0.02), step(0.35, dye)), mix(vec3(0.034, 0.05, 0.068), vec3(0.07, 0.044, 0.024), step(0.85, dye)), step(0.65, dye));
@@ -270,12 +271,12 @@ export function timberMaterial(s: Surfaces, store: StateStore, panes: Panes): TH
   const waver = sin(env.time.mul(6.1).add(seed.mul(90))).mul(sin(env.time.mul(9.7).add(seed.mul(40)))).mul(0.1).add(0.92);
   const lamp = exp(length(g.sub(vec2(0.05, -0.25))).mul(-2.4)).mul(1.5).add(0.3);
   const curtain = smoothstep(0.16, 0.24, abs(g.x)).mul(0.5);
-  const oil = vec3(1, 0.5, 0.17).mul(lamp).mul(float(1).sub(curtain)).mul(is(Wall.Lit)).mul(waver).mul(1.5).mul(float(1).sub(shot));
+  const oil = vec3(1, 0.5, 0.17).mul(lamp).mul(float(1).sub(curtain)).mul(is(Wall.Lit)).mul(waver).mul(env.day.mul(-1.25).add(1.5)).mul(float(1).sub(shot));
   const stained = mix(mix(vec3(0.9, 0.35, 0.1), vec3(0.15, 0.3, 0.9), step(0.45, pane.y)), vec3(0.8, 0.08, 0.06), step(0.78, pane.y)).mul(step(0.4, hs)).mul(nave).mul(0.42).mul(waver);
   const heat = texture(s.noise, vec2(g.x.mul(0.6).add(h.x), g.y.mul(0.35).sub(env.time.mul(0.32)))).r;
   const fire = vec3(1.5, 0.42, 0.06).mul(smoothstep(0.4, 0.95, heat.add(g.y.mul(-0.35)))).mul(step(0.5, soot)).mul(step(h.z, 0.45)).mul(has);
   // Rooms with electric light, seen past their curtains.
-  const room = mix(vec3(1, 0.56, 0.2), vec3(1, 0.7, 0.36), h.z).mul(lamp.mul(0.55).add(0.5)).mul(float(1).sub(curtain.mul(0.7))).mul(is(Wall.Glow)).mul(env.dusk).mul(float(1).sub(shot)).mul(1.25);
+  const room = mix(vec3(1, 0.56, 0.2), vec3(1, 0.7, 0.36), h.z).mul(lamp.mul(0.55).add(0.5)).mul(float(1).sub(curtain.mul(0.7))).mul(is(Wall.Glow)).mul(env.day.oneMinus()).mul(float(1).sub(shot)).mul(1.25);
   mat.emissiveNode = room.mul(float(1).sub(grid.mul(0.75))).add(oil).add(stained.mul(float(1).sub(smashed))).mul(glassy.max(is(Wall.Lit).mul(float(1).sub(grid)))).add(fire.mul(opening).mul(float(1).sub(reveal)).mul(float(1).sub(boarded)).mul(float(1).sub(grid.mul(0.9))));
 
   // ---- relief ----
@@ -292,5 +293,6 @@ export function timberMaterial(s: Surfaces, store: StateStore, panes: Panes): TH
   const push = relief.add(bulge).add(vec2(post1.mul(0.7), lift.mul(0.35)).mul(pushed)).add(tilt).add(slat);
   const n = normalWorld.add(T.mul(push.x)).add(U.mul(push.y)).normalize();
   mat.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
+  snowed(mat, N.y, spots.g, is(Wall.Inside).oneMinus());
   return mat;
 }

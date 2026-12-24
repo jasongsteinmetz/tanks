@@ -6,7 +6,9 @@ import { Pipe } from '../src/client/link.ts';
 import { NetGame } from '../src/client/netgame.ts';
 import { Btn, DT, MapId, Mode, Team, TICK_RATE } from '../src/shared/config.ts';
 import type { GameEvent } from '../src/shared/events.ts';
+import { MAPS } from '../src/shared/maps.ts';
 import { type ClientMessage, decodeInput, decodeState, encodeInput, encodeState, type Packed, packTank, PROTOCOL, roundAim, type ServerMessage, type TankView } from '../src/shared/protocol.ts';
+import { Time, Weather } from '../src/shared/sky.ts';
 import { cleanName } from '../src/server/names.ts';
 import { serve } from '../src/server/main.ts';
 
@@ -304,6 +306,14 @@ test('the host picks the map, and everyone plays on it, also after joining late,
   a.send({ t: 'map', map: MapId.Village });
   await until(() => b.lobby!.map === MapId.Village && watcher.lobbies[0]?.map === MapId.Village, 'everyone to see the village');
   assert.equal(a.lobby!.members[1]!.ready, false, 'a new map has to be accepted again');
+  assert.deepEqual(b.lobby!.sky, MAPS[MapId.Village]!.sky, 'without a wish the village has its usual sky');
+  const snowy = { time: Time.Dusk, weather: Weather.Snow };
+  b.send({ t: 'map', map: MapId.Village, sky: { time: Time.Day, weather: Weather.Fog } });
+  a.send({ t: 'map', map: MapId.Village, sky: { time: Time.Dusk, weather: Weather.Dust } });
+  await until(() => b.lobby!.sky.time === Time.Dusk, 'the evening');
+  assert.equal(b.lobby!.sky.weather, Weather.Storm, 'no dust storm in a village, and no say for guests');
+  a.send({ t: 'map', map: MapId.Village, sky: snowy });
+  await until(() => b.lobby!.sky.weather === Weather.Snow, 'the snow');
   b.send({ t: 'ready', on: true });
   await until(() => a.lobby!.members[1]!.ready, 'Ben to be ready again');
   a.send({ t: 'start' });
@@ -319,6 +329,7 @@ test('the host picks the map, and everyone plays on it, also after joining late,
   await until(() => !!watcher.game?.own && !!again.game?.own, 'the late player and the returning one');
   for (const p of [a, watcher, again]) {
     assert.equal(p.game!.world.map, MapId.Village);
+    assert.deepEqual(p.game!.world.sky, snowy);
     assert.equal(p.game!.world.solids.length, a.game!.world.solids.length);
   }
   assert.equal(a.lobby!.map, MapId.Village, 'the map stays during a match');

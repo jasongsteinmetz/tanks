@@ -1,5 +1,6 @@
 import { TankClass, Team } from '../shared/config.ts';
 import { mapOf } from '../shared/maps.ts';
+import { skyIn } from './settings.ts';
 import { World } from '../shared/world.ts';
 import type { Quality } from './gfx/stage.ts';
 import { View } from './view.ts';
@@ -10,7 +11,7 @@ const t0 = performance.now();
 const view = new View(canvas, Number(q.get('q') ?? 2) as Quality, q.has('gl'));
 await view.init();
 const t1 = performance.now();
-const world = new World(Number(q.get('seed') ?? 7), mapOf(q.get('map')));
+const world = new World(Number(q.get('seed') ?? 7), mapOf(q.get('map')), skyIn(q));
 view.load(world);
 const t2 = performance.now();
 const num = (k: string, d: number): number => Number(q.get(k) ?? d);

@@ -17,12 +17,21 @@ export const env = {
   fogDensity: uniform(0.0085),
   /** 0 with the city lit, 1 once most of it has gone dark. */
   dark: uniform(0),
-  /** 1 on a dry map in daylight, 0 on a wet one at night. */
+  /** 1 by day, whatever the weather. */
   day: uniform(0),
-  /** 1 while it rains. */
+  /** How hard it rains. */
   rain: uniform(1),
-  /** 1 in the evening after rain, when everything is still wet. */
+  /** 1 in the evening. */
   dusk: uniform(0),
+  /** How wet everything is. */
+  wet: uniform(1),
+  /** 1 when a film of water lies on cobbles and tiles. */
+  film: uniform(0),
+  /** 1 when snow lies on everything. */
+  snow: uniform(0),
+  /** How much of the sky is behind clouds, and how much of it behind fog, falling snow or dust. */
+  cloud: uniform(1),
+  thick: uniform(0),
   /** 1 where sand and pale dust lie on everything. */
   sand: uniform(0),
   /** Light that smoke and dust catch from the sky. */

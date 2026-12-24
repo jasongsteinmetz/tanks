@@ -9,6 +9,7 @@ import { Face, FaceBins, facadeLayout, facadeMaterial } from './facade.ts';
 import { type Broken, Panes } from './panes.ts';
 import { Blink } from './geo.ts';
 import { CityGround } from './cityground.ts';
+import { env } from './env.ts';
 import type { Lights } from './lights.ts';
 import { Move, PieceBins, type Template } from './pieces.ts';
 import { propMaterial, Scenery } from './scenery.ts';
@@ -242,6 +243,7 @@ export class City extends Scenery {
         m.makeRotationY(alongX ? 0 : Math.PI / 2).setPosition(x, y, z);
         pieces.place(home ? bulb : tube, m, entry, 0, rnd);
         const color = home ? 0xffb468 : 0xcfe4ff;
+        if (env.day.value) continue;
         const source = this.lights.add(x, y - 0.3, z, color, 0, home ? 13 : 19);
         this.lamps.push({ solid: 0, building: b.id, source, code: Blink.Neon, rnd, power: home ? 15 : 55 });
       }

@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import {
   abs, attribute, cameraPosition, dot, exp, float, floor, fog, fract, Fn, length, max, mix, normalize, positionLocal, positionWorld, pow, saturate, sin, smoothstep, step, texture, varying, vec2, vec3,
 } from 'three/tsl';
-import { MapId, oldTown } from '../../shared/config.ts';
+import { MapId } from '../../shared/config.ts';
 import { Rng } from '../../shared/math.ts';
 import { MAPS } from '../../shared/maps.ts';
 import { HALF } from '../../shared/world.ts';
@@ -22,12 +22,13 @@ const airLight = Fn(([dir]: [Vec3]) => {
   const toFlash = pow(saturate(dir.dot(env.flashDir).mul(0.5).add(0.5)), 4);
   // The last light after sunset, brighter near the ground.
   const evening = env.fogColor.mul(low.mul(0.75).add(0.8));
-  const night = mix(base, evening, env.dusk).add(env.flashColor.mul(env.flash).mul(toFlash.mul(0.16).add(0.025)));
+  const night = mix(base, evening, env.dusk);
+  const flash = env.flashColor.mul(env.flash).mul(toFlash.mul(0.16).add(0.025));
   // By day dust glows around the sun, and smoke of burning wells darkens the east.
   const toSun = saturate(dir.dot(env.sunDir));
   const smoky = pow(saturate(dir.x.mul(0.75).add(dir.z.mul(0.5)).add(0.1)), 2).mul(low);
-  const day = env.fogColor.mul(float(1).add(pow(toSun, 6).mul(0.45))).mul(float(1).sub(smoky.mul(0.42)));
-  return mix(night, day, env.day);
+  const day = env.fogColor.mul(float(1).add(pow(toSun, 6).mul(0.45).mul(env.cloud.oneMinus()))).mul(float(1).sub(smoky.mul(0.42)));
+  return mix(night, day, env.day).add(flash);
 });
 
 export class Sky {
@@ -48,7 +49,16 @@ export class Sky {
     const air = airLight(dir as Vec3);
     const toFlash = pow(saturate(dir.dot(env.flashDir)), 7);
     const lit = env.flashColor.mul(env.flash).mul(toFlash.mul(1.4).add(0.07)).mul(cloud.mul(0.85).add(0.15));
-    const cover = mix(mix(vec3(0.004, 0.0055, 0.0085), vec3(0.02, 0.022, 0.027), cloud), mix(vec3(0.05, 0.095, 0.2), vec3(0.12, 0.165, 0.255), cloud), env.dusk);
+    // A clear night has stars and a moon.
+    const star = dir.mul(170);
+    const spark = fract(sin(dot(floor(star), vec3(127.1, 311.7, 74.7))).mul(43758.5453));
+    const stars = step(0.9955, spark).mul(smoothstep(0.42, 0.05, length(fract(star).sub(0.5)))).mul(fract(spark.mul(7919)).mul(0.7).add(0.12)).mul(smoothstep(0.03, 0.3, dir.y));
+    const toMoon = saturate(dir.dot(env.sunDir));
+    const moon = smoothstep(0.99978, 0.99986, toMoon).mul(a.mul(0.5).add(0.55)).add(pow(toMoon, 900).mul(0.06)).add(pow(toMoon, 40).mul(0.007));
+    const open = mix(vec3(0.007, 0.012, 0.025), vec3(0.0025, 0.0045, 0.012), up).add(vec3(0.75, 0.85, 1).mul(stars)).add(vec3(0.85, 0.93, 1).mul(moon));
+    const veil = mix(vec3(0.004, 0.0055, 0.0085), vec3(0.02, 0.022, 0.027), cloud);
+    const late = mix(mix(vec3(0.05, 0.095, 0.2), vec3(0.12, 0.165, 0.255), cloud), env.fogColor.mul(cloud.mul(0.55).add(0.6)), env.cloud);
+    const cover = mix(mix(open, veil, env.cloud.max(cloud.mul(0.22))), late, env.dusk);
     // Pale blue above the dust, thin high cloud, and black smoke that drifts over from the wells.
     const rising = smoothstep(0, 0.6, dir.y);
     const thin = smoothstep(0.5, 0.95, a.mul(0.5).add(b.mul(0.55)));
@@ -56,7 +66,9 @@ export class Sky {
     const reek = smoothstep(0.42, 0.78, texture(s.noise, plane.mul(vec2(0.05, 0.11)).add(drift.mul(4))).r).mul(smoothstep(0.03, 0.2, dir.y)).mul(smoothstep(-0.35, 0.75, dir.x.mul(0.75).add(dir.z.mul(0.5)))).mul(0.72);
     const disc = pow(saturate(dir.dot(env.sunDir)), 1400).mul(9).add(pow(saturate(dir.dot(env.sunDir)), 24).mul(0.35));
     const clear = mix(mix(blue, vec3(0.72, 0.7, 0.66), thin.mul(0.35)).add(vec3(1, 0.9, 0.7).mul(disc)), vec3(0.075, 0.068, 0.062), reek);
-    mat.colorNode = mix(mix(air, cover.add(lit), up), mix(air, clear, smoothstep(-0.02, 0.2, dir.y)), env.day);
+    const grey = mix(vec3(0.68, 0.7, 0.74), vec3(1.16, 1.15, 1.13), cloud).mul(env.fogColor).add(lit);
+    const above = mix(mix(air, cover.add(lit), up), mix(air, mix(clear, grey, env.cloud), smoothstep(-0.02, 0.2, dir.y)), env.day);
+    mat.colorNode = mix(above, air, env.thick.mul(smoothstep(1, 0.5, dir.y).mul(0.4).add(0.6)));
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1400, 48, 24), mat);
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -10;
@@ -75,7 +87,7 @@ export class Sky {
   /** Shows what lies beyond the edge of a map. */
   surround(map: MapId): void {
     this.horizon?.removeFromParent();
-    this.horizon = this.made.get(map) ?? (map === MapId.Village || oldTown(map) ? this.hills(Math.max(1, (MAPS[map]!.half * 1.42 + 40) / 470)) : map === MapId.Desert ? this.dunes() : this.skyline());
+    this.horizon = this.made.get(map) ?? (map === MapId.Village || map === MapId.Rothenburg ? this.hills(Math.max(1, (MAPS[map]!.half * 1.42 + 40) / 470)) : map === MapId.Desert ? this.dunes() : this.skyline());
     this.made.set(map, this.horizon);
     this.group.add(this.horizon);
   }
@@ -146,7 +158,7 @@ export class Sky {
     const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false });
     const dir = normalize(positionWorld.sub(cameraPosition)) as Vec3;
     const dist = length(positionWorld.sub(cameraPosition));
-    mat.colorNode = mix(vec3(0.3, 0.235, 0.155), airLight(dir), float(1).sub(exp(dist.mul(-0.0023))));
+    mat.colorNode = mix(vec3(0.5, 0.427, 0.33).mul(env.ambient), airLight(dir), float(1).sub(exp(dist.mul(env.fogDensity).mul(-1.21))));
     const mesh = new THREE.Mesh(g, mat);
     mesh.frustumCulled = false;
     mesh.renderOrder = -9;
@@ -211,7 +223,6 @@ export class Sky {
     // The same haze as in the city, or a far tower would look closer than the house in front of it.
     const dist = length(positionWorld.sub(cameraPosition));
     const low = exp(max(positionWorld.y, 0).mul(-0.028));
-    const wall = airLight(dir).mul(float(1).sub(exp(dist.mul(env.fogDensity).mul(low.mul(0.8).add(0.2)).mul(-0.62)).mul(0.95)));
     // Here and there somebody still has light. Some windows burn.
     const f = varying(attribute<'vec3'>('face', 'vec3'));
     const tower = floor(f.z.add(0.5));
@@ -219,11 +230,12 @@ export class Sky {
     const h = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9))).add(tower.mul(7.3))).mul(43758.5453));
     const inside = abs(fract(f.xy.div(vec2(3.4, 3.6))).sub(0.5));
     const pane = step(inside.x, 0.3).mul(step(inside.y, 0.28));
+    const wall = airLight(dir).mul(float(1).sub(exp(dist.mul(env.fogDensity).mul(low.mul(0.8).add(0.2)).mul(-0.62)).mul(0.95))).add(vec3(0.2, 0.19, 0.175).mul(env.ambient).mul(env.day).mul(pane.mul(step(0, f.z)).mul(-0.5).add(1)).mul(exp(dist.mul(env.fogDensity).mul(-0.62))));
     const lived = fract(sin(tower.mul(12.9898)).mul(43758.5453));
     const lit = step(h.x, lived.mul(lived).mul(0.085)).mul(step(0, f.z)).mul(mix(float(1), float(0.15), env.dark));
     const burning = step(0.93, lived).mul(step(h.y, 0.3)).mul(smoothstep(0.5, 0.9, h.z)).mul(sin(env.time.mul(h.z.mul(5).add(4)).add(h.x.mul(40))).mul(0.3).add(0.7));
     const lamp = mix(vec3(1, 0.62, 0.3), vec3(0.6, 0.8, 1), step(0.8, h.y)).mul(lit).add(vec3(1.3, 0.42, 0.1).mul(burning).mul(step(0, f.z)));
-    mat.colorNode = wall.add(lamp.mul(pane).mul(exp(dist.mul(-0.0021))).mul(0.85));
+    mat.colorNode = wall.add(lamp.mul(pane).mul(env.day.mul(-0.92).add(1)).mul(env.thick.oneMinus()).mul(exp(dist.mul(-0.0021))).mul(0.85));
     const mesh = new THREE.Mesh(g, mat);
     mesh.frustumCulled = false;
     return mesh;

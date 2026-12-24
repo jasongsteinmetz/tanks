@@ -1,7 +1,7 @@
 // Shapes of the village: houses with steep roofs, barns, the church and its tower. Every wall
 // and roof comes in chunks that belong to a breakable part of the match and fly off with it.
 
-import { MapId, oldTown } from '../../shared/config.ts';
+import { MapId } from '../../shared/config.ts';
 import { hashInt, Rng, smoothstep } from '../../shared/math.ts';
 import { type Building, Kind, type Solid, Style, type World } from '../../shared/world.ts';
 import type { FaceBins } from './facade.ts';
@@ -320,7 +320,7 @@ export function corners(wall: ReturnType<typeof wallFrame>, u0: number, u1: numb
 
 function coats(b: Building, r: Rng, storeys: number, map: MapId): { upper: number; lower: number } {
   switch (b.style) {
-    case Style.Hall: return { upper: oldTown(map) ? Wall.Stone : Wall.Frame, lower: Wall.Ashlar };
+    case Style.Hall: return { upper: map === MapId.Rothenburg ? Wall.Stone : Wall.Frame, lower: Wall.Ashlar };
     case Style.Inn: return { upper: Wall.Frame, lower: Wall.Stone };
     case Style.Mill: return { upper: Wall.Frame, lower: Wall.Stone };
     case Style.Halt: return { upper: Wall.Brick, lower: Wall.Brick };
@@ -576,7 +576,7 @@ export function buildSteeple(f: FaceBins, w: World, b: Building): void {
   const r = new Rng(hashInt(b.seed, 25));
   const entry = w.solids.length + b.id;
   // The slim tower of a town hall is whitewashed.
-  const skin = oldTown(w.map) && w.buildings.some((o) => o.style === Style.Hall && Math.hypot(o.x - b.x, o.z - b.z) < 30) ? Wall.White : Wall.Ashlar;
+  const skin = w.map === MapId.Rothenburg && w.buildings.some((o) => o.style === Style.Hall && Math.hypot(o.x - b.x, o.z - b.z) < 30) ? Wall.White : Wall.Ashlar;
   const m = new Mason(f, b, 0.6, r);
   const rows = 9;
   const hole = b.wear ? { side: r.int(4), y: r.range(8, 15) } : null;

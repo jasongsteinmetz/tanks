@@ -9,8 +9,11 @@ import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
 import {
   convertToTexture, dot, float, floor, Fn, fract, If, int, length, metalness, min, mix, mrt, normalView, output, pass, renderOutput, packNormalToRGB, roughness, sample, saturate, select, screenUV, sin, smoothstep, step, uniform, unpackRGBToNormal, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
-import type { Plan } from '../../shared/layout.ts';
+import { MapId } from '../../shared/config.ts';
+import { rainIn, Time, Weather } from '../../shared/sky.ts';
+import type { World } from '../../shared/world.ts';
 import { env } from './env.ts';
+import { cloudsOf, lightOf } from './light.ts';
 import { setExtraTargets } from './overlay.ts';
 import { Reflections } from './reflect.ts';
 
@@ -33,14 +36,6 @@ export const TIERS: readonly Tier[] = [
   { scale: 1, shadow: 2048, lights: 8, ao: true, ssr: true, blur: true },
   { scale: 1.5, shadow: 4096, lights: 12, ao: true, ssr: true, blur: true },
 ];
-
-type Triple = [number, number, number];
-const LIGHTS: Record<Plan['sky'], { dir: Triple; haze: number; air: Triple; ambient: Triple; sun: number; power: number; above: number; below: number; fill: number; exposure: number }> = {
-  storm: { dir: [-0.45, 0.8, 0.35], haze: 0.0085, air: [0.012, 0.016, 0.022], ambient: [0.035, 0.042, 0.055], sun: 0x9db4d8, power: 0.35, above: 0x3c4a63, below: 0x15110d, fill: 0.42, exposure: 1.9 },
-  desert: { dir: [-0.62, 0.56, 0.38], haze: 0.0019, air: [0.6, 0.53, 0.42], ambient: [0.6, 0.55, 0.47], sun: 0xffecce, power: 5, above: 0xb9cbe2, below: 0xa07a4c, fill: 0.85, exposure: 1.1 },
-  clear: { dir: [0.52, 0.62, 0.58], haze: 0.0011, air: [0.5, 0.56, 0.64], ambient: [0.5, 0.54, 0.6], sun: 0xffe6c4, power: 5.8, above: 0xb4cbea, below: 0x6d5a45, fill: 1.25, exposure: 1.28 },
-  dusk: { dir: [0.35, 0.8, -0.5], haze: 0.0011, air: [0.085, 0.125, 0.2], ambient: [0.07, 0.09, 0.125], sun: 0xa8c0ea, power: 0.45, above: 0x8fabdc, below: 0x2c2c30, fill: 1.75, exposure: 1.5 },
-};
 
 export class Stage {
   readonly renderer: THREE.WebGPURenderer;
@@ -182,7 +177,7 @@ export class Stage {
       const shift = vec2(0).toVar();
       const wide = vec2(aspect, 1);
       const p = screenUV.sub(0.5).mul(wide).toVar();
-      If(sight.greaterThan(0.01).and(env.rain.greaterThan(0.5)), () => {
+      If(sight.greaterThan(0.01).and(env.rain.greaterThan(0)), () => {
         const layer = (count: number, seed: number, rate: number): void => {
           const g = p.mul(count).add(seed).toVar();
           const cell = floor(g).toVar();
@@ -263,13 +258,23 @@ export class Stage {
     this.resize(this.width, this.height);
   }
 
-  /** Sets the light for a map: a moon behind storm clouds, hazy desert sun, or a clear morning after rain. */
-  setSky(sky: Plan['sky']): void {
-    const l = LIGHTS[sky];
-    env.day.value = sky === 'storm' || sky === 'dusk' ? 0 : 1;
-    env.rain.value = sky === 'storm' ? 1 : 0;
-    env.dusk.value = sky === 'dusk' ? 1 : 0;
-    env.sand.value = sky === 'desert' ? 1 : 0;
+  /** Sets the light for the time of day and the weather of a map. */
+  setSky({ sky, plan, map }: World): void {
+    const { time, weather } = sky;
+    const l = lightOf(sky, !!plan.dry);
+    const rain = rainIn(sky);
+    const covered = weather === Weather.Snow || weather === Weather.Dust;
+    env.day.value = time === Time.Day ? 1 : 0;
+    env.dusk.value = time === Time.Dusk ? 1 : 0;
+    env.rain.value = rain;
+    env.snow.value = weather === Weather.Snow ? 1 : 0;
+    env.sand.value = plan.dry ? 1 : 0;
+    env.cloud.value = cloudsOf(weather);
+    env.thick.value = weather === Weather.Fog ? 0.92 : weather === Weather.Dust ? 0.96 : weather === Weather.Snow ? 0.7 : 0;
+    // Evenings follow a rainy day, except in the desert.
+    env.wet.value = rain ? 1 : plan.dry ? 0 : covered ? 0.2 : time === Time.Dusk ? 1 : weather === Weather.Fog ? 0.5 : time === Time.Night ? 0.35 : 0;
+    env.film.value = !plan.dry && !covered && (time === Time.Dusk || (rain && map === MapId.Rothenburg)) ? 1 : 0;
+    env.wind.value.set(3.2, 1.4).multiplyScalar(weather === Weather.Dust ? 2.6 : 1);
     env.sunDir.value.set(...l.dir).normalize();
     env.fogDensity.value = l.haze;
     env.fogColor.value.setRGB(...l.air);

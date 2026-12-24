@@ -5,6 +5,7 @@ import { solveElevation } from './ballistics.ts';
 import { Btn, DT, Mode, Part, SHELLS, Shell, SPECS, TankClass, Team, TICK_RATE } from './config.ts';
 import type { Match, Tank } from './match.ts';
 import { clamp, type Rng, wrapAngle } from './math.ts';
+import { VISION } from './sky.ts';
 import type { Point } from './nav.ts';
 import { gunRay, type GunRay } from './tank.ts';
 
@@ -113,6 +114,8 @@ function perceive(m: Match, t: Tank, b: Brain): void {
     range *= facing > 0.3 ? 1.15 : 0.72;
     if (o.id === b.target) range *= 1.3;
     if (t.dormant) range = Math.min(range, 44);
+    // Nobody sees far through fog, snow or dust.
+    range = Math.min(range, VISION[m.world.sky.weather]!);
     if (d > range && d > 12) continue;
     if (!m.sees(me, o.body)) continue;
     // Bots care about the objective, machines about whoever is closest.

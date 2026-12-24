@@ -7,6 +7,7 @@ import {
 } from 'three/tsl';
 import { bytes, floats, signed } from './grow.ts';
 import { env } from './env.ts';
+import { snowed } from './cover.ts';
 import { movingPieces, type StateStore } from './pieces.ts';
 import { KINDS, lattice, type Layout, type Panes, shards } from './panes.ts';
 import type { Surfaces } from './textures.ts';
@@ -110,7 +111,7 @@ export function facadeMaterial(s: Surfaces, store: StateStore | null, panes: Pan
   const body = step(abs(pf.x.sub(lean)), 0.21).mul(step(pf.y, 0.12)).max(step(length(pf.sub(vec2(lean, 0.3))), 0.14));
   const somebody = body.mul(step(0.86, fract(h.x.mul(17.3).add(h.z)))).mul(street.oneMinus());
   const stutter = step(0.12, h.y).max(step(0, sin(env.time.mul(9).add(h.x.mul(90))).add(sin(env.time.mul(23)))));
-  const lit = step(h.x, life.x.mul(mix(float(1), float(0.12), env.dark)).mul(mix(float(1), float(0.5), street))).mul(stutter).mul(shot.mul(step(0.3, h.z)).oneMinus());
+  const lit = step(h.x, life.x.mul(mix(float(1), float(0.12), env.dark)).mul(env.day.mul(-0.7).add(1)).mul(mix(float(1), float(0.5), street))).mul(stutter).mul(shot.mul(step(0.3, h.z)).oneMinus());
   const room = tint.mul(near).mul(float(1).sub(low)).mul(mix(float(1), float(0.45), curtain)).mul(float(1).sub(somebody.mul(0.96))).mul(life.z);
 
   const smashed = step(0.62, h.y).mul(step(lit, 0.5)).max(shot);
@@ -159,6 +160,7 @@ export function facadeMaterial(s: Surfaces, store: StateStore | null, panes: Pan
   const nw = store ? normalWorld : N;
   const n = nw.add(T.mul(relief.x).mul(upright)).add(vec3(0, 1, 0).mul(relief.y.add(slat)).mul(upright)).normalize();
   mat.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
+  snowed(mat, N.y, spots.g);
   return mat;
 }
 

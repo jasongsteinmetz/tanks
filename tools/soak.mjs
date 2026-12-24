@@ -38,7 +38,7 @@ try {
     const send = (m) => ws.send(JSON.stringify(m));
     send({ t: 'hello', v: PROTOCOL, name: 'Soak' });
     await until(() => seen.has('welcome'), 'a welcome');
-    send({ t: 'create', mode: 2 - (i % 2), map: (i >> 1) % MAPS.length, private: false });
+    send({ t: 'create', mode: 2 - (i % 2), map: (i >> 1) % MAPS.length, sky: { time: i % 3, weather: i % 7 }, private: false });
     await until(() => seen.has('lobby'), 'a lobby');
     send({ t: 'start' });
     await until(() => states > 0, 'the match');

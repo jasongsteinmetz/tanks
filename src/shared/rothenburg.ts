@@ -8,6 +8,7 @@ import { MapId } from './config.ts';
 import type { PlaceName, Plan } from './layout.ts';
 import { heading, Look, type Lot, lot, LotLayout, snap, Wood } from './lots.ts';
 import { clamp, hashInt, lerp, noise2, Rng, smoothstep } from './math.ts';
+import { climate, Time, Weather } from './sky.ts';
 import { FOUNTAINS, HOUSES, STREETS, TREES, WALLS } from './rothenburgdata.ts';
 import { type Hole, Kind, type Patch, type Path, type Spot, Style, within } from './things.ts';
 import { curve, lineDistance, type P } from './village.ts';
@@ -461,7 +462,8 @@ class TownLayout extends LotLayout {
 export const ROTHENBURG: Plan = {
   id: MapId.Rothenburg,
   half: HALF,
-  sky: 'clear',
+  sky: { time: Time.Day, weather: Weather.Clear },
+  weathers: climate({ snow: true }),
   source: { text: 'Map data © OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright' },
   names: NAMES,
   key: 'rothenburg',
@@ -469,7 +471,7 @@ export const ROTHENBURG: Plan = {
   place: 'Rothenburg ob der Tauber',
   story: 'Rothenburg ob der Tauber, 1945. Five command tanks hold the old town behind its wall. Hunt them down.',
   views: {
-    menu: { x: -82, z: 29, yaw: 1.5 },
+    menu: { x: 30.6, z: 297, yaw: Math.PI },
     street: { x: -20, z: 77, yaw: 0.2 },
     open: { x: -180, z: 38.5, yaw: 1.55 },
     hill: { x: -150, z: 261, yaw: 2.6 },
@@ -484,15 +486,4 @@ export const ROTHENBURG: Plan = {
     return y < heightAt(g.x, g.z) + ARCH && Math.abs(dx * Math.cos(g.yaw) - dz * Math.sin(g.yaw)) < g.half && Math.abs(dx * Math.sin(g.yaw) + dz * Math.cos(g.yaw)) < g.deep;
   }),
   build: (w) => new TownLayout(w, hashInt(w.seed, 1274)).run(),
-};
-
-/** The same town in the evening after rain, with its lamps lit. */
-export const ROTHENBURG_DUSK: Plan = {
-  ...ROTHENBURG,
-  id: MapId.RothenburgDusk,
-  key: 'dusk',
-  name: 'Rothenburg at dusk',
-  sky: 'dusk',
-  story: 'Rothenburg ob der Tauber, 1945. The rain has stopped and the lamps are lit. Five command tanks hold the old town behind its wall. Hunt them down.',
-  views: { ...ROTHENBURG.views, menu: { x: 30.6, z: 297, yaw: Math.PI } },
 };

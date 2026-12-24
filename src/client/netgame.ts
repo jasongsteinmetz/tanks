@@ -85,7 +85,7 @@ export class NetGame {
     this.start = start;
     this.mode = start.mode;
     this.team = start.team;
-    this.world = new World(start.seed, start.map);
+    this.world = new World(start.seed, start.map, start.sky);
     for (const id of start.broken) this.world.state[id] = 1;
     for (const [id, s] of start.buildings) this.world.buildingState[id] = s;
     this.wrecks = [...start.wrecks];

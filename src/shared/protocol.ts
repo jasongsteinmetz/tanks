@@ -6,9 +6,10 @@ import type { MapId, Mode, Team } from './config.ts';
 import type { GameEvent, SeatInfo, SmokeInfo, WreckInfo } from './events.ts';
 import type { InputFrame } from './match.ts';
 import { clamp, TAU } from './math.ts';
+import type { Sky } from './sky.ts';
 import type { Body } from './tank.ts';
 
-export const PROTOCOL = 3;
+export const PROTOCOL = 4;
 const MSG_INPUT = 1;
 const MSG_STATE = 2;
 
@@ -32,13 +33,13 @@ export interface LobbySummary {
 export type ClientMessage =
   | { t: 'hello'; v: number; name: string; token?: string }
   | { t: 'list' }
-  | { t: 'create'; mode: Mode; map: MapId; private: boolean }
+  | { t: 'create'; mode: Mode; map: MapId; sky?: Sky; private: boolean }
   | { t: 'join'; code: string }
   | { t: 'leave' }
   | { t: 'team'; team: Team }
   | { t: 'ready'; on: boolean }
   | { t: 'mode'; mode: Mode }
-  | { t: 'map'; map: MapId }
+  | { t: 'map'; map: MapId; sky?: Sky }
   | { t: 'start' }
   | { t: 'say'; line: number }
   | { t: 'mark'; x: number; z: number }
@@ -50,6 +51,7 @@ export interface MatchStart {
   t: 'start';
   seed: number;
   map: MapId;
+  sky: Sky;
   mode: Mode;
   tick: number;
   limit: number;
@@ -73,7 +75,7 @@ export interface MatchStart {
 export type ServerMessage =
   | { t: 'welcome'; id: number; token: string; name: string }
   | { t: 'lobbies'; list: LobbySummary[] }
-  | { t: 'lobby'; code: string; private: boolean; seed: number; map: MapId; mode: Mode; host: number; you: number; playing: boolean; members: LobbyMember[] }
+  | { t: 'lobby'; code: string; private: boolean; seed: number; map: MapId; sky: Sky; mode: Mode; host: number; you: number; playing: boolean; members: LobbyMember[] }
   | { t: 'left'; reason: string }
   | { t: 'error'; text: string }
   | { t: 'lag'; n: number }

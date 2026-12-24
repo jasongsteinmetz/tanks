@@ -1,6 +1,8 @@
 // The player's choices, kept in this browser.
 
 import { Level, MapId } from '../shared/config.ts';
+import { MAPS } from '../shared/maps.ts';
+import { type Sky, skyOf, type Time, TIMES, type Weather, WEATHERS } from '../shared/sky.ts';
 import type { Quality } from './gfx/stage.ts';
 
 export interface Settings {
@@ -12,6 +14,8 @@ export interface Settings {
   mates: number;
   /** Map of single player and of new lobbies. */
   map: MapId;
+  /** Time of day and weather last chosen for each map, by its short name. */
+  skies: Record<string, Sky>;
   /** Lower the resolution by itself when frames take too long. */
   auto: boolean;
   volume: number;
@@ -23,13 +27,14 @@ export interface Settings {
 }
 
 const KEY = 'tanks.settings';
-const defaults: Settings = { name: '', quality: 2, level: Level.Normal, mates: 0, map: MapId.City, auto: true, volume: 0.8, music: 0.6, sensitivity: 1, invert: false, shake: 1, calmFlashes: false };
+const defaults: Settings = { name: '', quality: 2, level: Level.Normal, mates: 0, map: MapId.City, skies: {}, auto: true, volume: 0.8, music: 0.6, sensitivity: 1, invert: false, shake: 1, calmFlashes: false };
 
 function read(): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
     const out = { ...defaults };
     for (const k of Object.keys(defaults) as (keyof Settings)[]) if (typeof saved[k] === typeof defaults[k]) (out as Record<string, unknown>)[k] = saved[k];
+    out.skies = { ...out.skies };
     return out;
   } catch {
     return { ...defaults };
@@ -45,6 +50,15 @@ export const firstVisit = (() => {
     return true;
   }
 })();
+
+/** The sky chosen for a map, or its usual one. */
+export const skyFor = (map: MapId): Sky => skyOf(MAPS[map]!, settings.skies[MAPS[map]!.key]);
+
+/** A sky given in the address: ?time=night&weather=snow */
+export function skyIn(q: URLSearchParams): Partial<Sky> {
+  const at = (names: readonly string[], v: string | null): number => (v ? names.findIndex((n) => n.toLowerCase().startsWith(v.toLowerCase())) : -1);
+  return { time: at(TIMES, q.get('time')) as Time, weather: at(WEATHERS, q.get('weather')) as Weather };
+}
 
 const watchers = new Set<() => void>();
 

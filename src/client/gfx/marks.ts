@@ -127,7 +127,7 @@ function markMaterial(s: Surfaces): THREE.MeshStandardNodeMaterial {
   const fade = saturate(float(1).sub(age.sub(70).div(30)));
   mat.colorNode = mix(mix(vec3(0.006), vec3(0.16, 0.15, 0.135), isHole.mul(rim)), mix(vec3(0.013, 0.011, 0.009), vec3(0.24, 0.175, 0.105), env.sand), isTrack);
   mat.opacityNode = mix(mix(scorch.mul(0.86), max(hole, rim.mul(0.75)), isHole), tread.mul(amount), isTrack).mul(fade);
-  mat.roughnessNode = mix(float(0.95), float(0.28), isTrack.mul(float(1).sub(env.day)));
+  mat.roughnessNode = mix(float(0.95), float(0.28), isTrack.mul(env.wet));
   const hot = exp(age.mul(-0.7)).mul(float(1).sub(isTrack)).mul(amount);
   mat.emissiveNode = vec3(2.4, 0.5, 0.06).mul(hot).mul(mix(smoothstep(0.45, 0, r.add(rough.sub(0.5).mul(0.6))), hole, isHole));
   mat.polygonOffset = true;

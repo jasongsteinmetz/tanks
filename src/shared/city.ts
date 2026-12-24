@@ -4,6 +4,7 @@
 import { MapId } from './config.ts';
 import { Layout, type Plan } from './layout.ts';
 import { clamp, hashInt, noise2, smoothstep } from './math.ts';
+import { climate, Time, Weather } from './sky.ts';
 import { type Block, type Building, HALF, Kind, type Road, type Spot, Style, type Zone } from './things.ts';
 
 export const RIVER = { z0: 98, z1: 132, bed: -6.5, water: -3.6 } as const;
@@ -429,7 +430,8 @@ class CityLayout extends Layout {
 export const CITY: Plan = {
   id: MapId.City,
   half: HALF,
-  sky: 'storm',
+  sky: { time: Time.Night, weather: Weather.Storm },
+  weathers: climate({ snow: true }),
   key: 'city',
   name: 'City',
   place: 'the city',

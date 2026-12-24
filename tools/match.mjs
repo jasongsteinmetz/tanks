@@ -1,5 +1,5 @@
 // Plays an online match in several real Chrome pages, driven automatically, and compares what they saw.
-// Usage: node tools/match.mjs [--players=8] [--mode=versus|coop] [--map=village] [--seconds=60] [--rounds=1] [--query=delay=75&jitter=10&loss=1] [--late] [--drop] [--air] [--win] [--draw=0]
+// Usage: node tools/match.mjs [--players=8] [--mode=versus|coop] [--map=village] [--time=Night] [--weather=Snow] [--seconds=60] [--rounds=1] [--query=delay=75&jitter=10&loss=1] [--late] [--drop] [--air] [--win] [--draw=0]
 // With --url=https://the-site the pages play on a running server. Matches then last their full time.
 import { mkdirSync } from 'node:fs';
 import { rmSync } from 'node:fs';
@@ -13,6 +13,7 @@ const flag = (n, d) => args.find((a) => a.startsWith(`--${n}=`))?.slice(n.length
 const players = Number(flag('players', 8));
 const mode = flag('mode', 'versus');
 const map = mapOf(flag('map', 'city'));
+const sky = [flag('time', ''), flag('weather', '')].filter(Boolean);
 const seconds = Number(flag('seconds', 60));
 const rounds = Number(flag('rounds', 1));
 const extra = flag('query', '');
@@ -53,7 +54,7 @@ const SUMMARY = () => {
   const { game } = window.tanks;
   const n = game.net;
   return {
-    map: n.world.map, things: n.world.solids.length,
+    map: n.world.map, sky: n.world.sky, things: n.world.solids.length,
     over: game.over && { winner: game.over.winner, reason: game.over.reason, seats: game.over.seats.map((s) => [s.name, s.team, s.kills, s.deaths, Math.round(s.damage ?? s.command ?? 0)]) },
     score: n.score, destroyed: n.destroyed, sites: [...n.sitesDown].sort(), wrecks: n.wrecks.map((w) => w.id).sort((a, b) => a - b),
     broken: [...n.world.state].reduce((h, v, i) => (v ? (h * 31 + i) | 0 : h), 7), count: [...n.world.state].filter(Boolean).length,
@@ -72,6 +73,8 @@ try {
   const code = await first.evaluate(() => window.tanks.online.lobby.code);
   await first.getByRole('button', { name: MAPS[map].name, exact: true }).click();
   await first.waitForFunction((id) => window.tanks.online.lobby.map === id, map, { timeout: 10000 });
+  for (const name of sky) await first.getByRole('button', { name, exact: true }).click();
+  if (sky.length) await first.waitForFunction((names) => names.every((n) => [...document.querySelectorAll('.choice .on')].some((b) => b.textContent === n)), sky, { timeout: 10000 });
   const pages = [first];
   const now = late ? players - 1 : players;
   // Pages are opened a few at a time to spare the computer.
@@ -187,7 +190,7 @@ try {
     console.log('  frames per second, delay and worst correction:', all.map((s) => `${s.fps}/${s.ping}/${s.worst}`).join('  '));
     if (!all[0].over) fail('the match did not end');
     if (all[0].map !== map) fail(`played on map ${all[0].map} instead of ${map}`);
-    for (const [i, s] of all.entries()) for (const k of ['map', 'things', 'over', 'score', 'destroyed', 'sites', 'wrecks', 'broken', 'buildings']) {
+    for (const [i, s] of all.entries()) for (const k of ['map', 'sky', 'things', 'over', 'score', 'destroyed', 'sites', 'wrecks', 'broken', 'buildings']) {
       if (JSON.stringify(s[k]) !== JSON.stringify(all[0][k])) fail(`page ${i} saw another ${k}: ${JSON.stringify(s[k])} instead of ${JSON.stringify(all[0][k])} (${s.count} and ${all[0].count} broken things)`);
     }
     const health = await (await fetch(`${base}/healthz`)).json();
