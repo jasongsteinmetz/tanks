@@ -77,8 +77,6 @@ export class Hud {
   private readonly labels = new Map<string, Label>();
   private gear = 0;
   private gearAt = -1e9;
-  private gear = 0;
-  private gearAt = -1e9;
   private readonly labelBox = el('div', 'labels');
   private readonly feedBox = el('div', 'feed');
   private readonly sayBox = el('div', 'says');
