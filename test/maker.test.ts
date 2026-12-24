@@ -92,3 +92,15 @@ test('water around islands leaves the islands dry', () => {
   fillRing(ring, 100, 2, (i, j) => wet.add(`${i * 2 - 100},${j * 2 - 100}`));
   for (const [x, z, want] of [[20, 0, false], [70, 0, false], [-80, -80, false], [0, 50, true], [50, 0, true], [-50, 0, true], [90, 0, true], [20, 30, true]] as const) assert.equal(wet.has(`${x},${z}`), want, `${x}, ${z}`);
 });
+
+test('the page has a short address, and old links lead to it', async () => {
+  const s = await serve({ port: 0, host: '127.0.0.1', root: 'public' });
+  const at = `http://127.0.0.1:${s.port}`;
+  const page = await fetch(`${at}/maker`);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /id="wide"/);
+  const old = await fetch(`${at}/maker.html`, { redirect: 'manual' });
+  assert.equal(old.status, 302);
+  assert.equal(old.headers.get('location'), '/maker');
+  await s.close();
+});

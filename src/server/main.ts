@@ -41,6 +41,9 @@ export async function serve(opt: ServeOptions): Promise<{ port: number; hub: Hub
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'access-control-allow-origin': '*' });
       return void res.end(JSON.stringify({ ok: true, uptime: Math.round(process.uptime()), memoryMb: memory, ...hub.stats() }));
     }
+    // The page of the map maker is called /maker. Old links to the file lead there and keep their code.
+    if (path === '/maker.html') return void res.writeHead(302, { location: '/maker' }).end();
+    if (path === '/maker') req.url = '/maker.html';
     if (opt.maker?.serve(req, res, path)) return;
     page(req, res);
   });

@@ -25,4 +25,4 @@ if (process.argv.includes('--on')) {
 } else if (process.argv.includes('--off')) {
   ssh('rm -f /etc/systemd/system/tanks.service.d/maker.conf && systemctl daemon-reload && systemctl restart tanks');
   console.log('The map maker is off.');
-} else console.log(`https://${address}/maker.html#${ssh('cat /etc/tanks/maker-code')}`);
+} else console.log(`https://${address}/maker#${ssh('cat /etc/tanks/maker-code')}`);

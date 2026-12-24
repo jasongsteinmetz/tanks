@@ -15,6 +15,6 @@ console.log('Preparing the game…');
 await build({ logLevel: 'error', build: { outDir: 'dist/own-maps' } });
 const code = randomBytes(6).toString('hex');
 const { port } = await serve({ port: 0, host: '127.0.0.1', root: 'dist/own-maps', maker: new Maker({ dir: '.', code, words: false, widest: HALVES.at(-1), log: console.log }) });
-const page = `http://127.0.0.1:${port}/maker.html#${code}`;
+const page = `http://127.0.0.1:${port}/maker#${code}`;
 console.log(`${page}\nCtrl+C ends it.`);
 if (!process.argv.includes('--quiet')) spawn(process.platform === 'win32' ? 'explorer' : process.platform === 'darwin' ? 'open' : 'xdg-open', [page], { stdio: 'ignore' });
