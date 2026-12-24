@@ -453,7 +453,7 @@ export class Game {
       }
       return;
     }
-    if (k === 'escape') this.onMenu();
+    if (k === 'menu') this.onMenu();
     else if (k === 'ping' && !this.over) this.link.send({ t: 'mark', x: Math.round(this.rig.look.x), z: Math.round(this.rig.look.z) });
     else if (k === 'lights') this.sound.ui('click');
     else if (k === 'ap' || k === 'he') this.sound.ui('switch');
@@ -480,13 +480,28 @@ export class Game {
     if (playing) rig.turn(input.dx, input.dy, settings.sensitivity, settings.invert);
     input.dx = input.dy = 0;
     if (input.wheel) {
-      const next = clamp(rig.zoom - Math.sign(input.wheel), 0, ZOOMS.length - 1);
-      if (rig.inSight && next !== rig.zoom) sound.ui('zoom');
-      rig.zoom = next;
+      // Scrolling in opens the sight. Scrolling out past the lowest step closes it.
+      const next = rig.zoom - Math.sign(input.wheel);
+      if (!rig.inSight) {
+        if (input.wheel < 0 && net.own && playing) {
+          rig.scrolled = true;
+          rig.zoom = 0;
+          sound.ui('zoom');
+        }
+      } else if (next < 0) rig.scrolled = false;
+      else if (next < ZOOMS.length) {
+        rig.zoom = next;
+        sound.ui('zoom');
+      }
       input.wheel = 0;
     }
     rig.shakeScale = settings.shake;
-    if (net.own) rig.setSight(playing && input.sight, this.drawn);
+    if (!net.own) {
+      rig.scrolled = false;
+      input.gear = 0;
+    }
+    input.update();
+    if (net.own) rig.setSight(playing && (input.sight || rig.scrolled), this.drawn);
     else if (rig.inSight) rig.setSight(false, this.drawn);
 
     // Run the match forward in fixed steps.

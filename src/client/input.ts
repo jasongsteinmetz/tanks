@@ -7,10 +7,19 @@ const HELD: Record<string, number> = {
   Space: Btn.Mg, ShiftLeft: Btn.Surge, ShiftRight: Btn.Surge, KeyE: Btn.Repair, KeyF: Btn.Smoke,
 };
 /** Keys that do something once, handled by the game. */
-export type Key = 'escape' | 'ping' | 'say' | 'scores' | 'ap' | 'he' | 'lights' | 'debug' | number;
-const ONCE: Record<string, Key> = { Escape: 'escape', KeyQ: 'ping', KeyC: 'say', Tab: 'scores', Digit1: 'ap', Digit2: 'he', KeyL: 'lights', F3: 'debug' };
+export type Key = 'menu' | 'ping' | 'say' | 'scores' | 'ap' | 'he' | 'lights' | 'debug' | number;
+const ONCE: Record<string, Key> = { Escape: 'menu', KeyM: 'menu', KeyQ: 'ping', KeyC: 'say', Tab: 'scores', Digit1: 'ap', Digit2: 'he', KeyL: 'lights', F3: 'debug' };
+
+/** Keys that move the throttle by a quarter for each press. */
+const GEAR: Record<string, number> = { KeyW: 1, ArrowUp: 1, KeyS: -1, ArrowDown: -1 };
+const REPEAT_AFTER = 300;
+const REPEAT_EVERY = 130;
 
 export class Input {
+  /** The throttle in quarters, from -4 to 4. It stays where the player puts it. */
+  gear = 0;
+  private gearKey = '';
+  private gearAt = 0;
   /** Look movement since the last read, in pixels. */
   dx = 0;
   dy = 0;
@@ -56,7 +65,7 @@ export class Input {
       this.dy += e.movementY;
     });
     addEventListener('contextmenu', (e) => this.enabled && e.preventDefault());
-    canvas.addEventListener('wheel', (e) => {
+    addEventListener('wheel', (e) => {
       if (!this.enabled) return;
       e.preventDefault();
       this.wheel += Math.sign(e.deltaY);
@@ -89,6 +98,8 @@ export class Input {
 
   clear(): void {
     this.keys.clear();
+    this.gear = 0;
+    this.gearKey = '';
     this.fire = false;
     this.sight = false;
   }
@@ -110,6 +121,14 @@ export class Input {
     }
     e.preventDefault();
     if (e.repeat) return;
+    if (GEAR[e.code]) {
+      if (down) {
+        this.shift(GEAR[e.code]!);
+        this.gearKey = e.code;
+        this.gearAt = performance.now() + REPEAT_AFTER;
+      } else if (this.gearKey === e.code) this.gearKey = '';
+      return;
+    }
     if (held !== undefined) {
       if (down) this.keys.add(e.code);
       else this.keys.delete(e.code);
@@ -121,9 +140,25 @@ export class Input {
     this.onKey(once!, down);
   }
 
+  private shift(by: number): void {
+    this.gear = Math.max(-4, Math.min(4, this.gear + by));
+  }
+
+  /** A held key keeps moving the throttle, but stops at zero until it is pressed again. */
+  update(): void {
+    const by = GEAR[this.gearKey];
+    const now = performance.now();
+    while (by && this.gearKey && now >= this.gearAt) {
+      this.gearAt += REPEAT_EVERY;
+      this.shift(by);
+      if (this.gear === 0) this.gearKey = '';
+    }
+  }
+
   /** Bits for the match. */
   buttons(): number {
-    let b = 0;
+    let b = this.gear > 0 ? Btn.Forward : this.gear < 0 ? Btn.Back : 0;
+    b |= (Math.abs(this.gear) & 3) * Btn.Quarter;
     for (const k of this.keys) b |= HELD[k]!;
     if (this.fire) b |= Btn.Fire;
     if (this.sight) b |= Btn.Sight;

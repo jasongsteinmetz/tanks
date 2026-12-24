@@ -29,14 +29,14 @@ open the link that the host copied. A lost connection can be resumed for 30 seco
 
 | Key | Action | Key | Action |
 | --- | --- | --- | --- |
-| W S, up, down | Drive | A D, left, right | Turn the hull |
+| W S, up, down | Throttle, a quarter for each press | A D, left, right | Turn the hull |
 | Mouse | Aim the turret | Left button | Main gun |
-| Right button, held | Gunner's sight | Wheel | Magnification |
+| Right button, held | Gunner's sight | Wheel | Into the sight, then magnification |
 | Space, held | Machine gun | Shift, held | Engine surge |
 | 1, 2 | Armour piercing, high explosive | F | Smoke |
 | L | Headlights | E, held | Repair while standing still |
 | Q | Mark a place | C, held, then a number | Quick message |
-| Tab, held | Scores | Esc | Menu |
+| Tab, held | Scores | M or Esc | Menu |
 
 Hit the side and the rear. Angled armour bounces shells.
 

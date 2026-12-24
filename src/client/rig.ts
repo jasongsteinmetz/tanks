@@ -20,6 +20,8 @@ export class Rig {
   /** Position in ZOOMS. */
   zoom = 1;
   inSight = false;
+  /** The wheel opened the sight, so it stays open without the right button. */
+  scrolled = false;
   /** 0 outside, 1 in the sight, with a short blend for the dark frame. */
   blend = 0;
   shakeScale = 1;

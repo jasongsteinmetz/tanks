@@ -182,6 +182,8 @@ export function stepTank(world: World, b: Body, input: TankInput, others: readon
   const engine = b.parts & Part.Engine ? 0.5 : 1;
 
   let throttle = (btn & Btn.Forward ? 1 : 0) - (btn & Btn.Back ? 1 : 0);
+  const quarters = (btn / Btn.Quarter) & 3;
+  if (quarters) throttle *= quarters / 4;
   let steer = (btn & Btn.Left ? 1 : 0) - (btn & Btn.Right ? 1 : 0);
   let traction = 1;
   if (left && right) {
