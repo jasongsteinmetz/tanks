@@ -66,6 +66,7 @@ export type GameEvent =
   | { k: 'round'; n: number; x: number; y: number; z: number; met: Met; kind: number; nx: number; ny: number; nz: number }
   | { k: 'wreck'; wreck: WreckInfo }
   | { k: 'unwreck'; id: number }
+  | { k: 'pushed'; id: number; x: number; y: number; z: number; yaw: number; pitch: number; roll: number }
   | { k: 'kill'; victim: string; victimTeam: Team; cls: TankClass; by: string; byTeam: Team; rack: boolean }
   | { k: 'supply'; id: number; ready: boolean; by: number }
   | { k: 'wake'; id: number; x: number; z: number }

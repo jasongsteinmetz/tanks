@@ -100,6 +100,8 @@ export class Session {
   step(): void {
     const m = this.match;
     m.step();
+    // In step with the tanks, so that a browser can repeat its own moves from the same moment.
+    if (m.tick % SNAPSHOT_EVERY === 0 || m.over) m.reportPushed();
     for (const e of m.events) if (e.k === 'command') this.sitesDown.push(e.site);
     if (m.tick % 5 === 0) this.look();
     if (m.events.length) {

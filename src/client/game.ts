@@ -60,6 +60,8 @@ export class Game {
   readonly input: Input;
   private readonly actors = new Map<number, Actor>();
   private readonly wrecks = new Map<number, Wreck>();
+  /** Metres until a pushed wreck is heard again. */
+  private scraped = 0;
   private own: Actor | null = null;
   private ownId = -1;
   private readonly queue: { tick: number; e: GameEvent }[] = [];
@@ -595,7 +597,10 @@ export class Game {
     const me = net.drawOwn(this.owed / DT, this.drawn);
     this.followOwn(me, dt);
     this.syncActors(dt);
-    for (const [id, w] of this.wrecks) if (!w.update()) this.wrecks.delete(id);
+    for (const [id, w] of this.wrecks) {
+      if (!w.update(dt)) this.wrecks.delete(id);
+      else if (w.speed > 0.4) this.scrape(w, dt);
+    }
     const watched = me ? null : net.remotes.get(net.focus)?.now;
     if (watched) {
       if (this.lastFocus !== net.focus) rig.face(watched.yaw);
@@ -663,6 +668,16 @@ export class Game {
     const x = b.x + s * (hz + 0.5);
     const z = b.z + c * (hz + 0.5);
     this.view.lights.aimLead(x, b.y + hullH * 0.8 + Math.sin(b.pitch) * hz, z, s, down, c, this.own!.lights && !env.day.value ? 950 : 0);
+  }
+
+  /** Steel dragged over the street: noise, sparks and dust. */
+  private scrape(w: Wreck, dt: number): void {
+    const { x, y, z } = w.info;
+    this.scraped -= dt * Math.min(w.speed, 4);
+    if (this.scraped > 0) return;
+    this.scraped = 1.5;
+    this.sound.play(Math.random() < 0.3 ? 'creak' : 'metal', x, y + 0.5, z, 0.55, 0.55 + Math.random() * 0.2);
+    this.view.effects.drag(x, y, z, SPECS[w.info.cls]!.hx);
   }
 
   private syncActors(dt: number): void {

@@ -7,6 +7,7 @@ import { clamp, hashInt, lerp, Rng, saturate, wrapAngle } from '../shared/math.t
 import { hullToWorld } from '../shared/tank.ts';
 import type { World } from '../shared/world.ts';
 import { env } from './gfx/env.ts';
+import type { Fire } from './gfx/effects.ts';
 import type { BeamSource } from './gfx/lights.ts';
 import type { TankModel } from './gfx/tankmodel.ts';
 import type { View } from './view.ts';
@@ -26,6 +27,7 @@ export interface Posed {
 
 const p3 = { x: 0, y: 0, z: 0 };
 const tmp = new THREE.Vector3();
+const still = new THREE.Matrix4();
 
 export class Actor {
   readonly model: TankModel;
@@ -212,6 +214,14 @@ export class Wreck {
   readonly info: WreckInfo;
   private readonly model: TankModel;
   private readonly view: View;
+  private readonly world: World;
+  private readonly fire: Fire | null = null;
+  /** Where it is drawn, which follows the place where it lies. */
+  private readonly drawn: Pick<Posed, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll'>;
+  /** How fast it is being pushed, in metres per second. */
+  speed = 0;
+  /** Resting place in the world of a turret that was thrown off. */
+  private rest: THREE.Matrix4 | null = null;
   private readonly born: number;
   private readonly spin: number[];
   private readonly flight: number;
@@ -222,15 +232,14 @@ export class Wreck {
 
   constructor(view: View, world: World, info: WreckInfo, model: TankModel | null, late: boolean) {
     this.view = view;
+    this.world = world;
     this.info = info;
+    this.drawn = { x: info.x, y: info.y, z: info.z, yaw: info.yaw, pitch: info.pitch, roll: info.roll };
     this.model = model ?? view.tank(info.cls, info.team);
     this.model.look(0, 1, 0);
     this.model.setTracks(true, info.id % 3 !== 0);
     this.model.pose({ ...info, gun: -0.12 }, 1);
-    this.model.suspend((x, z) => {
-      hullToWorld(info as never, x, 0, z, p3);
-      return world.ground(info.x + p3.x, info.z + p3.z, info.y + 0.5) - (info.y + p3.y);
-    }, 0);
+    this.hang(0);
     this.born = env.time.value - (late ? 1000 : 0);
     const r = new Rng(hashInt(info.id, 77));
     const a = r.range(0, 6.28);
@@ -247,8 +256,46 @@ export class Wreck {
     const drop = (spec.hullH + spec.turretTop) / 2 - land;
     this.flight = (this.up + Math.sqrt(this.up * this.up + 19.6 * drop)) / 9.8;
     const y = info.y + SPECS[info.cls]!.hullH;
-    if (!late) view.effects.fire(info.x, y, info.z, info.blown ? 1.7 : 1.2, env.time.value + 55);
-    if (late) this.update();
+    if (!late) this.fire = view.effects.fire(info.x, y, info.z, info.blown ? 1.7 : 1.2, env.time.value + 55);
+    if (late) this.update(0);
+  }
+
+  /** Rests the wheels on the ground. */
+  private hang(dt: number): void {
+    const { drawn: d, world } = this;
+    this.model.suspend((x, z) => {
+      hullToWorld(d as never, x, 0, z, p3);
+      return world.ground(d.x + p3.x, d.z + p3.z, d.y + 0.5) - (d.y + p3.y);
+    }, dt);
+  }
+
+  /** Follows the hull when somebody pushes it. */
+  private slide(dt: number): void {
+    const { drawn: d, info } = this;
+    const dx = info.x - d.x;
+    const dz = info.z - d.z;
+    const turn = wrapAngle(info.yaw - d.yaw);
+    if (Math.abs(dx) + Math.abs(dz) + Math.abs(turn) < 0.002) {
+      this.speed = 0;
+      return;
+    }
+    if (this.info.blown && !this.rest && env.time.value - this.born > this.flight) {
+      this.model.root.updateMatrixWorld(true);
+      this.rest = this.model.turret.matrixWorld.clone();
+    }
+    const k = 1 - Math.exp(-dt * 30);
+    d.x += dx * k;
+    d.z += dz * k;
+    d.yaw += turn * k;
+    // Bumps in the ground take a little longer, as a hull does not jump.
+    const soft = 1 - Math.exp(-dt * 12);
+    d.y += (info.y - d.y) * soft;
+    d.pitch += (info.pitch - d.pitch) * soft;
+    d.roll += (info.roll - d.roll) * soft;
+    this.speed = dt ? (Math.hypot(dx, dz) * k) / dt : 0;
+    this.model.pose({ ...d, turret: info.turret, gun: -0.12 }, 1);
+    this.hang(dt);
+    if (this.fire) this.view.effects.carry(this.fire, d.x, d.y + SPECS[info.cls]!.hullH, d.z);
   }
 
   /** Clears the wreck away slowly. */
@@ -258,11 +305,16 @@ export class Wreck {
   }
 
   /** Returns false once it is gone. */
-  update(): boolean {
+  update(dt: number): boolean {
     const age = env.time.value - this.born;
+    this.slide(dt);
     this.model.look(Math.exp(-age / 22) * 0.9, saturate(0.55 + age * 0.3), 0);
     const { turret } = this.model;
-    if (this.info.blown) {
+    if (this.rest) {
+      // It lies on the street and stays there when the hull is pushed away.
+      this.model.root.updateMatrixWorld();
+      still.copy(this.model.root.matrixWorld).invert().multiply(this.rest).decompose(turret.position, turret.quaternion, turret.scale);
+    } else if (this.info.blown) {
       const spec = SPECS[this.info.cls]!;
       const mid = (spec.hullH + spec.turretTop) / 2;
       const t = Math.min(age, this.flight);
@@ -274,7 +326,7 @@ export class Wreck {
     }
     if (this.sinking >= 0) {
       const s = env.time.value - this.sinking;
-      this.model.root.position.y = this.info.y - s * 0.6;
+      this.model.root.position.y = this.drawn.y - s * 0.6;
       if (s > 4) {
         this.view.park(this.model);
         return false;

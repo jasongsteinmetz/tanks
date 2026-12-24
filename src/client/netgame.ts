@@ -7,7 +7,7 @@ import type { GameEvent, SeatInfo, SmokeInfo, WreckInfo } from '../shared/events
 import { type InputFrame, recoilOf, wreckObstacle } from '../shared/match.ts';
 import { clamp, lerp, lerpAngle } from '../shared/math.ts';
 import { type Contact, decodeState, encodeInput, type MatchStart, type Packed, roundAim, type StateMessage, type TankView } from '../shared/protocol.ts';
-import { applyRecoil, type Body, gunRay, type GunRay, newBody, type Obstacle, stepTank } from '../shared/tank.ts';
+import { applyRecoil, type Body, gunRay, type GunRay, newBody, type Obstacle, stepTank, type Hulk } from '../shared/tank.ts';
 import { World } from '../shared/world.ts';
 
 interface Sample {
@@ -37,6 +37,17 @@ export type LocalEvent = { k: 'fire'; ray: GunRay } | { k: 'mg' } | { k: 'smoke'
 
 const copyBody = (from: Body, to: Body): Body => Object.assign(to, from);
 
+type Lie = Omit<Hulk, 'cls'>;
+
+function lay(from: Lie, to: Lie): void {
+  to.x = from.x;
+  to.y = from.y;
+  to.z = from.z;
+  to.yaw = from.yaw;
+  to.pitch = from.pitch;
+  to.roll = from.roll;
+}
+
 export class NetGame {
   readonly world: World;
   readonly start: MatchStart;
@@ -47,6 +58,8 @@ export class NetGame {
   private previous: Body = newBody(0, 0, 0, 0, 0);
   readonly remotes = new Map<number, Remote>();
   wrecks: WreckInfo[];
+  /** Where the match says each wreck lies. The player's own pushing is added on top. */
+  private readonly lying = new Map<number, Hulk>();
   smokes: SmokeInfo[];
   supplies: boolean[];
   seats: SeatInfo[];
@@ -89,6 +102,7 @@ export class NetGame {
     for (const id of start.broken) this.world.state[id] = 1;
     for (const [id, s] of start.buildings) this.world.buildingState[id] = s;
     this.wrecks = [...start.wrecks];
+    for (const w of this.wrecks) this.lying.set(w.id, { ...w });
     this.smokes = [...start.smokes];
     this.supplies = [...start.supplies];
     this.seats = start.seats;
@@ -173,10 +187,17 @@ export class NetGame {
         }
         case 'wreck':
           this.wrecks.push(e.wreck);
+          this.lying.set(e.wreck.id, { ...e.wreck });
           break;
         case 'unwreck':
           this.wrecks = this.wrecks.filter((w) => w.id !== e.id);
+          this.lying.delete(e.id);
           break;
+        case 'pushed': {
+          const at = this.lying.get(e.id);
+          if (at) lay(e, at);
+          break;
+        }
         case 'smoke':
           this.smokes.push(e.cloud);
           break;
@@ -203,6 +224,7 @@ export class NetGame {
     // The match stands still now, so what it has not confirmed never happened.
     if (this.ended) {
       this.pending.length = 0;
+      for (const w of this.wrecks) lay(this.lying.get(w.id)!, w);
       for (const id of [...this.guessed.keys()]) this.unguess(id);
     }
   }
@@ -210,6 +232,7 @@ export class NetGame {
   // ---- own tank ----
 
   private reconcile(s: StateMessage): void {
+    for (const w of this.wrecks) lay(this.lying.get(w.id)!, w);
     if (!s.own) {
       this.own = null;
       this.pending.length = 0;

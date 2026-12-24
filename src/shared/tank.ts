@@ -50,6 +50,19 @@ export interface Obstacle {
   yaw: number;
   hx: number;
   hz: number;
+  /** Set when it is a wreck, which gives way when a tank pushes it. */
+  wreck?: Hulk;
+}
+
+/** Where a wreck lies. The movement step changes it. */
+export interface Hulk {
+  cls: TankClass;
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+  roll: number;
 }
 
 export function newBody(cls: TankClass, x: number, y: number, z: number, yaw: number): Body {
@@ -268,17 +281,176 @@ function collide(world: World, b: Body, hx: number, hz: number, driving: boolean
       moved = true;
     }
     for (const o of others) {
+      const gave = o.wreck !== undefined && pushWreck(world, b, hx, hz, sin, cos, o, others, (s) => {
+        // A wreck in front of the tank breaks what the tank itself would break.
+        const { crush } = RULES[s.kind]!;
+        if (crush === Infinity) return false;
+        pressed = true;
+        if (Math.abs(b.v) < crush && b.press <= 0.5) return false;
+        onCrush(s, Math.abs(b.v));
+        b.press = 0;
+        return true;
+      });
+      if (gave) moved = true;
       const dx = b.x - o.x;
       const dz = b.z - o.z;
       const r = reach + Math.hypot(o.hx, o.hz);
       if (dx * dx + dz * dz > r * r || Math.abs(b.y - o.y) > 2.4) continue;
       if (!overlap(b.x, b.z, hx, hz, sin, cos, o.x, o.z, o.hx, o.hz, Math.sin(o.yaw), Math.cos(o.yaw))) continue;
+      if (gave && push.depth < 0.06) {
+        // The wreck is on its way already. Only the last bit of overlap is left.
+        b.x += push.nx * push.depth;
+        b.z += push.nz * push.depth;
+        continue;
+      }
       shove(b, sin, cos, push.nx, push.nz, push.depth, 0.1);
       moved = true;
     }
     if (!moved) break;
   }
   b.press = pressed && driving ? b.press + DT : 0;
+}
+
+/** Fastest that a tank shoves a wreck of its own weight along, in metres per second. */
+const PUSH_SPEED = 3.6;
+const weight = (cls: TankClass): number => SPECS[cls]!.hx * SPECS[cls]!.hz * SPECS[cls]!.hullH;
+
+/** Middle of the corners that two overlapping boxes have inside each other. */
+function contact(a: Obstacle, b: Obstacle, out: { x: number; z: number }): void {
+  let x = 0;
+  let z = 0;
+  let n = 0;
+  for (let k = 0; k < 2; k++) {
+    const p = k ? b : a;
+    const q = k ? a : b;
+    const ps = Math.sin(p.yaw);
+    const pc = Math.cos(p.yaw);
+    const qs = Math.sin(q.yaw);
+    const qc = Math.cos(q.yaw);
+    for (let i = 0; i < 4; i++) {
+      const lx = i & 1 ? p.hx : -p.hx;
+      const lz = i & 2 ? p.hz : -p.hz;
+      const cx = p.x + lx * pc + lz * ps;
+      const cz = p.z - lx * ps + lz * pc;
+      const dx = cx - q.x;
+      const dz = cz - q.z;
+      if (Math.abs(dx * qc - dz * qs) > q.hx + 0.01 || Math.abs(dx * qs + dz * qc) > q.hz + 0.01) continue;
+      x += cx;
+      z += cz;
+      n++;
+    }
+  }
+  out.x = n ? x / n : (a.x + b.x) / 2;
+  out.z = n ? z / n : (a.z + b.z) / 2;
+}
+
+const at = { x: 0, z: 0 };
+const nearWreck: Solid[] = [];
+
+/** Moves a box by `d` at one point of it. Pushed beside its middle, it turns as well. */
+function nudge(o: Obstacle, px: number, pz: number, nx: number, nz: number, d: number): void {
+  const arm = (pz - o.z) * nx - (px - o.x) * nz;
+  const inertia = (o.hx * o.hx + o.hz * o.hz) / 3;
+  const go = d / (1 + (arm * arm) / inertia);
+  o.x += nx * go;
+  o.z += nz * go;
+  o.yaw = wrapAngle(o.yaw + (arm / inertia) * go);
+}
+
+const overlapping = (a: Obstacle, b: Obstacle): boolean =>
+  overlap(a.x, a.z, a.hx, a.hz, Math.sin(a.yaw), Math.cos(a.yaw), b.x, b.z, b.hx, b.hz, Math.sin(b.yaw), Math.cos(b.yaw));
+
+/** Slides a wreck out of walls and other tanks. Returns how deep it still sits in one of them. */
+function makeRoom(world: World, o: Obstacle, others: readonly Obstacle[], breaks: (s: Solid) => boolean, chain: number): number {
+  let worst = 0;
+  for (let pass = 0; pass < 4; pass++) {
+    worst = 0;
+    nearWreck.length = 0;
+    world.near(o.x, o.z, Math.hypot(o.hx, o.hz), (s) => {
+      if (s.y1 > o.y + 0.55 && s.y0 < o.y + 2.2) nearWreck.push(s);
+    });
+    for (const s of nearWreck) {
+      if (!overlap(o.x, o.z, o.hx, o.hz, Math.sin(o.yaw), Math.cos(o.yaw), s.x, s.z, s.hx, s.hz, s.sin, s.cos)) continue;
+      const { nx, nz, depth } = push;
+      if (breaks(s)) continue;
+      worst = Math.max(worst, depth);
+      contact(o, { x: s.x, y: 0, z: s.z, yaw: Math.atan2(s.sin, s.cos), hx: s.hx, hz: s.hz }, at);
+      nudge(o, at.x, at.z, nx, nz, depth + 0.001);
+    }
+    for (const other of others) {
+      if (other === o || Math.abs(o.y - other.y) > 2.4 || !overlapping(other, o)) continue;
+      const { nx, nz, depth } = push;
+      contact(o, other, at);
+      if (other.wreck && chain > 0) {
+        // Wrecks push each other along.
+        const old = { x: other.x, z: other.z, yaw: other.yaw };
+        nudge(other, at.x, at.z, nx, nz, depth + 0.001);
+        if (makeRoom(world, other, others.filter((x) => x !== o), breaks, chain - 1) <= 0.02) {
+          rest(world, other);
+          continue;
+        }
+        Object.assign(other, old);
+      }
+      worst = Math.max(worst, depth);
+      nudge(o, at.x, at.z, -nx, -nz, depth + 0.001);
+    }
+    if (worst <= 0.02) break;
+  }
+  return worst;
+}
+
+/** Lays a wreck on the ground where it was pushed to. */
+function rest(world: World, o: Obstacle): void {
+  const w = o.wreck!;
+  const sin = Math.sin(o.yaw);
+  const cos = Math.cos(o.yaw);
+  const ex = o.hx * 0.85;
+  const ez = o.hz * 0.8;
+  const h = (lx: number, lz: number): number => world.ground(o.x + cos * lx + sin * lz, o.z - sin * lx + cos * lz, o.y);
+  const fl = h(ex, ez);
+  const fr = h(-ex, ez);
+  const bl = h(ex, -ez);
+  const br = h(-ex, -ez);
+  o.y = Math.max((fl + fr + bl + br) / 4, world.ground(o.x, o.z, o.y) - 0.25);
+  w.x = o.x;
+  w.y = o.y;
+  w.z = o.z;
+  w.yaw = o.yaw;
+  w.pitch = clamp(Math.atan2((fl + fr - bl - br) / 2, ez * 2), -0.6, 0.6);
+  w.roll = clamp(Math.atan2((fl + bl - fr - br) / 2, ex * 2), -0.5, 0.5);
+}
+
+/** Shoves a wreck out of the hull's way as far as there is room. Returns whether it moved. */
+function pushWreck(world: World, b: Body, hx: number, hz: number, sin: number, cos: number, o: Obstacle, others: readonly Obstacle[], breaks: (s: Solid) => boolean): boolean {
+  if (Math.abs(b.x - o.x) + Math.abs(b.z - o.z) > 14 || Math.abs(b.y - o.y) > 2.4) return false;
+  if (!overlap(b.x, b.z, hx, hz, sin, cos, o.x, o.z, o.hx, o.hz, Math.sin(o.yaw), Math.cos(o.yaw))) return false;
+  const { nx, nz } = push;
+  const before = { x: o.x, z: o.z, yaw: o.yaw };
+  const hull: Obstacle = { x: b.x, y: b.y, z: b.z, yaw: b.yaw, hx, hz };
+  for (let i = 0; i < 4; i++) {
+    contact(o, hull, at);
+    nudge(o, at.x, at.z, -push.nx, -push.nz, push.depth + 0.002);
+    if (!overlapping(hull, o)) break;
+  }
+  if (makeRoom(world, o, others, breaks, 2) > 0.02) {
+    Object.assign(o, before);
+    return false;
+  }
+  rest(world, o);
+  // Fifty tons of dead steel take the speed out of the tank.
+  const share = weight(b.cls) / weight(o.wreck!.cls);
+  const limit = PUSH_SPEED * clamp(share, 0.35, 1.25);
+  const vx = sin * b.v + cos * b.slip;
+  const vz = cos * b.v - sin * b.slip;
+  const into = -(vx * nx + vz * nz);
+  if (into > limit) {
+    const lost = (into - limit) * 0.22;
+    const v = b.v;
+    b.v += lost * (nx * sin + nz * cos);
+    b.slip = clamp(b.slip + lost * (nx * cos - nz * sin), -3, 3);
+    if (into > limit + 2) b.pitchV += clamp((v - b.v) * 0.05, -0.5, 0.5);
+  }
+  return true;
 }
 
 /** Moves the hull out of an overlap and cancels the speed that caused it. */

@@ -41,7 +41,7 @@ export interface FlyingShell {
   light: LightSource;
 }
 
-interface Fire {
+export interface Fire {
   x: number;
   y: number;
   z: number;
@@ -403,9 +403,21 @@ export class Effects {
   // ---- lasting things ----
 
   /** Starts a fire. Ends at `until` in effect time. */
-  fire(x: number, y: number, z: number, size: number, until: number): void {
+  fire(x: number, y: number, z: number, size: number, until: number): Fire {
     const light = this.lights.add(x, y + 1.2 * size, z, 0xff7a2c, 0, 26 + 8 * size);
-    this.fires.add({ x, y, z, size, until, light, owed: 0, phase: Math.random() * 100, open: false, checked: -Math.random() });
+    const f: Fire = { x, y, z, size, until, light, owed: 0, phase: Math.random() * 100, open: false, checked: -Math.random() };
+    this.fires.add(f);
+    return f;
+  }
+
+  /** Takes a fire along with the thing that burns. */
+  carry(f: Fire, x: number, y: number, z: number): void {
+    f.light.x += x - f.x;
+    f.light.y += y - f.y;
+    f.light.z += z - f.z;
+    f.x = x;
+    f.y = y;
+    f.z = z;
   }
 
   nearestFire(x: number, y: number, z: number): { x: number; y: number; z: number; d: number } | null {
@@ -517,6 +529,16 @@ export class Effects {
 
   exhaust(x: number, y: number, z: number, vx: number, vz: number, load: number): void {
     this.particles.add({ x, y, z, vx: vx + spread(0.4), vy: rand(0.6, 1.5), vz: vz + spread(0.4), drag: 1.2, fall: -0.3, life: rand(0.8, 1.9), size: 0.14, grow: rand(0.9, 1.7), look: Look.Smoke, color: load > 0.8 ? DARK_SMOKE : SMOKE, alpha: 0.12 + load * 0.26 });
+  }
+
+  /** A dead hull that is dragged over the ground: a few sparks and what lies on the street. */
+  drag(x: number, y: number, z: number, wide: number): void {
+    const d = this.far(x, y, z);
+    if (d > 160) return;
+    const p = this.particles;
+    const dust: Rgb = env.sand.value ? [0.9, 0.72, 0.5] : env.snow.value ? [0.8, 0.84, 0.9] : [0.34, 0.31, 0.28];
+    for (let i = this.count(3, d); i > 0; i--) p.add({ x: x + spread(wide), y: y + 0.2, z: z + spread(wide), vx: spread(1.2), vy: rand(0.3, 1.1), vz: spread(1.2), drag: 1.2, life: rand(0.8, 1.8), size: 0.5, grow: rand(0.9, 1.8), look: Look.Dust, color: dust, alpha: env.wet.value > 0.5 ? 0.12 : 0.34, floor: y - 0.3 });
+    if (!env.sand.value && !env.snow.value) for (let i = this.count(5, d); i > 0; i--) p.add({ x: x + spread(wide), y: y + 0.12, z: z + spread(wide), vx: spread(4), vy: rand(0.5, 2.6), vz: spread(4), drag: 1.5, fall: 12, life: rand(0.15, 0.45), size: 0.012, grow: 0.018, look: Look.Spark, color: HOT, floor: y });
   }
 
   /** Water, mud or dust thrown up behind a track. */

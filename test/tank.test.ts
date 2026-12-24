@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Btn, DT, Part, SPECS, TankClass } from '../src/shared/config.ts';
+import { Btn, DT, Part, SPECS, TankClass, Team } from '../src/shared/config.ts';
+import { wreckObstacle } from '../src/shared/match.ts';
 import { applyRecoil, type Body, gunRay, newBody, overlap, stepTank } from '../src/shared/tank.ts';
 import { RIVER } from '../src/shared/city.ts';
-import { Kind, World } from '../src/shared/world.ts';
+import { Kind, RULES, World } from '../src/shared/world.ts';
 
 function drive(w: World, b: Body, seconds: number, buttons: number, aimYaw = b.yaw, each?: () => void): number {
   let crushed = 0;
@@ -99,6 +100,38 @@ test('tanks break weak walls but never enter solid buildings or the river', () =
     }
     assert.ok(crushed > 20, `${crushed} things broken`);
   }
+});
+
+test('a tank pushes a wreck along, slower than it drives, and never into a wall', () => {
+  const w = openRoad();
+  const b = newBody(TankClass.Player, -70, 0, -100, 0);
+  const wreck = { id: 1, tank: 1, cls: TankClass.Drifter, team: Team.Machines, x: -69.4, y: 0, z: -88, yaw: 0.7, pitch: 0, roll: 0, turret: 0, blown: false };
+  const others = [wreckObstacle(wreck)];
+  const go = (seconds: number, buttons: number): void => {
+    for (let i = 0; i < seconds / DT; i++) stepTank(w, b, { buttons, aimYaw: 0, aimPitch: 0 }, others, () => {});
+  };
+  go(8, Btn.Forward);
+  assert.ok(wreck.z > -70, `pushed to ${wreck.z}`);
+  assert.ok(b.v > 2 && b.v < 7, `speed ${b.v}`);
+  go(2, Btn.Back);
+  const { x, z } = wreck;
+  go(3, Btn.Back);
+  assert.ok(wreck.x === x && wreck.z === z, 'it stays where it was pushed to');
+
+  // Against a building it stops, and so does the tank.
+  const full = new World(1);
+  const house = full.solids.find((s) => RULES[s.kind]!.crush === Infinity && s.y0 < 0.5 && s.y1 > 4 && Math.min(s.hx, s.hz) > 5)!;
+  const yaw = Math.atan2(house.sin, house.cos);
+  for (const s of full.solids) if (s !== house) full.state[s.id] = 1;
+  const at = (d: number) => ({ x: house.x - Math.sin(yaw) * (house.hz + d), z: house.z - Math.cos(yaw) * (house.hz + d) });
+  const c = newBody(TankClass.Player, at(20).x, 0, at(20).z, yaw);
+  const dead = { ...wreck, ...at(9), yaw: yaw + 0.6 };
+  const near = [wreckObstacle(dead)];
+  for (let i = 0; i < 10 / DT; i++) stepTank(full, c, { buttons: Btn.Forward, aimYaw: 0, aimPitch: 0 }, near, () => {});
+  const o = near[0]!;
+  const inside = overlap(o.x, o.z, o.hx, o.hz, Math.sin(o.yaw), Math.cos(o.yaw), house.x, house.z, house.hx - 0.05, house.hz - 0.05, house.sin, house.cos);
+  assert.ok(!inside, 'the wreck stays out of the building');
+  assert.ok(Math.abs(c.v) < 1, `the tank is held up: ${c.v}`);
 });
 
 test('overlap finds the shortest way out', () => {

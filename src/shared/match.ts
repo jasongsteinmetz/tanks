@@ -450,6 +450,27 @@ export class Match {
   }
 
   private readonly blockers: Obstacle[] = [];
+  /** Where each wreck was when the players last heard of it, and where routes avoid it. */
+  private readonly lain = new Map<number, { x: number; z: number; yaw: number; navX: number; navZ: number }>();
+
+  /** Tells the players about wrecks that were pushed. The numbers are rounded here too, so that everyone goes on from the same ones. */
+  reportPushed(): void {
+    for (const w of this.wrecks) {
+      const at = this.lain.get(w.id);
+      if (!at || (at.x === w.x && at.z === w.z && at.yaw === w.yaw)) continue;
+      for (const k of ['x', 'y', 'z', 'yaw', 'pitch', 'roll'] as const) w[k] = Math.round(w[k] * 1000) / 1000;
+      at.x = w.x;
+      at.z = w.z;
+      at.yaw = w.yaw;
+      if (Math.hypot(w.x - at.navX, w.z - at.navZ) > 1) {
+        this.nav.setWreck(at.navX, at.navZ, false);
+        this.nav.setWreck(w.x, w.z, true);
+        at.navX = w.x;
+        at.navZ = w.z;
+      }
+      this.emit({ k: 'pushed', id: w.id, x: w.x, y: w.y, z: w.z, yaw: w.yaw, pitch: w.pitch, roll: w.roll });
+    }
+  }
 
   /** Tanks and wrecks near enough to bump into. */
   obstaclesFor(t: Tank): Obstacle[] {
@@ -867,10 +888,13 @@ export class Match {
     const wreck: WreckInfo = { id: this.nextId++, tank: t.id, cls: b.cls, team: t.team, x: b.x, y: b.y, z: b.z, yaw: b.yaw, pitch: b.pitch, roll: b.roll, turret: b.turret, blown: rack };
     this.wrecks.push(wreck);
     this.nav.setWreck(b.x, b.z, true);
-    this.emit({ k: 'wreck', wreck });
+    this.lain.set(wreck.id, { x: b.x, z: b.z, yaw: b.yaw, navX: b.x, navZ: b.z });
+    this.emit({ k: 'wreck', wreck: { ...wreck } });
     if (this.wrecks.length > MAX_WRECKS) {
       const old = this.wrecks.shift()!;
-      this.nav.setWreck(old.x, old.z, false);
+      const at = this.lain.get(old.id)!;
+      this.nav.setWreck(at.navX, at.navZ, false);
+      this.lain.delete(old.id);
       this.emit({ k: 'unwreck', id: old.id });
     }
     this.emit({ k: 'kill', victim: t.seat?.name ?? SPECS[b.cls]!.name, victimTeam: t.team, cls: b.cls, by: t.lastName, byTeam: t.lastTeam, rack });
@@ -981,5 +1005,5 @@ export function recoilOf(cls: TankClass): number {
 
 export function wreckObstacle(w: WreckInfo): Obstacle {
   const s = SPECS[w.cls]!;
-  return { x: w.x, y: w.y, z: w.z, yaw: w.yaw, hx: s.hx * 0.95, hz: s.hz * 0.95 };
+  return { x: w.x, y: w.y, z: w.z, yaw: w.yaw, hx: s.hx * 0.95, hz: s.hz * 0.95, wreck: w };
 }

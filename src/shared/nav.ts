@@ -78,7 +78,7 @@ export class Nav {
 
   /** Makes routes avoid a wreck, or stops them avoiding it. */
   setWreck(x: number, z: number, present: boolean): void {
-    for (let j = this.cell(z - 3); j <= this.cell(z + 3); j++) for (let i = this.cell(x - 3); i <= this.cell(x + 3); i++) this.wreck[j * this.n + i] = present ? 25 : 0;
+    for (let j = this.cell(z - 3); j <= this.cell(z + 3); j++) for (let i = this.cell(x - 3); i <= this.cell(x + 3); i++) this.wreck[j * this.n + i]! += present ? 1 : -1;
   }
 
   open(x: number, z: number): boolean {
@@ -145,7 +145,7 @@ export class Nav {
           if (c === BLOCKED || this.closed[m] === run) continue;
           // Never cut across the corner of a building.
           if (di && dj && (this.cost[j * this.n + ni] === BLOCKED || this.cost[nj * this.n + i] === BLOCKED)) continue;
-          const g = this.g[n]! + (di && dj ? 1.414 : 1) * (c + this.wreck[m]!);
+          const g = this.g[n]! + (di && dj ? 1.414 : 1) * (c + (this.wreck[m] ? 25 : 0));
           if (this.mark[m] === run && g >= this.g[m]!) continue;
           this.mark[m] = run;
           this.g[m] = g;
