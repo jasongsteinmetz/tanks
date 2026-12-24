@@ -439,6 +439,7 @@ class VillageLayout extends Layout {
     this.railway();
     this.wilds();
     this.sites();
+    this.burning();
   }
 
   /** Adds a loose thing with one of its looks. */
@@ -761,6 +762,16 @@ class VillageLayout extends Layout {
       const [x, z] = STREAM_LINE[i]!;
       if (Math.abs(x) < 100 || FORDS.some(([fx, fz]) => (fx - x) ** 2 + (fz - z) ** 2 < 24 ** 2)) continue;
       this.tree(Wood.Linden, x + r.range(-2, 2), z + (r.chance(0.5) ? 1 : -1) * r.range(11, 15));
+    }
+  }
+
+  /** A few haystacks burn, so that the fields have light too. */
+  private burning(): void {
+    const hay = this.w.solids.filter((s) => s.kind === Kind.Hay);
+    const step = Math.floor(hay.length / 8);
+    for (let i = hashInt(this.w.seed, 77) % step; i < hay.length; i += step) {
+      const { x, z, yaw } = hay[i]!;
+      this.w.fires.push({ x: x + Math.sin(yaw) * 1.4, z: z + Math.cos(yaw) * 1.4, size: 1.3 + (i % 4) * 0.2 });
     }
   }
 

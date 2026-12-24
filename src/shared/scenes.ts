@@ -30,6 +30,20 @@ export function applyScene(m: Match, seat: Seat, name: Scene): void {
   const go = (s: Spot): void => put(m, me, s.x, s.z, s.yaw);
   /** Faces something from a place some metres away. */
   const face = (x: number, z: number, tx: number, tz: number): void => put(m, me, x, z, Math.atan2(tx - x, tz - z));
+  /** Drives to a free place some metres away from which a thing can be seen well. */
+  const seek = (x: number, z: number, away: number): void => {
+    let best = { x, z: z - away, free: -1 };
+    for (let i = 0; i < 32; i++) {
+      const a = (i / 32) * Math.PI * 2;
+      const px = x + Math.sin(a) * away;
+      const pz = z + Math.cos(a) * away;
+      if (world.buildings.some((o) => within(o, px, pz, 4)) || world.solids.some((s) => Math.hypot(s.x - px, s.z - pz) < 4)) continue;
+      const hit = world.raycast(px, world.ground(px, pz, 2) + 2, pz, (x - px) / away, 0, (z - pz) / away, away, true);
+      const free = hit ? hit.t : away;
+      if (free > best.free + 0.5) best = { x: px, z: pz, free };
+    }
+    face(best.x, best.z, x, z);
+  };
   switch (name) {
     case 'street':
       go(views.street);
@@ -57,17 +71,7 @@ export function applyScene(m: Match, seat: Seat, name: Scene): void {
       if (!world.roads.length || tower) {
         // The next house that falls as a whole, or the church tower, seen from a free place.
         const b = tower ?? world.buildings.filter((o) => !o.hollow && o.style === Style.Townhouse && world.buildingState[o.id] === 0).sort((p, q) => Math.hypot(p.x, p.z) - Math.hypot(q.x, q.z))[0]!;
-        const away = tower ? 46 : 30;
-        let best = { x: b.x, z: b.z + away, free: -1 };
-        for (let i = 0; i < 32; i++) {
-          const a = (i / 32) * Math.PI * 2;
-          const [x, z] = [b.x + Math.sin(a) * away, b.z + Math.cos(a) * away];
-          if (world.buildings.some((o) => within(o, x, z, 4)) || world.solids.some((s) => Math.hypot(s.x - x, s.z - z) < 4)) continue;
-          const hit = world.raycast(x, world.ground(x, z, 2) + 2, z, (b.x - x) / away, 0, (b.z - z) / away, away, true);
-          const free = hit ? hit.t : away;
-          if (free > best.free + 0.5) best = { x, z, free };
-        }
-        face(best.x, best.z, b.x, b.z);
+        seek(b.x, b.z, tower ? 46 : 30);
         for (let i = 0; i < 3; i++) m.after(1.5 + i * 1.6, () => m.hurtSolid(world.solids[b.first]!, tower ? 900 : 320, 0, 1, Cause.Shell, me));
         break;
       }
@@ -80,7 +84,8 @@ export function applyScene(m: Match, seat: Seat, name: Scene): void {
     }
     case 'tanker': {
       const s = world.solids.find((o) => (o.kind === Kind.Tanker || o.kind === Kind.Pump) && !world.state[o.id])!;
-      put(m, me, s.x, s.z - 34, 0);
+      if (world.roads.length) put(m, me, s.x, s.z - 34, 0);
+      else seek(s.x, s.z, 34);
       m.after(1.5, () => m.hurtSolid(s, 999, 0, 1, Cause.Shell, me));
       break;
     }
@@ -99,6 +104,13 @@ export function applyScene(m: Match, seat: Seat, name: Scene): void {
       break;
     }
     case 'wall': {
+      if (!world.roads.length) {
+        // Any garden wall near the middle.
+        const s = world.solids.filter((o) => o.kind === Kind.Brick && o.building < 0 && o.hx > 1.5 && !world.state[o.id]).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0]!;
+        seek(s.x, s.z, 14);
+        me.protect = 60;
+        break;
+      }
       const open = (o: Solid): boolean => [6, 9, 12, 15, 18].every((d) => !world.solids.some((p) => !world.state[p.id] && Math.abs(p.x - o.x) < p.hx + p.hz + 2 && Math.abs(p.z - o.z + d) < p.hx + p.hz + 1));
       const s = world.solids.filter((o) => o.kind === Kind.Brick && !world.state[o.id] && Math.abs(o.sin) < 0.1 && o.hx > 1.5).sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z)).find(open)!;
       put(m, me, s.x, s.z - 14, 0);

@@ -652,6 +652,33 @@ export function dress(f: FaceBins, w: World, b: Building): void {
     }
     m.block(entry, corners(wall, 0, wall.width, 0.32, 3.3, 3.6), corners(wall, 0, wall.width, 0, 3.3, 3.6), [Wall.Ashlar, -1, Wall.Ashlar]);
   }
+  if (b.style === Style.Mill) {
+    // Wheel on the side of the stream, and the wooden channel that once fed it from above.
+    const [x, y, z] = [-b.hx - 0.95, 1.75, b.hz - 3.1];
+    const turned = (angle: number) => (p: V3): V3 => {
+      const [s, c] = [Math.sin(angle), Math.cos(angle)];
+      return [x + p[0], y + p[1] * c - p[2] * s, z + p[1] * s + p[2] * c];
+    };
+    const parts = 14;
+    for (let i = 0; i < parts; i++) {
+      const bend = turned(((i + 0.3) / parts) * Math.PI * 2);
+      const long = Math.tan(Math.PI / parts) * 2.45;
+      // Some paddles and a piece of the rim are gone.
+      if (i !== 4) for (const s of [-0.5, 0.44]) m.box(entry, s, s + 0.06, 2.05, 2.42, -long, long, Wall.Board, bend);
+      if (i !== 4 && i !== 9) m.box(entry, -0.44, 0.44, 1.85, 2.5, -0.03, 0.03, Wall.Board, bend);
+      if (i % 2 === 0) for (const s of [-0.42, 0.36]) m.box(entry, s, s + 0.07, 0, 2.1, -0.07, 0.07, Wall.Beam, bend);
+    }
+    m.box(entry, x - 0.7, x + 1, y - 0.16, y + 0.16, z - 0.16, z + 0.16, Wall.Beam);
+    const top = y + 2.62;
+    for (let i = 0; i < 5; i++) {
+      const z0 = z - 1.7 * i + 0.4;
+      const z1 = z0 - 1.7;
+      if (z1 < -b.hz - 1) break;
+      m.box(entry, x - 0.42, x + 0.42, top, top + 0.06, z1, z0, Wall.Board);
+      for (const s of [-0.46, 0.4]) if (i !== 3 || s > 0) m.box(entry, x + s, x + s + 0.06, top, top + 0.42, z1, z0, Wall.Board);
+      m.box(entry, x - 0.6, -b.hx, top - 0.16, top, z1 + 0.2, z1 + 0.36, Wall.Beam);
+    }
+  }
   if (b.style === Style.Halt) {
     // Roof over the platform.
     for (let i = 0; i < 4; i++) {

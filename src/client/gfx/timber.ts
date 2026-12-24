@@ -227,7 +227,7 @@ export function timberMaterial(s: Surfaces, store: StateStore): THREE.MeshStanda
   const lamp = exp(length(g.sub(vec2(0.05, -0.25))).mul(-2.4)).mul(1.5).add(0.3);
   const curtain = smoothstep(0.16, 0.24, abs(g.x)).mul(0.5);
   const oil = vec3(1, 0.5, 0.17).mul(lamp).mul(float(1).sub(curtain)).mul(is(Wall.Lit)).mul(waver).mul(1.5);
-  const stained = mix(mix(vec3(0.9, 0.35, 0.1), vec3(0.15, 0.3, 0.9), step(0.45, pane.y)), vec3(0.8, 0.08, 0.06), step(0.78, pane.y)).mul(step(0.4, hs)).mul(nave).mul(0.16).mul(waver);
+  const stained = mix(mix(vec3(0.9, 0.35, 0.1), vec3(0.15, 0.3, 0.9), step(0.45, pane.y)), vec3(0.8, 0.08, 0.06), step(0.78, pane.y)).mul(step(0.4, hs)).mul(nave).mul(0.42).mul(waver);
   const heat = texture(s.noise, vec2(g.x.mul(0.6).add(h.x), g.y.mul(0.35).sub(env.time.mul(0.32)))).r;
   const fire = vec3(1.5, 0.42, 0.06).mul(smoothstep(0.4, 0.95, heat.add(g.y.mul(-0.35)))).mul(step(0.5, soot)).mul(step(h.z, 0.45)).mul(has);
   mat.emissiveNode = oil.add(stained.mul(float(1).sub(smashed))).mul(glassy.max(is(Wall.Lit).mul(float(1).sub(grid)))).add(fire.mul(opening).mul(float(1).sub(reveal)).mul(float(1).sub(boarded)).mul(float(1).sub(grid.mul(0.9))));

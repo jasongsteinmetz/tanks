@@ -194,7 +194,7 @@ export class VillageGround extends Ground {
 
     const low = broad.r.mul(0.55).add(mid.r.mul(0.35)).add(0.05);
     const flat = smoothstep(0.985, 0.998, normalWorldGeometry.y);
-    const dips = low.sub(ruts.mul(0.13)).sub(gap.mul(sharp).mul(stone).mul(0.05)).add(furrow.mul(0.1).add(0.03).mul(plough)).add(stubble.mul(0.06)).add(float(1).sub(lane).sub(stone).clamp(0, 1).mul(0.085)).add(rubble.mul(0.3)).add(crown.mul(0.1));
+    const dips = low.sub(ruts.mul(0.13)).sub(gap.mul(sharp).mul(stone).mul(0.05)).add(furrow.mul(0.1).add(0.03).mul(plough)).add(stubble.mul(0.06)).add(float(1).sub(lane).sub(stone).clamp(0, 1).mul(0.12)).add(rubble.mul(0.3)).add(crown.mul(0.1));
     const puddle = smoothstep(0.425, 0.38, dips).mul(flat);
     const damp = smoothstep(0.66, 0.42, dips);
 
