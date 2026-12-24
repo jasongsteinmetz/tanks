@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Puts the landing page on the server that also runs the game. Safe to run again.
 # tools/deploy-site.mjs copies the files over first and then runs this.
+# The page lives at www.ADDRESS, and ADDRESS alone sends people there.
 # It leaves the game, its address and its matches alone.
 # Usage: site.sh ADDRESS RELEASE
 set -euo pipefail
@@ -19,10 +20,11 @@ site="$caddy/sites/$address.caddy"
 [[ -f "$site" ]] && cp "$site" "$work/site"
 
 cat > "$site" <<CADDY
-www.$address {
-	redir https://$address{uri} permanent
-}
 $address {
+	header Cache-Control "max-age=3600"
+	redir https://www.$address{uri} permanent
+}
+www.$address {
 	root * $root/current
 	encode zstd gzip
 	header {

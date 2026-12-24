@@ -28,4 +28,4 @@ const pack = execFileSync('tar', ['-czf', '-', '-C', 'site', '.'], { maxBuffer: 
 console.log(`Sending ${(pack.length / 1024).toFixed(0)} KB`);
 ssh(`set -e; mkdir -p ${dir}; tar -xzf - -C ${dir} --no-same-owner; chmod -R a+rX /srv/${site}`, pack);
 ssh(`bash -s -- ${site} ${name}`, readFileSync('deploy/site.sh', 'utf8').replaceAll('\r\n', '\n'));
-console.log(`Done. See https://${site}`);
+console.log(`Done. See https://www.${site}`);

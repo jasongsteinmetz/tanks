@@ -93,7 +93,8 @@ with `PAGE_ORIGINS=https://that-host`. Single player keeps working while the mat
 off, and the lobby screen keeps checking until it is back.
 
 The landing page in `site` has its own address, `site` in `game.config.json`. Point that name and
-its `www` name at the same machine, then run `npm run deploy:site`. The game keeps running.
+its `www` name at the same machine, then run `npm run deploy:site`. The page opens at the `www`
+name, and the bare name leads there. The game keeps running.
 
 Lobbies and matches live in memory only. There is no database and there are no accounts.
 
