@@ -111,6 +111,8 @@ async function stack(seconds, layers, { hard = 1.2, tail = 0.35 } = {}) {
 }
 
 const L = (from, gain = 1, more = {}) => ({ from, gain, ...more });
+// Real rifles: Springfield 1917, Mosin-Nagant and Arisaka. At under half speed they sound like a cannon, echo included.
+const shot = (from, at, gain, rate, more = {}) => ({ from, skip: at - 0.03, gain, rate, len: 3.4 / rate, tail: 2, ...more });
 const boom = 'cannon_fire_1.ogg';
 const chunky = 'Chunky_Explosion.mp3';
 const far = 'Muffled_Distant_Explosion.wav';
@@ -171,13 +173,17 @@ async function tracks() {
 }
 
 const RECIPES = {
-  gun1: () => stack(3, [L(boom, 1, { low: 1500 }), L('cannon_02.ogg', 0.75, { rate: 0.72 }), L('bang_03.ogg', 0.6, { rate: 0.6 }), L(far, 0.55, { at: 0.03 }), L(chunky, 0.25, { at: 0.12, low: 900, skip: 0.3 })], { hard: 2.2, tail: 1.6 }),
-  gun2: () => stack(3, [L(boom, 1, { low: 1400, rate: 0.94 }), L('cannon_01.ogg', 0.8, { rate: 0.7 }), L('bang_09.ogg', 0.55, { rate: 0.6 }), L(far, 0.6, { at: 0.03, rate: 1.06 })], { hard: 2.2, tail: 1.6 }),
-  gunsmall1: () => stack(1.7, [L('cannon_02.ogg', 1, { rate: 0.95 }), L(boom, 0.7, { rate: 1.35 }), L('bang_04.ogg', 0.5, { rate: 0.8 })], { hard: 1.8, tail: 1 }),
-  gunsmall2: () => stack(1.7, [L('cannon_01.ogg', 1, { rate: 0.92 }), L(boom, 0.7, { rate: 1.42 }), L('bang_06.ogg', 0.5, { rate: 0.8 })], { hard: 1.8, tail: 1 }),
-  gunbig1: () => stack(3.8, [L(boom, 1, { rate: 0.76 }), L('cannon_02.ogg', 0.7, { rate: 0.55 }), L(far, 0.9, { rate: 0.8, at: 0.02 }), L(chunky, 0.35, { at: 0.1, low: 900, rate: 0.8, skip: 0.3 })], { hard: 2.6, tail: 2 }),
-  gunfar1: () => stack(3.4, [L(far, 1), L(boom, 0.5, { low: 500, rate: 0.9 })], { tail: 2 }),
-  gunfar2: () => stack(3.4, [L(far, 1, { rate: 0.88 }), L('cannon_02.ogg', 0.35, { low: 600, rate: 0.6 })], { tail: 2 }),
+  mg4: () => stack(0.9, [shot('C_31P.wav', 4.41, 1, 0.86, { len: 0.9, tail: 0.7 }), L('explosion_dull.flac', 0.35)], { hard: 1.6, tail: 0.6 }),
+  mg3: () => stack(0.9, [shot('C_31P.wav', 0.35, 1, 0.86, { len: 0.9, tail: 0.7 }), L('explosion_dull.flac', 0.35)], { hard: 1.6, tail: 0.6 }),
+  gunbig2: () => stack(4.6, [shot('M_21P.wav', 14.13, 1, 0.33, { len: 6 }), shot('B_24P.wav', 6.73, 0.7, 0.45), L(boom, 0.9, { rate: 0.8, low: 900 }), L(far, 0.8, { rate: 0.75, at: 0.02 })], { hard: 2.6, tail: 2.6 }),
+  gun3: () => stack(3.6, [shot('E_18P.wav', 0.38, 1, 0.46), shot('B_16P.wav', 5.97, 0.5, 0.8, { len: 0.5, tail: 0.4 }), L(boom, 0.8, { low: 900, rate: 0.9 }), L(far, 0.4, { at: 0.03 })], { hard: 2.2, tail: 1.8 }),
+  gun1: () => stack(3.6, [shot('B_16P.wav', 0.6, 1, 0.43), shot('M_26P.wav', 1.13, 0.5, 0.8, { len: 0.5, tail: 0.4 }), L(boom, 0.8, { low: 900 }), L(far, 0.4, { at: 0.03 })], { hard: 2.2, tail: 1.8 }),
+  gun2: () => stack(3.6, [shot('M_21P.wav', 5.01, 1, 0.44), shot('M_21P.wav', 9.15, 0.5, 0.85, { len: 0.5, tail: 0.4 }), L(boom, 0.8, { low: 900, rate: 0.95 }), L(far, 0.4, { at: 0.03 })], { hard: 2.2, tail: 1.8 }),
+  gunsmall1: () => stack(2.2, [shot('E_18P.wav', 4.48, 1, 0.68), L(boom, 0.5, { rate: 1.3, low: 900 }), shot('C_28P.wav', 3.25, 0.4, 0.9, { len: 0.4, tail: 0.3 })], { hard: 1.8, tail: 1.2 }),
+  gunsmall2: () => stack(2.2, [shot('M_26P.wav', 6.1, 1, 0.66), L(boom, 0.5, { rate: 1.4, low: 900 }), shot('C_28P.wav', 6.02, 0.4, 0.9, { len: 0.4, tail: 0.3 })], { hard: 1.8, tail: 1.2 }),
+  gunbig1: () => stack(4.6, [shot('B_16P.wav', 5.97, 1, 0.32), shot('B_24P.wav', 1.3, 0.7, 0.45), L(boom, 0.9, { rate: 0.76, low: 900 }), L(far, 0.8, { rate: 0.8, at: 0.02 })], { hard: 2.6, tail: 2.6 }),
+  gunfar1: () => stack(4, [shot('M_21P.wav', 1.03, 1, 0.42, { low: 900 }), L(far, 0.8)], { hard: 1.2, tail: 2.4 }),
+  gunfar2: () => stack(4, [shot('B_16P.wav', 0.6, 1, 0.4, { low: 800 }), L(far, 0.8, { rate: 0.88 })], { hard: 1.2, tail: 2.4 }),
   blast1: () => stack(3.2, [L(chunky, 1, { skip: 0.3 }), L(boom, 0.7), L('bfh1_rock_falling_01.ogg', 0.22, { at: 0.5 }), L('bfh1_falling_04.ogg', 0.16, { at: 0.85 })], { hard: 2, tail: 1.5 }),
   blast2: () => stack(3.4, [L(hit, 1), L('bang_03.ogg', 0.6, { rate: 0.6 }), L('bfh1_rock_falling_03.ogg', 0.2, { at: 0.6 })], { hard: 2, tail: 1.6 }),
   blastbig1: () => stack(5.5, [L(chunky, 1, { skip: 0.3, rate: 0.76 }), L(ship, 0.8, { skip: 2.45, len: 5, tail: 3 }), L(far, 0.9, { rate: 0.7 }), L('bfh1_metal_falling_01.ogg', 0.22, { at: 0.9, rate: 0.7 }), L('metal_falling_01.ogg', 0.12, { at: 1.7, rate: 0.7 })], { hard: 2.6, tail: 2.6 }),
@@ -185,7 +191,7 @@ const RECIPES = {
   blastsmall2: () => stack(1.5, [L('bang_07.ogg', 1, { rate: 0.7 }), L('explosion_dull.flac', 0.8, { rate: 0.6 }), L('bfh1_rock_falling_08.ogg', 0.25, { at: 0.2 })], { hard: 1.6, tail: 0.7 }),
   blastfar1: () => stack(4.5, [L(far, 1, { rate: 0.72 }), L(chunky, 0.3, { low: 350, rate: 0.7, skip: 0.3 })], { tail: 2.6 }),
   blastfar2: () => stack(4.5, [L(far, 1, { rate: 0.62 }), L(hit, 0.4, { low: 320, rate: 0.7 })], { tail: 2.6 }),
-  crack: () => stack(0.3, [L('shot_02.ogg', 1, { rate: 1.25, high: 900 })], { tail: 0.2 }),
+  crack: () => stack(0.3, [shot('T_17P.wav', 4.25, 1, 1.3, { high: 900, len: 0.3, tail: 0.25 })], { tail: 0.2 }),
   breech: () => stack(0.6, [L('metal_slam_01.ogg', 1, { rate: 0.7 }), L('bfh1_metal_hit_05.ogg', 0.6, { rate: 0.6 })], { tail: 0.25 }),
   // The game times this one so that the breech closes at 2.7 seconds, when the gun is ready.
   reload: () => stack(2.9, [L('metal_open_01.ogg', 0.5, { rate: 0.7 }), L('bfh1_metal_falling_01.ogg', 0.4, { at: 0.3, rate: 0.9, len: 0.8 }), L('bfh1_wood_hit_02.ogg', 0.4, { at: 1.15, rate: 0.7 }), L('winch - Marker #5.wav', 0.3, { at: 1.35, len: 0.7 }), L('bfh1_metal_hit_05.ogg', 0.5, { at: 2.05, rate: 0.55 }), L('metal_slam_01.ogg', 1, { at: 2.55, rate: 0.68 }), L('metal_hit_03.ogg', 0.35, { at: 2.66, rate: 0.8 })], { tail: 0.1 }),
@@ -193,8 +199,8 @@ const RECIPES = {
   ricochet2: () => stack(1.6, [L(iron(12), 1, { rate: 0.8, high: 250 }), L('shot_02.ogg', 0.8), L('bfh1_metal_hit_02.ogg', 0.5, { rate: 0.8 })], { tail: 1 }),
   nopen1: () => stack(1.3, [L(iron(7), 0.7, { rate: 0.42, low: 2600 }), L('explosion_dull.flac', 1, { rate: 0.7 }), L('metal_slam_01.ogg', 0.8, { rate: 0.6 })], { hard: 1.8, tail: 0.8 }),
   nopen2: () => stack(1.3, [L(iron(20), 0.7, { rate: 0.4, low: 2600 }), L('explosion_dull.flac', 1, { rate: 0.62 }), L('bfh1_metal_hit_05.ogg', 0.8, { rate: 0.5 })], { hard: 1.8, tail: 0.8 }),
-  pen1: () => stack(1.9, [L(wall, 1), L('cannon_02.ogg', 0.7, { rate: 0.8 }), L(iron(5), 0.4, { rate: 0.36, low: 2200 }), L('bfh1_metal_falling_02.ogg', 0.25, { at: 0.35, rate: 0.8 })], { hard: 2.2, tail: 0.9 }),
-  pen2: () => stack(1.9, [L(hit, 1, { rate: 1.2 }), L('bang_09.ogg', 0.7, { rate: 0.8 }), L('metal_sheet_03.ogg', 0.4, { rate: 0.55, at: 0.03 }), L('metal_falling_01.ogg', 0.15, { at: 0.2, rate: 0.8 })], { hard: 2.2, tail: 0.9 }),
+  pen1: () => stack(1.9, [L(wall, 1), shot('M_21P.wav', 5.01, 0.8, 0.6, { len: 1.6, tail: 1 }), L(iron(5), 0.4, { rate: 0.36, low: 2200 }), L('bfh1_metal_falling_02.ogg', 0.25, { at: 0.35, rate: 0.8 })], { hard: 2.2, tail: 0.9 }),
+  pen2: () => stack(1.9, [L(hit, 1, { rate: 1.2 }), shot('E_18P.wav', 4.48, 0.8, 0.6, { len: 1.6, tail: 1 }), L('metal_sheet_03.ogg', 0.4, { rate: 0.55, at: 0.03 }), L('metal_falling_01.ogg', 0.15, { at: 0.2, rate: 0.8 })], { hard: 2.2, tail: 0.9 }),
   clang1: () => stack(1, [L(iron(9), 0.8, { rate: 0.55, low: 4000 }), L('bfh1_metal_hit_04.ogg', 1, { rate: 0.7 })], { tail: 0.6 }),
   clang2: () => stack(1, [L(iron(15), 0.8, { rate: 0.5, low: 4000 }), L('bfh1_metal_hit_02.ogg', 1, { rate: 0.7 })], { tail: 0.6 }),
   trackbreak: () => stack(1.9, [L('metal_slam_01.ogg', 1, { rate: 0.7 }), L('bfh1_metal_falling_01.ogg', 0.8, { at: 0.05, rate: 0.75 }), L('winch - Marker #7.wav', 0.6, { at: 0.15, len: 1.4, rate: 0.8 }), L('metal_falling_01.ogg', 0.35, { at: 0.2, rate: 0.7 })], { tail: 0.7 }),
@@ -212,8 +218,8 @@ const RECIPES = {
   wood2: () => stack(1.3, [L('wood_cracking_02.ogg', 1, { rate: 0.7 }), L('bfh1_wood_hit_01.ogg', 0.9, { rate: 0.7 }), L('wood_falling_03.ogg', 0.6, { at: 0.3, rate: 0.75 })], { tail: 0.5 }),
   car1: () => stack(1.7, [L('metal_slam_01.ogg', 1, { rate: 0.6 }), L('metal_sheet_03.ogg', 0.7, { rate: 0.55 }), L('bfh1_glass_breaking_04.ogg', 0.45, { at: 0.06 }), L('bfh1_metal_falling_01.ogg', 0.4, { at: 0.3, rate: 0.85 })], { hard: 1.6, tail: 0.6 }),
   car2: () => stack(1.7, [L('bfh1_metal_hit_05.ogg', 1, { rate: 0.5 }), L('metal_sheet_06.ogg', 0.7, { rate: 0.5 }), L('bfh1_glass_breaking_01.ogg', 0.45, { at: 0.08 }), L('metal_falling_01.ogg', 0.2, { at: 0.15, rate: 0.9 })], { hard: 1.6, tail: 0.6 }),
-  mg1: () => stack(0.6, [L('shot_01.ogg', 1, { rate: 0.8 }), L('bang_05.ogg', 0.8, { rate: 0.95, len: 0.5 }), L('explosion_dull.flac', 0.5)], { hard: 1.8, tail: 0.4 }),
-  mg2: () => stack(0.6, [L('shot_03.ogg', 0.9, { rate: 0.8 }), L('cannon_03.ogg', 0.9, { rate: 1.05, len: 0.5 }), L('explosion_dull.flac', 0.5)], { hard: 1.8, tail: 0.4 }),
+  mg1: () => stack(0.9, [shot('C_28P.wav', 0.61, 1, 0.86, { len: 0.9, tail: 0.7 }), L('explosion_dull.flac', 0.35)], { hard: 1.6, tail: 0.6 }),
+  mg2: () => stack(0.9, [shot('C_28P.wav', 9.15, 1, 0.86, { len: 0.9, tail: 0.7 }), L('explosion_dull.flac', 0.35)], { hard: 1.6, tail: 0.6 }),
   smoke: () => stack(1.6, [L('explosion_dull.flac', 1, { rate: 0.9 }), L('fw_02.ogg', 0.3, { at: 0.05, rate: 0.6, low: 4000 })], { tail: 0.8 }),
   ignite: () => stack(1.8, [L(far, 1, { rate: 1.3, len: 0.8, tail: 0.6 }), L('fire-1.wav', 0.8, { at: 0.1, tail: 0.8 })], { tail: 0.8 }),
   launch: () => stack(0.8, [L('explosion_dull.flac', 1, { rate: 0.8 }), L('bang_08.ogg', 0.5, { rate: 0.8 })], { tail: 0.4 }),

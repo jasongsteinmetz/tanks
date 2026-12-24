@@ -17,6 +17,7 @@ the unpacked recordings. Thank you to the people who shared them:
 
 | Recording | Used for |
 | --- | --- |
+| [The Free Firearm Sound Library](https://opengameart.org/content/the-free-firearm-sound-library) by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney | Guns, machine guns, hits: Springfield 1917, Mosin-Nagant, Arisaka and AK-47 |
 | [Battle at Sea](https://opengameart.org/content/battle-at-sea) | Guns, hits, explosions, falling buildings |
 | [Chunky Explosion](https://opengameart.org/content/chunky-explosion), [Dull Explosion](https://opengameart.org/content/dull-explosion), [Muffled Distant Explosion](https://opengameart.org/content/muffled-distant-explosion) | Explosions, guns far away, thumps of the engine |
 | [25 CC0 bang / firework SFX](https://opengameart.org/content/25-cc0-bang-firework-sfx) | Guns, machine gun, shells |
