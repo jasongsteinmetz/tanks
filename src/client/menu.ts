@@ -54,6 +54,8 @@ export class Menu {
   private screen: Screen = 'none';
   private sub: '' | 'settings' | 'controls' = '';
   private code: string | null = null;
+  /** Whether a new lobby goes on the public list. */
+  private openLobby = false;
   private over: { e: Over; mode: Mode; team: Team; score: [number, number]; you: number; time: number; destroyed: number } | null = null;
   private pausable = true;
   private drawnKey = '';
@@ -194,16 +196,17 @@ export class Menu {
       e.preventDefault();
       if (code.value.trim()) online.send({ t: 'join', code: code.value });
     };
-    const hidden = h('input', { type: 'checkbox', id: 'private' });
-    const make = (mode: Mode): void => online.send({ t: 'create', mode, map: settings.map, private: hidden.checked });
+    // Kept outside this screen, which is drawn again whenever the list of lobbies changes.
+    const open = h('input', { type: 'checkbox', id: 'open', checked: this.openLobby, onchange: () => { this.openLobby = open.checked; } });
+    const make = (mode: Mode): void => online.send({ t: 'create', mode, map: settings.map, private: !this.openLobby });
     const rows = online.lobbies.map((l) => h('button', { type: 'button', class: 'lobby', disabled: l.players >= l.max, onclick: () => online.send({ t: 'join', code: l.code }) },
       h('b', {}, l.code), h('span', {}, MODE_NAME[l.mode]), h('span', {}, MAPS[mapOf(l.map)]!.name), h('span', {}, `${l.players} of ${l.max} players`), h('i', {}, l.players >= l.max ? 'Full' : l.playing ? 'Playing · join now' : 'Waiting')));
     return h('div', { class: 'panel' }, h('h2', {}, 'Lobbies'),
-      h('div', { class: 'lobbies' }, ...(rows.length ? rows : [h('p', { class: 'dim' }, 'No open lobbies. Create one and share its link.')])),
+      h('div', { class: 'lobbies' }, ...(rows.length ? rows : [h('p', { class: 'dim' }, 'No open lobbies. To play with friends, create one and share its link.')])),
       h('form', { class: 'row', onsubmit: join }, code, h('button', { type: 'submit' }, 'Join with code')),
       h('hr'),
       h('div', { class: 'row' }, this.button('New co-op lobby', () => make(Mode.Coop), 'main'), this.button('New versus lobby', () => make(Mode.Versus), 'main'),
-        h('label', { class: 'check', htmlFor: 'private' }, hidden, 'Private')),
+        h('label', { class: 'check', htmlFor: 'open' }, open, 'Anyone can join')),
       h('div', { class: 'row' }, back));
   }
 

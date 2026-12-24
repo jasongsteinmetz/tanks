@@ -36,7 +36,8 @@ Pick the map on the start screen for single player. In a lobby the host picks it
 match starts.
 
 To join friends, choose **Join a lobby**, enter a name, and pick a lobby, type its code or
-open the link that the host copied. A lost connection can be resumed for 30 seconds.
+open the link that the host copied. New lobbies are private: only people with
+the code or the link get in. Tick **Anyone can join** before creating one to put it on the list. A lost connection can be resumed for 30 seconds.
 
 ## Controls
 
