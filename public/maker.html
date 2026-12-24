@@ -146,7 +146,7 @@ async function marks(id) {
       const ends = m.state === 'done'; const nodes = ends ? [] : [el('span', '', 'spin')];
       if (m.now) { const left = m.best.length - m.ready.length; nodes.push(el('strong', `Modeling the ${m.now.replace(/^the /i, '')}.`), ` ${left > 1 ? `${left} landmarks are still to come, a few minutes each.` : 'It takes a few minutes.'} You can play now, and reload the map later to see ${left > 1 ? 'them' : 'it'}.`); }
       else if (!ends) nodes.push('Looking for famous buildings to add. You can play already.');
-      if (m.ready.length && !m.now) nodes.push(`With ${both(m.ready)}. `);
+      if (m.ready.length && !m.now) nodes.push(`Landmarks on this map: ${both(m.ready)}. `);
       if (m.paused) nodes.push('The other landmarks have to wait, because this month\'s budget is used up.');
       p.replaceChildren(...nodes);
       if (ends) return;

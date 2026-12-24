@@ -129,6 +129,8 @@ Lobbies and matches live in memory only. There is no database and there are no a
 | `node tools/solo.mjs` | Single player from start to victory, defeat and restart, without a server |
 | `node tools/play.mjs name "gl&q=1" "solo; scene firefight; frames 2; shot a"` | Plays steps and saves pictures in `shots/`. `map=village` in the query picks the map |
 
+When a map is ready, the server looks up famous buildings on it (Wikidata), picks up to five that are worth it, and has the missing ones modelled as plain shape data, one after another (`src/landmarks`). Finished models stay in a library in the state folder (`landmarks/`), so each building is paid for once, and the map is made again with them. `costs.jsonl` there records every step. `MAKER_LANDMARKS` is the limit in dollars for 30 days (50, and 0 switches landmarks off).
+
 Open the page with `?debug` for a panel that jumps to scenes, starts events, shows frame
 times and imitates a bad connection. `q=0` to `q=3` sets the graphics, `gl` forces WebGL 2,
 `map=village`, `desert`, `rothenburg` or `tampa` picks the map and `seed=7` its variant.
