@@ -3,6 +3,7 @@
 // line of JSON for each step, then the result.
 //
 //   echo '{"text":"Wrigley Field"}' | node src/maker/main.ts            asks Claude which place is meant
+//   echo '{"at":[38.57,-109.55]}' | node …                              a point picked on the map, needs no key
 //   echo '{"spot":{"name":"Moab","lat":38.57,"lon":-109.55}}' | node …   needs no key
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -43,7 +44,9 @@ const say = (step: string): void => {
 };
 
 async function run(): Promise<Partial<Result>> {
-  const { text, key, spot } = JSON.parse(await all(process.stdin)) as { text?: string; key: string; spot?: Partial<Answer> };
+  const { text, key, at, ...rest } = JSON.parse(await all(process.stdin)) as { text?: string; key: string; at?: [number, number]; spot?: Partial<Answer> };
+  // The map names itself, once its data is there.
+  const spot = at ? { name: '', place: '', lat: at[0], lon: at[1] } : rest.spot;
   const dir = process.env.STATE_DIRECTORY ?? '.';
   let found: Asked = { answer: { verdict: 'place', name: 'Test', place: spot?.name ?? 'the test', story: '', lat: 0, lon: 0, reply: '', ideas: [], ...spot }, usd: 0, tokens: { input: 0, output: 0 } };
   if (!spot) {
@@ -54,16 +57,16 @@ async function run(): Promise<Partial<Result>> {
   const { answer: a, usd, tokens } = found;
   const { verdict, name, place, lat, lon, reply, ideas } = a;
   if (verdict !== 'place') return { verdict, reply, ideas, usd, tokens };
-  const known = { name, place, lat, lon, usd, tokens };
+  const known = { name, place: place || 'the spot you picked', lat, lon, usd, tokens };
   try {
     const m = await buildMap({ key: key ?? 'made', name, place, story: a.story, lat, lon }, join(dir, 'mapdata'), start + (TIME - 5) * 1000, say);
     await mkdir(join(dir, 'made'), { recursive: true });
     await writeFile(join(dir, 'made', `${key ?? 'made'}.json`), JSON.stringify(m.data));
     const t = m.trials[0]!;
-    return { ...known, ok: true, verdict, notes: [`${m.from} data`, m.moved && `moved ${m.moved} m`, `bots: ${t.hits} hits, ${t.kills} destroyed, ${Math.round(t.still * 100)} % still`, ...m.problems].filter(Boolean).join('; ') };
+    return { ...known, name: m.data.name, place: m.data.place, ok: true, verdict, notes: [`${m.from} data`, m.moved && `moved ${m.moved} m`, `bots: ${t.hits} hits, ${t.kills} destroyed, ${Math.round(t.still * 100)} % still`, ...m.problems].filter(Boolean).join('; ') };
   } catch (e) {
     if (!(e instanceof Sparse)) throw Object.assign(e as Error, { known });
-    return { ...known, verdict: 'no_map', reply: `A good battle does not fit into ${place}. Try a spot with more streets close by.`, ideas: [], notes: e.message };
+    return { ...known, verdict: 'no_map', reply: at ? 'There are not enough connected streets here for a good battle. Pick a spot close by with more of them.' : `A good battle does not fit into ${place}. Try a spot with more streets close by.`, ideas: [], notes: e.message };
   }
 }
 

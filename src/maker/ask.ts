@@ -2,6 +2,7 @@
 // of the map maker works without it.
 
 import Anthropic from '@anthropic-ai/sdk';
+import { inUS } from './spot.ts';
 
 const MODEL = 'claude-opus-5-6';
 /** Dollars for a million tokens: fresh input, kept for five minutes, read again, output. */
@@ -66,7 +67,7 @@ export function read(json: string): Answer {
   if (out.verdict !== 'place') return out;
   // The states, Hawaii, Alaska and Puerto Rico. Anything else cannot be a place in the United States.
   const { lat, lon } = out;
-  const home = (lat > 24 && lat < 49.5 && lon > -125 && lon < -66) || (lat > 51 && lat < 71.5 && lon > -180 && lon < -129) || (lat > 18.5 && lat < 22.5 && lon > -160.5 && lon < -154.5) || (lat > 17.6 && lat < 18.6 && lon > -67.5 && lon < -64.5);
+  const home = inUS(lat, lon);
   if (!home || !out.name) return { ...out, verdict: 'unknown', reply: 'I could not find that place. Try adding the city and the state.' };
   return out;
 }

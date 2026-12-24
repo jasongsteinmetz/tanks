@@ -8,11 +8,15 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import cities from '../mapdata/cities.json' with { type: 'json' };
+import { inUS } from '../maker/spot.ts';
 import type { Result } from '../maker/main.ts';
 
 interface Job {
   id: string;
   text: string;
+  /** Latitude and longitude, if somebody picked a point instead of typing a place. */
+  at?: [number, number];
   state: 'waiting' | 'working' | 'done';
   step: string;
   result?: Result;
@@ -33,7 +37,7 @@ export interface MakerOptions {
   daily?: number;
   log?: (text: string) => void;
   /** Runs one job. Tests put their own here. */
-  work?: (job: { text: string; key: string }, step: (name: string) => void) => Promise<Result>;
+  work?: (job: { text: string; key: string; at?: [number, number] }, step: (name: string) => void) => Promise<Result>;
 }
 
 const DAY = 86_400_000;
@@ -41,6 +45,8 @@ const MOST_WAITING = 3;
 /** Milliseconds after which a job is stopped, in case it hangs. */
 const PATIENCE = 90_000;
 const MEMORY_MB = 320;
+/** Metres from the middle of a saved city to the edge of its data. */
+const SAVED_HALF = 4000;
 const hash = (v: string): Buffer => createHash('sha256').update(v).digest();
 
 export class Maker {
@@ -98,7 +104,7 @@ export class Maker {
   }
 
   private answer(body: string): [number, object] {
-    let msg: { code?: unknown; t?: unknown; text?: unknown; id?: unknown };
+    let msg: { code?: unknown; t?: unknown; text?: unknown; at?: unknown; id?: unknown };
     try {
       msg = JSON.parse(body) ?? {};
     } catch {
@@ -112,6 +118,7 @@ export class Maker {
       this.wrong.push(now);
       return [403, { error: 'This code is not right.' }];
     }
+    if (msg.t === 'cities') return [200, { half: SAVED_HALF, cities: cities.map((c) => [`${c.name}, ${c.state}`, c.lat, c.lon]) }];
     if (msg.t === 'record') return [200, this.summary()];
     if (msg.t === 'look') {
       const job = this.jobs.get(String(msg.id));
@@ -120,14 +127,21 @@ export class Maker {
       return [200, { id: job.id, state: job.state, step: job.step, before, result: job.result && this.open(job.result) }];
     }
     if (msg.t !== 'make') return [400, { error: 'That was not understood.' }];
-    const text = String(msg.text ?? '').replace(/\s+/g, ' ').trim();
+    let at: [number, number] | undefined;
+    if (msg.at !== undefined) {
+      const p = Array.isArray(msg.at) ? msg.at.map(Number) : [];
+      if (p.length !== 2 || !p.every(Number.isFinite)) return [400, { error: 'That was not understood.' }];
+      if (!inUS(p[0]!, p[1]!)) return [400, { error: 'Maps can only be made of places in the United States for now.' }];
+      at = [Number(p[0]!.toFixed(5)), Number(p[1]!.toFixed(5))];
+    }
+    const text = at ? `Point ${at.join(', ')}` : String(msg.text ?? '').replace(/\s+/g, ' ').trim();
     if (text.length < 2 || text.length > 200) return [400, { error: 'Type a place, with at most 200 letters.' }];
     const open = [...this.jobs.values()].filter((j) => j.state !== 'done').length;
     if (open >= MOST_WAITING) return [429, { error: 'Other maps are being made. Try again in a minute.' }];
     const today = this.record.filter((e) => now - Date.parse(e.at) < DAY).length + open;
     if (today >= (this.opt.daily ?? 60)) return [429, { error: 'That is enough maps for today. Come back tomorrow.' }];
     const id = Array.from({ length: 10 }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[randomInt(32)]).join('');
-    const job: Job = { id, text, state: 'waiting', step: '', asked: now + this.jobs.size / 1000 };
+    const job: Job = { id, text, at, state: 'waiting', step: '', asked: now + this.jobs.size / 1000 };
     this.jobs.set(id, job);
     for (const [k, j] of this.jobs) if (this.jobs.size > 200 && j.state === 'done') this.jobs.delete(k);
     void this.next();
@@ -159,7 +173,7 @@ export class Maker {
     job.state = 'working';
     const start = performance.now();
     try {
-      job.result = await (this.opt.work ?? this.work)({ text: job.text, key: job.id }, (step) => (job.step = step));
+      job.result = await (this.opt.work ?? this.work)({ text: job.text, key: job.id, ...(job.at && { at: job.at }) }, (step) => (job.step = step));
     } catch (e) {
       job.result = { t: 'done', ok: false, verdict: 'error', reply: 'Something went wrong while making this map. Please try again.', usd: 0, steps: [], seconds: Math.round((performance.now() - start) / 10) / 100, notes: (e as Error).message.slice(0, 400), memoryMb: 0 };
     }
@@ -177,7 +191,7 @@ export class Maker {
     void this.next();
   }
 
-  private work = (job: { text: string; key: string }, step: (name: string) => void): Promise<Result> => new Promise((done, fail) => {
+  private work = (job: { text: string; key: string; at?: [number, number] }, step: (name: string) => void): Promise<Result> => new Promise((done, fail) => {
     const packed = fileURLToPath(new URL('./maker.mjs', import.meta.url));
     const program = existsSync(packed) ? packed : fileURLToPath(new URL('../maker/main.ts', import.meta.url));
     const args = [`--max-old-space-size=${MEMORY_MB}`, program];
