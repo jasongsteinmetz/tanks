@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { across, bands, readSheet, type Sheet, wallHeight } from '../src/client/templates/sheet.ts';
-import { area, boxSite, inset, plan, type Point, ShellBuilder, type Site, tidy } from '../src/client/templates/shell.ts';
-import { metres, pickStyle, STYLES, type StyleName } from '../src/client/templates/styles.ts';
+import { across, bands, doorShift, readSheet, type Sheet, wallHeight } from '../src/client/templates/sheet.ts';
+import { area, boxSite, inset, plan, planAll, type Point, ShellBuilder, type Site, tidy } from '../src/client/templates/shell.ts';
+import { MATERIALS, metres, pickStyle, pickWall, type Region, regionAt, type Style, STYLES, type StyleName, type Tags } from '../src/client/templates/styles.ts';
 
 const dir = 'src/client/templates/svg/';
 const svg = (name: string): string => readFileSync(`${dir}${name}.svg`, 'utf8');
@@ -12,9 +12,12 @@ const layer = (): number => 0;
 const rect = (w: number, d: number): Point[] => [[0, 0], [w, 0], [w, d], [0, d]];
 
 test('every template picture exists, is used, and its measurements add up', () => {
-  const used = new Set(Object.values(STYLES).flatMap((s) => [s.facade, s.roof, s.gable]));
-  assert.deepEqual([...used].sort(), readdirSync(dir).map((f) => f.replace('.svg', '')).sort());
-  for (const s of Object.values(STYLES)) {
+  const used = new Set([...MATERIALS, ...Object.values(STYLES).flatMap((s: Style) => [s.facade, s.gable, ...s.roofs])]);
+  for (const name of used) assert.ok(readdirSync(dir).includes(`${name}.svg`), name);
+  // Only pictures that a tag on the map asks for may be missing from the styles.
+  const spare = readdirSync(dir).map((f) => f.replace('.svg', '')).filter((n) => !used.has(n));
+  assert.deepEqual(spare, []);
+  for (const s of Object.values(STYLES) as Style[]) {
     const m = sheet(s.facade);
     assert.ok(m.bays > 0 && m.floors > 0 && m.pier > 0, s.facade);
     assert.ok(Math.abs(m.cap + m.floors * m.floor + m.ground - m.height) < 1e-6, s.facade);
@@ -22,8 +25,65 @@ test('every template picture exists, is used, and its measurements add up', () =
   }
 });
 
+test('pictures leave room for a wall material exactly where a style brings one', () => {
+  const open = (name: string): boolean => / class="(wall|[^"]* wall)\b/.test(svg(name));
+  for (const [name, s] of Object.entries(STYLES) as [string, Style][]) {
+    const brings = s.walls === 'siding' || s.walls.length > 0;
+    assert.equal(open(s.facade), brings, name);
+    // Without a material the open places of a gable would stay white.
+    if (!brings && s.shape === 'gable') assert.ok(!open(s.gable), `${name} ${s.gable}`);
+  }
+  for (const m of MATERIALS) assert.ok(!open(m), m);
+});
+
+test('houses are clad like those the Census Bureau counted', () => {
+  const share = (region: Region, kind: RegExp): number => {
+    let n = 0;
+    for (let seed = 0; seed < 4000; seed++) if (kind.test(pickWall({}, STYLES.ranch, region, seed)!)) n++;
+    return n / 40;
+  };
+  assert.ok(Math.abs(share('northeast', /vinyl/) - 72) < 4);
+  assert.ok(Math.abs(share('west', /stucco/) - 55) < 4);
+  assert.ok(share('south', /brick/) > 30);
+  assert.match(pickWall({ 'building:material': 'brick' }, STYLES['strip-mall'], 'america', 1)!, /brick/);
+});
+
+test('cities fall into the right region', () => {
+  const cities: [string, number, number, Region][] = [
+    ['Dallas', 32.78, -96.8, 'south'], ['Tampa', 27.95, -82.46, 'south'], ['Boston', 42.36, -71.06, 'northeast'], ['New York', 40.71, -74.01, 'northeast'], ['Chicago', 41.88, -87.63, 'midwest'], ['Phoenix', 33.45, -112.07, 'southwest'],
+    ['Santa Fe', 35.69, -105.94, 'southwest'], ['Los Angeles', 34.05, -118.24, 'west'], ['Seattle', 47.61, -122.33, 'west'], ['Rothenburg', 49.38, 10.18, 'europe'], ['Rome', 41.9, 12.5, 'mediterranean'],
+  ];
+  for (const [name, lat, lon, region] of cities) assert.equal(regionAt(lat, lon), region, name);
+});
+
+test('a map never asks for more facades than allowed, and keeps shops shops', () => {
+  const kinds = ['house', 'yes', 'retail', 'office', 'apartments', 'school', 'church', 'warehouse', 'industrial', 'hotel', 'barn', 'parking'];
+  const sites: Site[] = Array.from({ length: 600 }, (_, i) => ({ outline: rect(10 + (i % 7) * 6, 9 + (i % 5) * 5), tags: { building: kinds[i % kinds.length] } as Tags, seed: i }));
+  const all = planAll(sites, 'south', sheet, 999);
+  const few = planAll(sites, 'south', sheet, 12);
+  assert.ok(new Set(all.map((e) => e.plan.name)).size > 24);
+  assert.equal(few.length, all.length);
+  assert.ok(new Set(few.map((e) => e.plan.name)).size <= 12);
+  few.forEach((e, i) => assert.equal(e.plan.style.use, all[i]!.plan.style.use));
+});
+
+test('the front door is on the street side only', () => {
+  for (const s of Object.values(STYLES)) {
+    const m = sheet(s.facade);
+    if (m.door === null) continue;
+    const bay = m.width / m.bays;
+    for (let n = 1; n <= m.bays; n++) {
+      const first = doorShift(m, n * bay);
+      assert.ok(first <= m.door && m.door < first + n, `${s.facade} ${n}`);
+    }
+    assert.ok(bands(m, 7, 2, true)[0]!.v0 <= (m.cap + m.floors * m.floor) / m.height + 1e-9, s.facade);
+  }
+  const front = (street: Point): number => plan({ outline: rect(14, 11), tags: {}, seed: 1, style: 'colonial', street }, 'america', sheet)!.front;
+  assert.equal(new Set([front([0, 1]), front([0, -1]), front([1, 0]), front([-1, 0])]).size, 4);
+});
+
 test('pictures stand alone and only use known classes', () => {
-  const known = new Set(['glass', 'metal', 'deep', 'in', 'out', 'high', 'paint', 'ink']);
+  const known = new Set(['glass', 'metal', 'deep', 'in', 'out', 'high', 'paint', 'ink', 'wall']);
   for (const f of readdirSync(dir)) {
     const text = readFileSync(dir + f, 'utf8');
     for (const m of text.matchAll(/class="([^"]*)"/g)) for (const c of m[1]!.split(' ')) assert.ok(known.has(c), `${f}: ${c}`);
@@ -48,13 +108,15 @@ test('storeys fill a wall without gaps', () => {
 });
 
 test('tags choose sensible templates, and always the same ones', () => {
-  assert.equal(pickStyle({ building: 'house' }, 120, 'america', 1), 'clapboard-house');
+  assert.equal(STYLES[pickStyle({ building: 'house' }, 120, 'america', 1)].use, 'home');
+  assert.equal(pickStyle({ building: 'office', start_date: '1931', 'building:levels': '30', 'building:architecture': 'art_deco' }, 900, 'america', 1), 'art-deco');
+  assert.equal(pickStyle({ building: 'church' }, 500, 'south', 1), 'gothic-church');
   assert.equal(pickStyle({ building: 'house' }, 120, 'mediterranean', 1), 'mediterranean');
   assert.equal(pickStyle({ building: 'house', 'building:material': 'timber_framing' }, 120, 'europe', 1), 'half-timbered');
   assert.equal(pickStyle({ building: 'supermarket' }, 3000, 'europe', 1), 'big-store');
   assert.equal(pickStyle({ building: 'office', 'building:material': 'glass', 'building:levels': '40' }, 900, 'america', 1), 'glass-tower');
   for (const building of [undefined, 'yes', 'apartments', 'retail', 'church', 'no-such-kind']) {
-    for (const region of ['america', 'europe', 'mediterranean'] as const) {
+    for (const region of ['northeast', 'midwest', 'south', 'southwest', 'west', 'america', 'europe', 'mediterranean'] as const) {
       for (let seed = 0; seed < 20; seed++) {
         const name = pickStyle({ building }, 20 + seed * 200, region, seed);
         assert.ok(name in STYLES);

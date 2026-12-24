@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 640">
+<title>Modern farmhouse gable</title>
+<defs>
+<linearGradient id="gl" x1="0" y1="0" x2="0" y2="1" class="glass"><stop offset="0" stop-color="#5d6f7b"/><stop offset="0.35" stop-color="#33414b"/><stop offset="1" stop-color="#1b242b"/></linearGradient>
+<pattern id="wall" width="40" height="60" patternUnits="userSpaceOnUse"><rect x="0" y="0" width="40" height="60" fill="#e4e2da" class="paint"/><rect x="16.5" y="0" width="7" height="60" fill="#e7e5de" class="paint high"/><rect x="23.5" y="0" width="1.6" height="60" fill="#94938e" class="in"/></pattern>
+<g id="w0"><rect x="-3" y="-3" width="146" height="196" fill="#2a2723" class="in"/><rect x="0" y="0" width="140" height="190" fill="#24262a" class="in"/><rect x="6" y="6" width="62" height="57.3" fill="url(#gl)"/><rect x="72" y="6" width="62" height="57.3" fill="url(#gl)"/><rect x="6" y="67.3" width="62" height="55.3" fill="url(#gl)"/><rect x="72" y="67.3" width="62" height="55.3" fill="url(#gl)"/><rect x="6" y="126.7" width="62" height="57.3" fill="url(#gl)"/><rect x="72" y="126.7" width="62" height="57.3" fill="url(#gl)"/><rect x="6" y="86.1" width="128" height="97.9" fill="#d8d4c8" class="ink" opacity=".45"/><rect x="0" y="0" width="140" height="17.1" fill="#000" class="ink" opacity="0.45"/><rect x="0" y="0" width="8.4" height="190" fill="#000" class="ink" opacity="0.25"/></g>
+</defs>
+<rect x="0" y="0" width="800" height="640" fill="url(#wall)" class="wall"/>
+<rect x="0" y="622" width="800" height="18" fill="#efece3" class="high"/>
+<use href="#w0" x="330" y="380"/>
+
+</svg>

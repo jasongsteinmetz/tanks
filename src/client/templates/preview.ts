@@ -1,5 +1,6 @@
 // Sample streets for looking at the templates. Only the development server serves this page:
-//   /templates.html?view=america|europe|styles&light=day|night
+//   /templates.html?view=downtown|homes|styles|materials|europe&region=northeast|midwest|south|southwest|west&light=day|night
+// `style=ranch` with view=materials shows one style in every material it comes in.
 
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -7,26 +8,47 @@ import { env } from '../gfx/env.ts';
 import { makeSurfaces } from '../gfx/textures.ts';
 import { loadArt, measure } from './art.ts';
 import { templateMaterial } from './material.ts';
-import { boxSite, plan, type Point, ShellBuilder, type Site } from './shell.ts';
-import { type Region, STYLES, type StyleName, type Tags } from './styles.ts';
+import { boxSite, planAll, type Point, ShellBuilder, type Site } from './shell.ts';
+import { type Region, type Style, STYLES, type StyleName, type Tags, MATERIALS } from './styles.ts';
 
 const query = new URLSearchParams(location.search);
-const view = query.get('view') ?? 'america';
+const view = query.get('view') ?? 'downtown';
 const night = query.get('light') === 'night';
 
 const rect = (x: number, z: number, w: number, d: number): Point[] => [[x, z], [x + w, z], [x + w, z + d], [x, z + d]];
 const sites: Site[] = [];
-let region: Region = 'america';
+let region = (query.get('region') ?? 'america') as Region;
 const put = (outline: Point[], tags: Tags, style?: StyleName): void => void sites.push({ outline, tags, style, seed: sites.length * 7 + 3 });
 let from = [-14, 5, 46];
 let to = [0, 9, -30];
+/** Wall materials to show instead of the usual ones. */
+let forced: readonly string[] = [];
 
+const names = Object.keys(STYLES) as StyleName[];
 if (view === 'styles') {
-  (Object.keys(STYLES) as StyleName[]).forEach((name, i) => {
-    const wide = name === 'metal-shed' || name === 'big-store' ? 24 : 15;
-    put(rect((i % 8) * 27, Math.floor(i / 8) * -42, wide, 13), { 'building:levels': name === 'glass-tower' ? '7' : undefined }, name);
+  // `part` shows twelve styles at a time.
+  names.slice(Number(query.get('part') ?? 0) * 12).slice(0, 12).forEach((name, i) => {
+    const tall = STYLES[name].use === 'office' ? '5' : undefined;
+    sites.push({ outline: rect((i % 4) * 27, Math.floor(i / 4) * -34 + 68, 17, 12), tags: { 'building:levels': tall }, style: name, seed: i * 7 + 3, street: [0, 1] });
   });
-  [from, to] = [[100, 42, 112], [100, 6, -14]];
+  [from, to] = [[48, 34, 142], [48, 3, 36]];
+} else if (view === 'materials') {
+  const name = (query.get('style') ?? 'main-street') as StyleName;
+  const s: Style = STYLES[name];
+  const walls = s.walls === 'siding' || query.has('all') ? MATERIALS : s.walls.map((w) => `wall-${w}`);
+  walls.slice(0, 24).forEach((_, i) => sites.push({ outline: rect((i % 6) * 19, Math.floor(i / 6) * 30, 15, 11), tags: {}, style: name, seed: i, street: [0, 1] }));
+  forced = walls;
+  [from, to] = [[55, 34, 128], [55, 0, 40]];
+} else if (view === 'homes') {
+  // Two sides of a suburban street, with everything left to the style picker.
+  for (let i = 0; i < 9; i++) {
+    for (const s of [-1, 1]) {
+      const [w, d] = [13 + ((i * 7 + s) % 5), 10 + ((i * 5 + s) % 4)];
+      const x = -96 + i * 24;
+      sites.push({ outline: rect(x, s < 0 ? -14 - d : 14, w, d), tags: { building: 'house' }, seed: i * 13 + (s > 0 ? 500 : 0) + Number(query.get('seed') ?? 1), street: [0, -s] });
+    }
+  }
+  [from, to] = [[70, 5, 8], [40, 3.6, -6]];
 } else if (view === 'europe') {
   region = 'europe';
   const row = (z: number, d: number, kinds: [StyleName, number][]): void => {
@@ -42,20 +64,20 @@ if (view === 'styles') {
   [from, to] = [[38, 3.2, -1.2], [-30, 6, -5]];
 } else {
   // Downtown blocks with real-looking outlines: corners cut off, courtyards and odd angles.
-  put(rect(-46, -30, 14, 18), { building: 'commercial', 'building:levels': '2' });
-  put(rect(-32, -30, 12, 18), { building: 'retail', 'building:levels': '3' });
-  put(rect(-20, -30, 15, 18), { building: 'yes', 'building:material': 'brick', 'building:levels': '5' });
-  put([[-5, -30], [13, -30], [13, -16], [9, -12], [-5, -12]], { building: 'office', height: '46' });
+  put(rect(-46, -30, 14, 18), { building: 'commercial', 'building:levels': '2' }, 'main-street');
+  put(rect(-32, -30, 12, 18), { building: 'retail', 'building:levels': '5' }, 'cast-iron');
+  put(rect(-20, -30, 15, 18), { building: 'office', 'building:levels': '9', start_date: '1905' }, 'chicago-school');
+  put([[-5, -30], [13, -30], [13, -16], [9, -12], [-5, -12]], { building: 'office', height: '62', start_date: '1931' }, 'art-deco');
   put(rect(26, -32, 24, 20), { building: 'warehouse', 'building:material': 'brick', 'building:levels': '4' });
-  put([[-40, -72], [-12, -72], [-12, -46], [-26, -46], [-26, -56], [-40, -56]], { building: 'apartments', 'building:levels': '7' });
+  put([[-40, -72], [-12, -72], [-12, -46], [-26, -46], [-26, -56], [-40, -56]], { building: 'apartments', 'building:levels': '7' }, 'five-over-one');
   put(Array.from({ length: 20 }, (_, i): Point => [6 + 14 * Math.cos((i / 20) * Math.PI * 2), -62 + 12 * Math.sin((i / 20) * Math.PI * 2)]), { building: 'office', 'building:material': 'glass', height: '120' });
-  put(rect(28, -80, 26, 30), { building: 'office', height: '88', 'building:material': 'glass' });
-  put(rect(-46, 8, 9, 14), { building: 'terrace' });
-  put(rect(-37, 8, 9, 14), { building: 'terrace' });
-  put(rect(-28, 8, 9, 14), { building: 'terrace' });
-  put(rect(30, 10, 11, 9), { building: 'house' });
-  put(rect(48, 9, 13, 10), { building: 'detached' });
-  put(rect(66, -30, 34, 22), { building: 'industrial' });
+  put(rect(28, -80, 26, 30), { building: 'office', height: '96', start_date: '1986' });
+  put(rect(-46, 8, 22, 16), { building: 'bank', 'building:levels': '2' }, 'classical-bank');
+  put(rect(-22, 8, 13, 15), { building: 'retail', 'building:levels': '1' }, 'one-part-shop');
+  put(rect(-8, 8, 14, 15), { building: 'retail', 'building:levels': '2' }, 'midcentury-shop');
+  put(rect(8, 8, 20, 18), { building: 'office', 'building:levels': '6' }, 'brutalist');
+  put(rect(30, 8, 27, 20), { building: 'parking', 'building:levels': '4' });
+  put(rect(66, -32, 40, 24), { building: 'apartments', 'building:levels': '6' }, 'five-over-one');
   [from, to] = [[-52, 3.6, 4], [20, 13, -34]];
 }
 
@@ -99,18 +121,20 @@ floor.receiveShadow = true;
 scene.add(floor);
 
 const sheets = await measure();
-const planned = sites.flatMap((s) => {
-  const p = plan(s, region, sheets);
-  return p ? [{ s, p }] : [];
+const planned = planAll(sites, region, sheets, 24);
+planned.forEach(({ plan: p }, i) => {
+  if (forced[i]) p.wall = forced[i];
 });
 // Only the pictures in use are loaded.
-const art = await loadArt(planned.map(({ p }) => p.name));
+const started = performance.now();
+const art = await loadArt(planned.map(({ plan }) => plan));
+const loading = performance.now() - started;
 const shells = new ShellBuilder(art.sheet, art.layer);
-for (const { s, p } of planned) shells.add(s, p);
+for (const { site, plan } of planned) shells.add(site, plan);
 const { noise } = makeSurfaces();
-scene.add(...shells.build(templateMaterial(art.walls, noise), templateMaterial(art.roofs, noise)));
+scene.add(...shells.build(templateMaterial(art.facades, art.walls, noise), templateMaterial(art.roofs, art.walls, noise)));
 
-const camera = new THREE.PerspectiveCamera(view === 'styles' ? 50 : 62, 1, 0.1, 2000);
+const camera = new THREE.PerspectiveCamera(view === 'styles' || view === 'materials' ? 40 : 62, 1, 0.1, 2000);
 const place = (query.get('from')?.split(',').map(Number) ?? from) as [number, number, number];
 const aim = (query.get('to')?.split(',').map(Number) ?? to) as [number, number, number];
 camera.position.set(...place);
@@ -130,4 +154,4 @@ const frame = (): void => {
 };
 frame();
 if (!query.has('still')) renderer.setAnimationLoop(frame);
-Object.assign(window, { preview: { ready: true, backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL', plans: planned.map(({ p }) => p), triangles: renderer.info.render.triangles, calls: renderer.info.render.drawCalls } });
+Object.assign(window, { preview: { ready: true, backend: (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL', plans: planned.map(({ plan }) => plan), loading, pictures: [art.facades, art.roofs, art.walls].map((p) => p?.bays.length ?? 0), triangles: renderer.info.render.triangles, calls: renderer.info.render.drawCalls } });

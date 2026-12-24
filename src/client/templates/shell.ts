@@ -3,8 +3,8 @@
 
 import * as THREE from 'three/webgpu';
 import { hashInt } from '../../shared/math.ts';
-import { across, bands, type Sheet, storeysFor, wallHeight } from './sheet.ts';
-import { known, paint, type Region, pickStyle, type RoofShape, roofShape, STYLES, type StyleName, type Style, type Tags } from './styles.ts';
+import { across, bands, doorShift, type Sheet, storeysFor, wallHeight } from './sheet.ts';
+import { known, paint, pickGable, pickRoof, pickStyle, pickWall, type Region, type RoofShape, roofShape, STYLES, type StyleName, type Style, type Tags } from './styles.ts';
 
 export type Point = readonly [x: number, z: number];
 type P3 = readonly [number, number, number];
@@ -19,6 +19,8 @@ export interface Site {
   style?: StyleName;
   /** Height of the walls alone, when the caller has settled it. */
   eaves?: number;
+  /** Direction of the street as seen from the building. Otherwise a long side faces it. */
+  street?: Point;
   /** Direction of the ridge in the x, z plane. Otherwise it follows the longer side. */
   ridge?: Point;
 }
@@ -116,6 +118,12 @@ export function inset(o: readonly Point[], d: number): Point[] | null {
 export interface Plan {
   name: StyleName;
   style: Style;
+  /** Pictures for the wall material, the roof and the gable. */
+  wall: string | null;
+  roof: string;
+  gable: string;
+  /** Side of the outline that faces the street. */
+  front: number;
   outline: Point[];
   shape: RoofShape;
   storeys: number;
@@ -137,6 +145,8 @@ export function plan(site: Site, region: Region, sheets: (name: string) => Sheet
   const box = boxAround(outline, site.ridge);
   // Slightly crooked houses become true boxes, so that their roofs close.
   if (shape !== 'flat' && box.fill > 0.9) outline = tidy(box.corners);
+  const front = streetSide(outline, seed, site.street);
+  const wall = pickWall(tags, s, region, seed);
   const [a, b, c] = box.corners;
   const width = Math.min(Math.hypot(b[0] - a[0], b[1] - a[1]), site.ridge ? Infinity : Math.hypot(c[0] - b[0], c[1] - b[1]));
   let rise = shape === 'flat' ? 0 : Math.min(9, (width / 2) * (s.pitch || 0.6));
@@ -154,7 +164,41 @@ export function plan(site: Site, region: Region, sheets: (name: string) => Sheet
   // A wrong number of levels must not squash or stretch the picture beyond belief.
   const fits = storeysFor(sheet, eaves);
   const ratio = levels ? eaves / wallHeight(sheet, levels) : 0;
-  return { name, style: s, outline, shape, storeys: ratio > 0.75 && ratio < 1.4 ? levels! : fits, eaves, rise, colour: paint(tags, s, seed), ridge: site.ridge };
+  return { name, style: s, wall, roof: pickRoof(tags, s, region, seed), gable: pickGable(s, wall), front, outline, shape, storeys: ratio > 0.75 && ratio < 1.4 ? levels! : fits, eaves, rise, colour: paint(tags, s, wall, seed), ridge: site.ridge };
+}
+
+function streetSide(o: readonly Point[], seed: number, street?: Point): number {
+  const worth = o.map((a, i) => {
+    const b = o[(i + 1) % o.length]!;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    // Outwards is to the left of the way the outline runs.
+    const facing = street ? ((b[1] - a[1]) * street[0] - (b[0] - a[0]) * street[1]) / (len * (Math.hypot(...street) || 1)) : 0;
+    return street ? facing + len * 0.001 : len + (hashInt(seed, i, 36) & 255) / 1000;
+  });
+  return worth.indexOf(Math.max(...worth));
+}
+
+/**
+ * Plans a whole map. Each different facade costs about 11 MB on the graphics card, so rare
+ * ones give way to the most common style with the same use once there are more than `most`.
+ */
+export function planAll(sites: readonly Site[], region: Region, sheets: (name: string) => Sheet, most = 16): { site: Site; plan: Plan }[] {
+  const out = sites.flatMap((site) => {
+    const p = plan(site, region, sheets);
+    return p ? [{ site, plan: p }] : [];
+  });
+  const count = new Map<StyleName, number>();
+  for (const { plan: p } of out) count.set(p.name, (count.get(p.name) ?? 0) + 1);
+  const order = [...count].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+  if (order.length <= most) return out;
+  // Every use keeps its most common style, then the rest go by number.
+  const firsts = order.filter((n, i) => order.findIndex((m) => STYLES[m].use === STYLES[n].use) === i);
+  const kept = [...firsts, ...order.filter((n) => !firsts.includes(n))].slice(0, most);
+  return out.map((e) => {
+    if (kept.includes(e.plan.name)) return e;
+    const style = kept.find((n) => STYLES[n].use === STYLES[e.plan.name].use) ?? kept[0]!;
+    return { site: e.site, plan: plan({ ...e.site, style }, region, sheets)! };
+  });
 }
 
 const linear = (hex: string): number[] => new THREE.Color(hex).toArray();
@@ -208,8 +252,10 @@ export class ShellBuilder {
     }
   }
 
-  private tint(name: string, colour: string | null): number[] {
-    const base = this.sheet(name).paint;
+  /** What the painted parts are multiplied with, so that they end up in `colour`. */
+  private tint(name: string, p: Plan): number[] {
+    const { colour } = p;
+    const base = p.wall ? this.sheet(p.wall).paint : this.sheet(name).paint;
     if (!base || !colour) return [1, 1, 1];
     const from = linear(base);
     return linear(colour).map((v, i) => Math.min(2.5, Math.max(0.2, v / from[i]!)));
@@ -220,20 +266,23 @@ export class ShellBuilder {
     const y = site.y ?? 0;
     const mid = outline.reduce((s, q) => [s[0] + q[0] / outline.length, s[1] + q[1] / outline.length] as const, [0, 0] as Point);
     this.key = `${Math.floor(mid[0] / CHUNK)},${Math.floor(mid[1] / CHUNK)}`;
-    this.seed = (hashInt(site.seed, 34) & 1023) / 1024;
+    // The whole part says which wall material, counted from 1, and the rest is the seed.
+    this.seed = (hashInt(site.seed, 34) & 1023) / 1024 + (p.wall ? this.layer(p.wall) + 1 : 0);
     const sheet = this.sheet(style.facade);
-    const tint = this.tint(style.facade, p.colour);
+    const tint = this.tint(style.facade, p);
     const layer = this.layer(style.facade);
     const rows = bands(sheet, eaves, p.storeys);
+    const backs = sheet.door === null ? rows : bands(sheet, eaves, p.storeys, true);
     const hair = 0.6 / 1024;
     outline.forEach((a, i) => {
       const b = outline[(i + 1) % outline.length]!;
       const width = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const part = across(sheet, width, hashInt(site.seed, i, 35) % sheet.bays);
+      const facing = i === p.front;
+      const part = across(sheet, width, facing && sheet.door !== null ? doorShift(sheet, width) : hashInt(site.seed, i, 35) % sheet.bays);
       const [u0, u1] = [part.from / sheet.bays, part.to / sheet.bays];
       // As seen from outside, the left end is the later corner.
       const wall = (y0: number, y1: number, v0: number, v1: number, storey: number): void => this.face('wall', [[b[0], y + y0, b[1]], [a[0], y + y0, a[1]], [a[0], y + y1, a[1]], [b[0], y + y1, b[1]]], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], layer, tint, storey);
-      for (const r of rows) wall(r.y0, r.y1, r.v0 - hair, r.v1 + hair, part.plain ? -1 : r.storey);
+      for (const r of facing ? rows : backs) wall(r.y0, r.y1, r.v0 - hair, r.v1 + hair, part.plain ? -1 : r.storey);
       // A foot in the ground, for slopes.
       wall(-1.5, 0, 1 - hair, 1 - hair * 2, -1);
     });
@@ -243,8 +292,8 @@ export class ShellBuilder {
   private roof(p: Plan, y: number): void {
     const { style, outline, eaves, rise } = p;
     const top = y + eaves;
-    const sheet = this.sheet(style.roof);
-    const layer = this.layer(style.roof);
+    const sheet = this.sheet(p.roof);
+    const layer = this.layer(p.roof);
     const plain = [1, 1, 1];
     const flat = (o: readonly Point[], h: number): void => {
       const tris = THREE.ShapeUtils.triangulateShape(o.map((q) => new THREE.Vector2(q[0], q[1])), []);
@@ -323,8 +372,8 @@ export class ShellBuilder {
     }
     slab([at(s, t, edge), at(s, -t, edge), at(0, -t, ridge), at(0, t, ridge)]);
     slab([at(-s, -t, edge), at(-s, t, edge), at(0, t, ridge), at(0, -t, ridge)]);
-    const gable = this.layer(style.gable);
-    const tint = this.tint(style.gable, p.colour);
+    const gable = this.layer(p.gable);
+    const tint = this.tint(p.gable, p);
     for (const g of [1, -1]) this.face('roof', [at(-half * g, long * g, top), at(half * g, long * g, top), at(0, long * g, top + rise)], [[0, 0.998], [1, 0.998], [0.5, 0.002]], gable, tint);
   }
 

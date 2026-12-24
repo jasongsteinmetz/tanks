@@ -4,7 +4,7 @@
 <linearGradient id="gl" x1="0" y1="0" x2="0" y2="1" class="glass"><stop offset="0" stop-color="#5d6f7b"/><stop offset="0.35" stop-color="#33414b"/><stop offset="1" stop-color="#1b242b"/></linearGradient>
 <pattern id="cmu" width="120" height="60" patternUnits="userSpaceOnUse"><rect x="0" y="0" width="120" height="60" fill="#a59b88" class="in"/><rect x="0.6" y="0.6" width="58.8" height="28.8" fill="#c0b6a3" class="paint"/><rect x="60.6" y="0.6" width="58.8" height="28.8" fill="#c0b6a3" class="paint"/><rect x="-29.4" y="30.6" width="58.8" height="28.8" fill="#c0b6a3" class="paint"/><rect x="30.6" y="30.6" width="58.8" height="28.8" fill="#bbb19e" class="paint"/><rect x="90.6" y="30.6" width="58.8" height="28.8" fill="#c0b6a3" class="paint"/></pattern>
 </defs>
-<rect x="0" y="0" width="1800" height="900" fill="url(#cmu)"/>
+<rect x="0" y="0" width="1800" height="900" fill="url(#cmu)" class="wall"/>
 <rect x="0" y="0" width="1800" height="120" fill="#9c4a34" class="out"/><rect x="0" y="0" width="1800" height="14" fill="#6f6b64" class="metal high"/><rect x="0" y="120" width="1800" height="10" fill="#000" class="ink" opacity="0.35"/>
 <rect x="0" y="360" width="1800" height="60" fill="#a89d88" class="paint out"/>
 <rect x="60" y="550" width="480" height="20" fill="#a89d88" class="paint high"/><rect x="70" y="590" width="110" height="190" fill="#aca28f" class="paint in"/><rect x="190" y="590" width="110" height="190" fill="#aca28f" class="paint in"/><rect x="310" y="590" width="110" height="190" fill="#aca28f" class="paint in"/><rect x="430" y="590" width="110" height="190" fill="#aca28f" class="paint in"/>
