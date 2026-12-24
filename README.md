@@ -122,6 +122,7 @@ Lobbies and matches live in memory only. There is no database and there are no a
 | `node tools/balance.mjs solo 20 1` | Lets the computer play many matches, to compare difficulty. Also `--map=village` |
 | `node tools/place.mjs tampa` | Makes a map from city data, tries it out and prints how long every step took |
 | `node tools/sheets.mjs` | Measures the template pictures again. Needed after changing one |
+| `node tools/key.mjs` | Asks for the Claude API key without showing it and saves it on the server. `--check` says if one is there, `--remove` deletes it |
 | `node tools/map.mjs` | Draws the plan of a map. Its first lines list the options |
 | `node tools/solo.mjs` | Single player from start to victory, defeat and restart, without a server |
 | `node tools/play.mjs name "gl&q=1" "solo; scene firefight; frames 2; shot a"` | Plays steps and saves pictures in `shots/`. `map=village` in the query picks the map |
