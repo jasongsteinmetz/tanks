@@ -35,6 +35,9 @@ when the page opens (`src/client/synth.ts`).
 (MIT) carries the online messages. Vite, esbuild, TypeScript and Playwright are used only
 while building and testing.
 
+The landing page in `site` uses the typefaces [Barlow and Barlow Condensed](https://github.com/jpt/barlow)
+by Jeremy Tribby, under the SIL Open Font License (`site/fonts/OFL.txt`).
+
 ## Map data
 
 The plan of the Rothenburg map is made from data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),

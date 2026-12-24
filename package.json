@@ -13,7 +13,8 @@
     "start": "node dist/server.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\"",
-    "deploy": "node tools/deploy.mjs"
+    "deploy": "node tools/deploy.mjs",
+    "deploy:site": "node tools/deploy-site.mjs"
   },
   "dependencies": {
     "three": "0.188.0",

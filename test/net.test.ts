@@ -196,6 +196,18 @@ test('friends can find, join and leave lobbies', async () => {
   await until(() => a.errors.length === 2, 'an unknown code to be refused');
 });
 
+test('a lobby is on the public list only when its host asks for that', async () => {
+  const { join } = await host();
+  const [a, b, c] = [await join('Quiet'), await join('Open'), await join('Guest')];
+  // An older page or a hand-made message may leave the choice out.
+  a.send({ t: 'create', mode: Mode.Coop, map: MapId.City } as never);
+  await until(() => a.lobby !== null, 'the first lobby');
+  b.send({ t: 'create', mode: Mode.Coop, map: MapId.City, private: false });
+  await until(() => c.lobbies.length > 0, 'the list');
+  assert.equal(a.lobby!.private, true);
+  assert.deepEqual(c.lobbies.map((l) => l.code), [b.lobby!.code]);
+});
+
 test('driving stays smooth and exact with 150 ms of delay and late messages', async () => {
   const { join } = await host();
   const a = await join('Laggy', 150);

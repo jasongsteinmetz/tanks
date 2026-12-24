@@ -42,7 +42,8 @@ Pick the map on the start screen for single player. In a lobby the host picks it
 match starts.
 
 To join friends, choose **Join a lobby**, enter a name, and pick a lobby, type its code or
-open the link that the host copied. A lost connection can be resumed for 30 seconds.
+open the link that the host copied. New lobbies are private: only people with
+the code or the link get in. Tick **Anyone can join** before creating one to put it on the list. A lost connection can be resumed for 30 seconds.
 
 ## Controls
 
@@ -90,6 +91,10 @@ build here, and only the finished files are copied.
 The page can also live on any static host: copy `dist/client` there, and start the server
 with `PAGE_ORIGINS=https://that-host`. Single player keeps working while the match server is
 off, and the lobby screen keeps checking until it is back.
+
+The landing page in `site` has its own address, `site` in `game.config.json`. Point that name and
+its `www` name at the same machine, then run `npm run deploy:site`. The page opens at the `www`
+name, and the bare name leads there. The game keeps running.
 
 Lobbies and matches live in memory only. There is no database and there are no accounts.
 
