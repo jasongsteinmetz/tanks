@@ -179,13 +179,13 @@ function squareOn(o: readonly P[]): number {
 }
 
 /** A building as a few boxes that share one angle: middle and half sizes in metres. */
-export function boxes(o: readonly P[], yaw: number, most = 12): number[][] {
+export function boxes(o: readonly P[], yaw: number, most = 12, rest = 0.02, step = 0.9): number[][] {
   const [sin, cos] = [Math.sin(yaw / 1024), Math.cos(yaw / 1024)];
   const local = o.map(([x, z]): P => [x * cos - z * sin, x * sin + z * cos]);
   const lines = (axis: 0 | 1): number[] => {
     const all = local.map((p) => p[axis]).sort((a, b) => a - b);
     const out = [all[0]!];
-    for (const v of all) if (v - out.at(-1)! > 0.9) out.push(v);
+    for (const v of all) if (v - out.at(-1)! > step) out.push(v);
     out[out.length - 1] = all.at(-1)!;
     // Long gaps are divided, for walls that run at an angle.
     const fine: number[] = [];
@@ -210,7 +210,7 @@ export function boxes(o: readonly P[], yaw: number, most = 12): number[][] {
   }
   const out: number[][] = [];
   let left = whole;
-  while (out.length < most && left > Math.max(5, whole * 0.02)) {
+  while (out.length < most && left > Math.max(5, whole * rest)) {
     let best = 0;
     let at = [0, 0, 0, 0];
     // For every row upwards, how far each column stays open.
@@ -226,7 +226,7 @@ export function boxes(o: readonly P[], yaw: number, most = 12): number[][] {
         }
       }
     }
-    if (best < 3) break;
+    if (best < (step < 0.9 ? 1 : 3)) break;
     const [i0, i1, j0, j1] = at as [number, number, number, number];
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) open[j * n + i] = 0;
     left -= best;
@@ -280,7 +280,8 @@ function houses(data: Area, streets: readonly Line[], notes: string[], marks: Ma
     placed.push(r);
     const look = r.mark ? (r.mark.look as StyleName) : kept.includes(r.look) ? r.look : (kept.find((n) => STYLES[n].use === STYLES[r.look].use) ?? kept[0]!);
     const yaw = squareOn(r.o);
-    let parts = boxes(r.o, yaw);
+    // The walls of a landmark have to stop shells exactly where they are drawn.
+    let parts = r.mark ? boxes(r.o, yaw, 60, 0.001, 0.3) : boxes(r.o, yaw);
     if (!parts.length) continue;
     const reach = Math.max(...r.o.map((p) => dist(p, mid)));
     // A street through a building is a way for tanks, so the part above it goes.
