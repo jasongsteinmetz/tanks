@@ -32,7 +32,8 @@ when the page opens (`src/client/synth.ts`).
 ## Libraries
 
 [three.js](https://threejs.org) (MIT) draws the game, [ws](https://github.com/websockets/ws)
-(MIT) carries the online messages. Vite, esbuild, TypeScript and Playwright are used only
+(MIT) carries the online messages. [hyparquet](https://github.com/hyparam/hyparquet) and
+[geotiff.js](https://github.com/geotiffjs/geotiff.js) (both MIT) read the map data. Vite, esbuild, TypeScript and Playwright are used only
 while building and testing.
 
 The landing page in `site` uses the typefaces [Barlow and Barlow Condensed](https://github.com/jpt/barlow)
@@ -44,3 +45,8 @@ The plan of the Rothenburg map is made from data © [OpenStreetMap contributors]
 available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL).
 `src/shared/rothenburgdata.ts` is a derived database and is available under the same license.
 `tools/osm.mjs` made it from an extract of the area 49.3725 to 49.3825 north, 10.1720 to 10.1865 east.
+
+The saved cities (`src/mapdata`, kept in the release `mapdata`) come from [Overture Maps](https://overturemaps.org),
+which joins OpenStreetMap with buildings and heights from Microsoft, Esri Community Maps (CC BY 4.0) and the US Geological Survey. They are a
+derived database under the ODbL too. Heights of the ground are from the 3D Elevation Program of the US
+Geological Survey, which is in the public domain. A map made from them has to show the OpenStreetMap credit.
