@@ -11,11 +11,12 @@ import { FaceBins } from './facade.ts';
 import { Blink } from './geo.ts';
 import { buildChurch, buildHouse, buildSteeple, dress, type Front, looseWall, Mason } from './houses.ts';
 import type { Lights } from './lights.ts';
+import { Panes } from './panes.ts';
 import { Move, PieceBins, type Template } from './pieces.ts';
 import * as models from './rural.ts';
 import { propMaterial, Scenery } from './scenery.ts';
 import type { Surfaces } from './textures.ts';
-import { timberMaterial, Wall } from './timber.ts';
+import { timberLayout, timberMaterial, Wall } from './timber.ts';
 import { VillageGround } from './villageground.ts';
 
 const CARS = [0x1c1f22, 0x3a1614, 0x20302a, 0x2a3442, 0x59503c, 0x101113];
@@ -27,13 +28,14 @@ const LAMPLIGHT = 0xffa04a;
 
 export class Village extends Scenery {
   readonly ground: VillageGround;
+  protected readonly panes = new Panes(timberLayout);
 
   constructor(world: World, s: Surfaces, lights: Lights) {
     super(world, s, lights);
     this.ground = new VillageGround(world, s);
     this.group.add(this.ground.group);
 
-    const walls = new FaceBins(true);
+    const walls = new FaceBins(true, this.panes);
     const pieces = new PieceBins();
     const boards = new Boards();
     this.buildings(walls, pieces, boards);
@@ -41,7 +43,8 @@ export class Village extends Scenery {
     this.solids(walls, pieces, boards);
     this.railway(walls, pieces);
     this.rubble(pieces);
-    this.show(walls.build(timberMaterial(s, this.state)), 620);
+    this.panes.finish();
+    this.show(walls.build(timberMaterial(s, this.state, this.panes)), 620);
     const props = pieces.build(propMaterial(s, this.state));
     this.show(props.large, 330);
     this.show(props.near, 75);
@@ -76,7 +79,7 @@ export class Village extends Scenery {
       for (const w of lit) {
         const rnd = r.range(0.35, 1);
         const source = this.lights.add(w.x + w.nx * 0.7, w.y - 0.2, w.z + w.nz * 0.7, LAMPLIGHT, 0, 11);
-        this.lamps.push({ solid: Math.max(0, w.solid), building: w.solid < 0 ? w.building : -1, source, code: Blink.Neon, rnd, power: 16 });
+        this.lamps.push({ solid: Math.max(0, w.solid), building: w.solid < 0 ? w.building : -1, source, code: Blink.Neon, rnd, power: 16, behind: true });
       }
       if (b.hollow && b.wear < 2 && r.chance(0.5)) {
         // An oil lamp still burns inside.

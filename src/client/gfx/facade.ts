@@ -7,6 +7,7 @@ import {
 } from 'three/tsl';
 import { env } from './env.ts';
 import { movingPieces, type StateStore } from './pieces.ts';
+import { KINDS, lattice, type Layout, type Panes, shards } from './panes.ts';
 import type { Surfaces } from './textures.ts';
 
 /** Surfaces beyond the building styles 0 to 7. */
@@ -28,12 +29,29 @@ const LIFE = [[0.1, 1, 0.8, 0], [0.17, 0.97, 1, 0], [0.2, 0.96, 1, 0], [0.05, 0.
 
 const rows = (t: number[][]) => uniformArray<'vec4'>(t.map((r) => new THREE.Vector4(...(r as [number, number, number, number]))), 'vec4');
 
-export function facadeMaterial(s: Surfaces, store: StateStore | null): THREE.MeshStandardNodeMaterial {
+// Shops on the ground floor of most styles.
+const SHOP = { w: 4.6, h: 3.9, up: -0.35, hu: 1.98, hv: 1.35 };
+const SILL = 0.08;
+
+export const facadeLayout: Layout = {
+  has: (kind) => kind < 8 && LIFE[kind]![1]! > 0,
+  loose: () => false,
+  within(kind, u0, v0, u1, v1) {
+    const [w, h, hu, hv] = GRID[kind] as [number, number, number, number];
+    if (kind > 6 || Math.abs(kind - 3.5) < 1) return lattice(u0, v0, u1, v1, w, h, SILL, hu, hv);
+    const shops = v0 < SHOP.h ? lattice(u0, v0, u1, Math.min(v1, SHOP.h - 0.01), SHOP.w, SHOP.h, SHOP.up, SHOP.hu, SHOP.hv) : [];
+    return v1 > SHOP.h ? [...shops, ...lattice(u0, Math.max(v0, SHOP.h), u1, v1, w, h, SILL, hu, hv)] : shops;
+  },
+};
+
+export function facadeMaterial(s: Surfaces, store: StateStore | null, panes: Panes): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial();
   if (store) mat.positionNode = movingPieces(store).position;
   const w = varying(attribute<'vec4'>('wall', 'vec4'));
   const N = varying(attribute<'vec4'>('normal', 'vec4').xyz).normalize();
-  const kind = floor(w.z.add(0.5));
+  const code = floor(w.z.add(0.5));
+  const number = floor(code.add(0.5).div(KINDS));
+  const kind = code.sub(number.mul(KINDS));
   const style = int(min(kind, 7));
   const grid = rows(GRID).element(style);
   const paint = rows(PAINT).element(style);
@@ -46,14 +64,16 @@ export function facadeMaterial(s: Surfaces, store: StateStore | null): THREE.Mes
 
   // Which window this is, and where in it, in metres from its middle.
   const street = step(w.y, 3.9).mul(step(kind, 6.5)).mul(step(abs(kind.sub(3.5)), 1).oneMinus());
-  const size = mix(grid.xy, vec2(4.6, 3.9), street);
-  const half = mix(grid.zw, vec2(1.98, 1.35), street);
+  const size = mix(grid.xy, vec2(SHOP.w, SHOP.h), street);
+  const half = mix(grid.zw, vec2(SHOP.hu, SHOP.hv), street);
   const cell = floor(w.xy.div(size));
-  const q = w.xy.div(size).sub(cell).sub(0.5).mul(size).sub(vec2(0, mix(float(0.08), float(-0.35), street)));
+  const q = w.xy.div(size).sub(cell).sub(0.5).mul(size).sub(vec2(0, mix(float(SILL), float(SHOP.up), street)));
   const h = fract(sin(vec3(dot(cell, vec2(127.1, 311.7)), dot(cell, vec2(269.5, 183.3)), dot(cell, vec2(419.2, 371.9))).add(seed.mul(71.3)).add(street.mul(9.1))).mul(43758.5453));
   const aa = max(max(fwidth(w.x), fwidth(w.y)), 0.004);
   const outside = max(abs(q.x).sub(half.x), abs(q.y).sub(half.y));
   const opening = smoothstep(aa, aa.negate(), outside).mul(windowed).mul(step(h.y.mul(0.999), life.y));
+
+  const shot = panes.broken(number as never, cell.x as never, cell.y as never).mul(windowed);
 
   // Follow the view through the opening: the reveal, the glass, then a room.
   const V = positionWorld.sub(cameraPosition).normalize();
@@ -63,7 +83,10 @@ export function facadeMaterial(s: Surfaces, store: StateStore | null): THREE.Mes
   const g = q.add(vt.xy.mul(k).mul(0.24));
   const reveal = step(0, max(abs(g.x).sub(half.x), abs(g.y).sub(half.y)));
   const bar = max(smoothstep(0.045, 0.03, abs(g.x)), max(smoothstep(0.045, 0.03, abs(g.y.sub(half.y.mul(0.3)))), smoothstep(0.08, 0.06, min(half.x.sub(abs(g.x)), half.y.sub(abs(g.y))))));
-  const frame = bar.mul(street.oneMinus());
+  const edge = min(half.x.sub(abs(g.x)), half.y.sub(abs(g.y)));
+  // A window that was shot out keeps its outer frame, with sharp bits of glass in it.
+  const jagged = shards(edge as never, mix(g.x, g.y.add(9), step(half.x.sub(abs(g.x)), half.y.sub(abs(g.y)))) as never, h.x as never).mul(shot).mul(reveal.oneMinus());
+  const frame = mix(bar.mul(street.oneMinus()), smoothstep(0.08, 0.06, edge), shot);
   const roomX = size.x.mul(0.5);
   const roomY = size.y.mul(0.48);
   const safe = (v: THREE.Node<'float'>) => sign(v.add(1e-5)).mul(max(abs(v), 1e-4));
@@ -86,11 +109,11 @@ export function facadeMaterial(s: Surfaces, store: StateStore | null): THREE.Mes
   const body = step(abs(pf.x.sub(lean)), 0.21).mul(step(pf.y, 0.12)).max(step(length(pf.sub(vec2(lean, 0.3))), 0.14));
   const somebody = body.mul(step(0.86, fract(h.x.mul(17.3).add(h.z)))).mul(street.oneMinus());
   const stutter = step(0.12, h.y).max(step(0, sin(env.time.mul(9).add(h.x.mul(90))).add(sin(env.time.mul(23)))));
-  const lit = step(h.x, life.x.mul(mix(float(1), float(0.12), env.dark)).mul(mix(float(1), float(0.5), street))).mul(stutter);
+  const lit = step(h.x, life.x.mul(mix(float(1), float(0.12), env.dark)).mul(mix(float(1), float(0.5), street))).mul(stutter).mul(shot.mul(step(0.3, h.z)).oneMinus());
   const room = tint.mul(near).mul(float(1).sub(low)).mul(mix(float(1), float(0.45), curtain)).mul(float(1).sub(somebody.mul(0.96))).mul(life.z);
 
-  const smashed = step(0.62, h.y).mul(step(lit, 0.5));
-  const shutter = street.mul(step(0.42, h.x)).mul(step(lit, 0.5));
+  const smashed = step(0.62, h.y).mul(step(lit, 0.5)).max(shot);
+  const shutter = street.mul(step(0.42, h.x)).mul(step(lit, 0.5)).mul(shot.oneMinus());
   const slats = smoothstep(0.35, 0.65, fract(w.y.mul(7)));
 
   // The wall itself.
@@ -119,14 +142,14 @@ export function facadeMaterial(s: Surfaces, store: StateStore | null): THREE.Mes
 
   const hole = opening;
   const inner = mix(vec3(0.012, 0.013, 0.015), vec3(0.05, 0.047, 0.042), reveal);
-  const pane = mix(inner, vec3(0.05, 0.048, 0.044), frame.mul(reveal.oneMinus()));
+  const pane = mix(mix(inner, vec3(0.16, 0.19, 0.2), jagged), vec3(0.05, 0.048, 0.044), frame.mul(reveal.oneMinus()));
   const shut = vec3(0.075, 0.072, 0.068).mul(slats.mul(0.55).add(0.5)).mul(hue).mul(spots.g.mul(0.6).add(0.6));
   mat.colorNode = mix(wallColour, mix(pane, shut, shutter), hole);
-  const glassy = hole.mul(reveal.oneMinus()).mul(frame.oneMinus()).mul(shutter.oneMinus()).mul(smashed.oneMinus());
+  const glassy = hole.mul(reveal.oneMinus()).mul(frame.oneMinus()).mul(shutter.oneMinus()).mul(smashed.oneMinus()).max(hole.mul(jagged).mul(frame.oneMinus()));
   const wet = smoothstep(0.45, 0.7, runs).mul(0.35).add(is(9).mul(0.4));
   mat.roughnessNode = mix(mix(float(0.92), float(0.5), wet).sub(is(11).mul(0.3)), mix(float(0.75), float(0.045), glassy), hole);
   mat.metalnessNode = is(11).mul(0.5).add(hole.mul(shutter).mul(0.4));
-  const shine = hole.mul(reveal.oneMinus()).mul(shutter.oneMinus()).mul(frame.oneMinus()).mul(lit);
+  const shine = hole.mul(reveal.oneMinus()).mul(shutter.oneMinus()).mul(frame.oneMinus()).mul(lit).mul(jagged.mul(0.55).oneMinus());
   mat.emissiveNode = room.mul(shine).mul(1.5).add(tint.mul(hole).mul(reveal).mul(lit).mul(0.05));
 
   const relief = mix(plasterN.xy, brickN.xy, brick).mul(2).sub(1).mul(mix(float(0.5), float(0.9), brick)).mul(float(1).sub(hole)) as Vec2;
@@ -162,8 +185,13 @@ export class FaceBins {
   /** How black the next faces are from fire, up to 1. Only the village shows it. */
   soot = 0;
 
-  constructor(pieces: boolean) {
+  private readonly panes: Panes;
+  private x = 0;
+  private z = 0;
+
+  constructor(pieces: boolean, panes: Panes) {
     this.pieces = pieces;
+    this.panes = panes;
   }
 
   /** Chooses where the next faces go, and which breakable thing they belong to. */
@@ -172,6 +200,8 @@ export class FaceBins {
     let bin = this.bins.get(key);
     if (!bin) this.bins.set(key, (bin = { position: [], normal: [], wall: [], surf: [], piv: [] }));
     this.bin = bin;
+    this.x = x;
+    this.z = z;
     this.id = id;
     return this;
   }
@@ -185,10 +215,12 @@ export class FaceBins {
   /** Quad from four corners in counter-clockwise order. `uv` holds two numbers for each corner. */
   quad(p: readonly number[], n: readonly [number, number, number], uv: readonly number[], kind: number, seed: number): void {
     const b = this.bin;
+    const turned = Math.round(seed * SEEDS) / SEEDS;
+    const code = kind + this.panes.number(kind, this.x, this.z, n, turned) * KINDS;
     for (const i of [0, 1, 2, 0, 2, 3]) {
       b.position.push(p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!);
       b.normal.push(n[0] * 127, n[1] * 127, n[2] * 127, 0);
-      b.wall.push(uv[i * 2]!, uv[i * 2 + 1]!, kind, Math.round(seed * SEEDS) / SEEDS);
+      b.wall.push(uv[i * 2]!, uv[i * 2 + 1]!, code, turned);
       if (this.pieces) {
         b.surf.push(this.soot * 255, 0, 0, this.rnd * 255);
         b.piv.push(...this.pivot, this.id);
@@ -227,6 +259,7 @@ export class FaceBins {
       }
       g.computeBoundingSphere();
       g.boundingSphere!.radius += this.pieces ? 12 : 0;
+      this.panes.add(g);
       const mesh = new THREE.Mesh(g, material);
       mesh.castShadow = true;
       mesh.receiveShadow = true;

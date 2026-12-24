@@ -8,6 +8,7 @@ import {
 import { env } from './env.ts';
 import { SEEDS } from './facade.ts';
 import { movingPieces, type StateStore } from './pieces.ts';
+import { KINDS, lattice, type Layout, type Panes, shards } from './panes.ts';
 import type { Surfaces } from './textures.ts';
 
 /** Surfaces of the village. The first five have windows in every second bay. */
@@ -30,14 +31,29 @@ type Float = THREE.Node<'float'>;
 
 const hash = (x: Float, y: Float, z: Float): Vec3 => fract(sin(vec3(x.mul(127.1).add(y.mul(311.7)), x.mul(269.5).add(y.mul(183.3)), x.mul(419.2).add(y.mul(371.9))).add(z.mul(71.3))).mul(43758.5453)) as Vec3;
 
-export function timberMaterial(s: Surfaces, store: StateStore): THREE.MeshStandardNodeMaterial {
+/** Windows of the church above the ground, and half their size. */
+const ARCH = { y: 4.1, hx: 0.78, up: 2.13, down: 1.9 };
+
+export const timberLayout: Layout = {
+  has: (kind) => kind <= Wall.Nave || kind === Wall.Pane || kind === Wall.Lit,
+  loose: (kind) => kind === Wall.Pane || kind === Wall.Lit,
+  within(kind, u0, v0, u1, v1) {
+    if (kind > Wall.Nave) return [{ i: 0, j: 0, u: 0, v: 0, hu: 1, hv: 1 }];
+    if (kind === Wall.Nave) return lattice(u0, v0, u1, v1, NAVE, 100, ARCH.y - 50 + (ARCH.up - ARCH.down) / 2, ARCH.hx, (ARCH.up + ARCH.down) / 2).filter((o) => o.j === 0);
+    return lattice(u0, v0, u1, v1, BAY, STOREY, WINDOW.y - STOREY / 2, WINDOW.hx, WINDOW.hy).filter((o) => o.j >= 0 && (kind === Wall.Gable ? o.j === 0 && Math.abs(o.i - MIDDLE) === 1 : o.i % 2 !== 0));
+  },
+};
+
+export function timberMaterial(s: Surfaces, store: StateStore, panes: Panes): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial();
   const moved = movingPieces(store);
   mat.positionNode = moved.position;
   const w = varying(attribute<'vec4'>('wall', 'vec4'));
   const N = varying(attribute<'vec4'>('normal', 'vec4').xyz).normalize();
   const soot = varying(attribute<'vec4'>('surf', 'vec4').x);
-  const kind = floor(w.z.add(0.5));
+  const code = floor(w.z.add(0.5));
+  const number = floor(code.add(0.5).div(KINDS));
+  const kind = code.sub(number.mul(KINDS));
   const seed = floor(w.w.mul(SEEDS).add(0.5)).div(SEEDS);
   const is = (n: number): Float => step(abs(kind.sub(n)), 0.5) as Float;
   const uv = w.xy;
@@ -71,6 +87,7 @@ export function timberMaterial(s: Surfaces, store: StateStore): THREE.MeshStanda
   const nave = is(Wall.Nave);
   const frame = is(Wall.Pane).add(is(Wall.Lit));
   // Loose window panes carry coordinates from -1 to 1.
+  const shot = panes.broken(number as never, mix(mix(bay, nbay, nave), float(0), frame) as never, mix(level, float(0), nave.max(frame)) as never).mul(has.max(nave).max(frame));
   const opening = line(outside).mul(has).add(line(arch).mul(nave)).max(frame);
 
   const V = positionWorld.sub(cameraPosition).normalize();
@@ -78,12 +95,15 @@ export function timberMaterial(s: Surfaces, store: StateStore): THREE.MeshStanda
   const vt = vec2(dot(V, T), dot(V, U)).mul(k).mul(0.13);
   const g = mix(mix(q, nq, nave).add(vt), w.xy.mul(vec2(WINDOW.hx, WINDOW.hy)), frame) as Vec2;
   const reveal = mix(step(0, max(abs(g.x).sub(WINDOW.hx), abs(g.y).sub(WINDOW.hy))), step(0, max(length(vec2(g.x, max(g.y.sub(1.35), 0))).sub(0.78), g.y.negate().sub(1.9))), nave).mul(float(1).sub(frame));
+  const border = mix(min(float(WINDOW.hx).sub(abs(g.x)), float(WINDOW.hy).sub(abs(g.y))), min(float(0.78).sub(length(vec2(g.x, max(g.y.sub(1.35), 0)))), g.y.add(1.9)), nave) as Float;
   const bars = max(line(abs(g.x).sub(0.028)), line(abs(abs(g.y).sub(0.21)).sub(0.018))).max(line(min(float(WINDOW.hx).sub(abs(g.x)), float(WINDOW.hy).sub(abs(g.y))).sub(0.055)));
   const lead = max(line(abs(fract(g.x.div(0.26)).sub(0.5)).mul(0.26).sub(0.012)), line(abs(fract(g.y.div(0.34)).sub(0.5)).mul(0.34).sub(0.012))).max(line(abs(g.x).sub(0.05)));
   const pane = hash(floor(g.x.div(mix(float(0.42), float(0.26), nave))) as Float, floor(g.y.div(mix(float(0.42), float(0.34), nave)).add(0.5)) as Float, h.x.add(nbay) as Float);
   const hs = mix(h.y, fract(sin(nbay.mul(12.9).add(seed.mul(50))).mul(4375.5)), nave);
-  const boarded = step(0.76, hs).mul(float(1).sub(nave)).mul(float(1).sub(frame)).mul(step(soot, 0.5));
-  const smashed = step(mix(float(0.62), float(0.15), max(smoothstep(0.3, 0.7, hs), step(0.5, soot))), pane.x).mul(float(1).sub(is(Wall.Lit)));
+  const boarded = step(0.76, hs).mul(float(1).sub(nave)).mul(float(1).sub(frame)).mul(step(soot, 0.5)).mul(float(1).sub(shot));
+  // Shot out: only the outer frame is left, with sharp bits of glass in it.
+  const jagged = shards(border, mix(g.x, g.y.add(9), step(float(WINDOW.hx).sub(abs(g.x)), float(WINDOW.hy).sub(abs(g.y)))) as Float, h.x.add(hs) as Float).mul(shot).mul(float(1).sub(reveal));
+  const smashed = step(mix(float(0.62), float(0.15), max(smoothstep(0.3, 0.7, hs), step(0.5, soot))), pane.x).mul(float(1).sub(is(Wall.Lit))).max(shot);
   const boardLine = abs(fract(g.y.div(0.23).add(g.x.mul(0.12))).sub(0.5)).mul(0.23);
   const gapped = line(float(0.105).sub(boardLine));
 
@@ -212,12 +232,12 @@ export function timberMaterial(s: Surfaces, store: StateStore): THREE.MeshStanda
   // ---- behind the glass ----
   const inside = mix(vec3(0.008, 0.009, 0.01), vec3(0.1, 0.09, 0.072).mul(fine.g.mul(0.4).add(0.6)), reveal);
   const wooden = mix(vec3(0.16, 0.15, 0.13), vec3(0.03, 0.028, 0.026), nave).mul(fine.g.mul(0.5).add(0.6));
-  const grid = mix(bars, lead, nave).mul(float(1).sub(reveal));
+  const grid = mix(mix(bars, lead, nave), line(border.sub(0.055) as Float), shot).mul(float(1).sub(reveal));
   const planks = vec3(0.11, 0.088, 0.062).mul(hash(floor(g.y.div(0.23).add(g.x.mul(0.12))) as Float, bay as Float, seed as Float).x.mul(0.5).add(0.6)).mul(grain.mul(0.7).add(0.55));
-  const hole = mix(mix(inside, wooden, grid), mix(planks, inside, gapped), boarded);
+  const hole = mix(mix(mix(inside, vec3(0.17, 0.2, 0.2), jagged), wooden, grid), mix(planks, inside, gapped), boarded);
   mat.colorNode = mix(color, hole, opening);
 
-  const glassy = opening.mul(float(1).sub(reveal)).mul(float(1).sub(grid)).mul(float(1).sub(boarded)).mul(float(1).sub(smashed));
+  const glassy = opening.mul(float(1).sub(reveal)).mul(float(1).sub(grid)).mul(float(1).sub(boarded)).mul(float(1).sub(smashed)).max(opening.mul(jagged).mul(float(1).sub(grid)));
   const wet = smoothstep(0.45, 0.7, runs).mul(0.22).mul(plain);
   mat.roughnessNode = mix(mix(float(0.93).sub(wet), mix(float(0.62), float(0.34), spots.g), roof), float(0.06), glassy).add(black.mul(0.1)).clamp(0.05, 1);
   mat.metalnessNode = float(0);
@@ -226,7 +246,7 @@ export function timberMaterial(s: Surfaces, store: StateStore): THREE.MeshStanda
   const waver = sin(env.time.mul(6.1).add(seed.mul(90))).mul(sin(env.time.mul(9.7).add(seed.mul(40)))).mul(0.1).add(0.92);
   const lamp = exp(length(g.sub(vec2(0.05, -0.25))).mul(-2.4)).mul(1.5).add(0.3);
   const curtain = smoothstep(0.16, 0.24, abs(g.x)).mul(0.5);
-  const oil = vec3(1, 0.5, 0.17).mul(lamp).mul(float(1).sub(curtain)).mul(is(Wall.Lit)).mul(waver).mul(1.5);
+  const oil = vec3(1, 0.5, 0.17).mul(lamp).mul(float(1).sub(curtain)).mul(is(Wall.Lit)).mul(waver).mul(1.5).mul(float(1).sub(shot));
   const stained = mix(mix(vec3(0.9, 0.35, 0.1), vec3(0.15, 0.3, 0.9), step(0.45, pane.y)), vec3(0.8, 0.08, 0.06), step(0.78, pane.y)).mul(step(0.4, hs)).mul(nave).mul(0.42).mul(waver);
   const heat = texture(s.noise, vec2(g.x.mul(0.6).add(h.x), g.y.mul(0.35).sub(env.time.mul(0.32)))).r;
   const fire = vec3(1.5, 0.42, 0.06).mul(smoothstep(0.4, 0.95, heat.add(g.y.mul(-0.35)))).mul(step(0.5, soot)).mul(step(h.z, 0.45)).mul(has);

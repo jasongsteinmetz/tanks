@@ -11,6 +11,7 @@ import { env } from './env.ts';
 import type { Lights, LightSource } from './lights.ts';
 import { Mark, Marks } from './marks.ts';
 import { overlay } from './overlay.ts';
+import type { Broken } from './panes.ts';
 import { Look, Particles } from './particles.ts';
 import type { Surfaces } from './textures.ts';
 
@@ -287,6 +288,17 @@ export class Effects {
     }
     for (let i = this.count(10 + size * 12, d); i > 0; i--) this.marks.chunk(x, y + 0.4, z, spread(12 * size ** 0.5), rand(3, 13) * size ** 0.4, spread(12 * size ** 0.5), rand(0.1, 0.42), ground, rand(0, 1.4));
     if (wall) this.marks.spot(wall[1] > 0.7 ? Mark.Scorch : Mark.Hole, x, wall[1] > 0.7 ? ground : y, z, wall[0], wall[1], wall[2], 2.6 * size ** 0.6, 1);
+  }
+
+  /** Glass that bursts out of a window. */
+  glass(w: Broken): void {
+    const d = this.far(w.x, w.y, w.z);
+    const ground = this.world?.terrain(w.x, w.z) ?? 0;
+    for (let i = this.count(26, d); i > 0; i--) {
+      const u = spread(w.hw);
+      const out = rand(0.5, 5);
+      this.particles.add({ x: w.x + w.nz * u + w.nx * 0.12, y: w.y + spread(w.hh), z: w.z - w.nx * u + w.nz * 0.12, vx: w.nx * out + spread(1.2), vy: rand(-0.5, 2.2), vz: w.nz * out + spread(1.2), fall: 10, drag: 0.5, life: rand(0.7, 2), size: rand(0.012, 0.03), grow: 0.004, look: Look.Spark, color: [0.55, 0.68, 0.8], floor: ground });
+    }
   }
 
   // ---- destruction ----

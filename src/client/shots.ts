@@ -40,6 +40,18 @@ if (p) {
   camera.position.set(p.position.x + Math.sin(a) * away, Math.max(p.position.y + num('above', -9), 2), p.position.z + Math.cos(a) * away);
   camera.lookAt(p.position.x, p.position.y + 0.5, p.position.z);
 }
+// Shoots out windows in the middle of the picture: single ones on the left, a larger hole on the right.
+if (q.has('smash')) {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  const o = camera.position;
+  for (const [u, v, r] of [[-0.62, 0.1, 0.3], [-0.4, 0.45, 0.3], [-0.25, -0.1, 0.3], [0.4, 0.2, num('smash', 3) || 3]] as const) {
+    const d = o.clone().set(u, v, 0.5).unproject(camera).sub(o).normalize();
+    const hit = world.raycast(o.x, o.y, o.z, d.x, d.y, d.z, 200);
+    if (hit) console.warn('broken', view.city!.smash(o.x + d.x * hit.t, o.y + d.y * hit.t, o.z + d.z * hit.t, r).length);
+  }
+}
 if (q.has('bright')) view.stage.hemisphere.intensity = num('bright', 6);
 
 view.stage.resize(innerWidth, innerHeight);

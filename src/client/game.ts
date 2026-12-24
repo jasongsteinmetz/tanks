@@ -243,6 +243,7 @@ export class Game {
       }
       case 'boom': {
         effects.blast(e.x, e.y, e.z, e.size);
+        this.glassOut(e.x, e.y, e.z, 6 + e.size * 5);
         this.signsDown(view.signs?.hit(e.x, e.y, e.z, 5 + e.size * 3));
         effects.fire(e.x, world.terrain(e.x, e.z) + 0.3, e.z, e.size * 0.8, env.time.value + 50);
         sound.blast(e.size, e.x, e.y, e.z);
@@ -269,6 +270,7 @@ export class Game {
         this.wrecks.set(w.id, new Wreck(view, world, w, model, false));
         const y = w.y + 1.6;
         effects.blast(w.x, y, w.z, w.blown ? 1.9 : 1.05, null);
+        this.glassOut(w.x, y, w.z, w.blown ? 15 : 9);
         sound.blast(w.blown ? 1.9 : 1.1, w.x, y, w.z);
         rig.shake((w.blown ? 1.5 : 0.9) / (1 + this.dist(w.x, y, w.z) / 16));
         return;
@@ -322,11 +324,22 @@ export class Game {
   /** A shell ends on something that is not a tank, or its first bang on a tank. */
   private strikeAt(met: Met, kind: number, x: number, y: number, z: number, nx: number, ny: number, nz: number, type: Shell): void {
     this.view.effects.impact(met, kind, x, y, z, nx, ny, nz, type);
+    if (met === Met.Solid) this.glassOut(x, y, z, type === Shell.He ? 4.5 : 0.9, type === Shell.He ? 4.5 : 0.5);
+    else if (type === Shell.He) this.glassOut(x, y, z, 4.5);
     if (met === Met.Solid) this.signsDown(this.view.signs?.hit(x, y, z, type === Shell.He ? 5 : 2));
     if (type === Shell.He && met !== Met.Water) {
       this.sound.blast(0.6, x, y, z);
       this.rig.shake(0.7 / (1 + this.dist(x, y, z) / 10));
     } else if (met !== Met.Tank) this.sound.play(met === Met.Water ? 'splash' : met === Met.Wreck || kind === Kind.Metal || kind === Kind.Container ? 'clang' : 'impact', x, y, z, 0.9);
+  }
+
+  /** Breaks the windows near a hit, with glass flying and falling. */
+  private glassOut(x: number, y: number, z: number, r: number, near?: number): void {
+    const list = this.view.city?.smash(x, y, z, r, near) ?? [];
+    list.sort((a, b) => Math.hypot(a.x - x, a.y - y, a.z - z) - Math.hypot(b.x - x, b.y - y, b.z - z));
+    list.slice(0, 14).forEach((w) => this.view.effects.glass(w));
+    // A few panes sound like many.
+    list.slice(0, 3).forEach((w, i) => this.sound.play('glass', w.x, w.y, w.z, 0.75, 0.9 + Math.random() * 0.35, i * 0.07));
   }
 
   /** Neon tubes burst with sparks. */
@@ -400,6 +413,7 @@ export class Game {
     for (const o of this.net.remotes.values()) if (!own || o.now.team !== team) range = rayTank(o.now as never, x, y, z, dx, dy, dz, range)?.t ?? range;
     if (!own && this.net.own) range = rayTank(this.drawn, x, y, z, dx, dy, dz, range)?.t ?? range;
     this.view.effects.mg(x, y, z, dx, dy, dz, range, team, world.ground(x + dx * range, z + dz * range, y + dy * range));
+    if (range < 239) this.glassOut(x + dx * range, y + dy * range, z + dz * range, 0.12, 0.4);
     this.sound.mg(own, x, y, z);
     if (own) this.rig.shake(0.05);
   }

@@ -5,7 +5,8 @@ import { RIVER } from '../../shared/city.ts';
 import { hashInt, Rng } from '../../shared/math.ts';
 import { Kind, type Solid, Style, type World } from '../../shared/world.ts';
 import { fallingBuilding, massBuilding, matrixOf, ruinedEdge, shellTemplate } from './buildings.ts';
-import { Face, FaceBins, facadeMaterial } from './facade.ts';
+import { Face, FaceBins, facadeLayout, facadeMaterial } from './facade.ts';
+import { Panes } from './panes.ts';
 import { Blink } from './geo.ts';
 import { CityGround } from './cityground.ts';
 import type { Lights } from './lights.ts';
@@ -21,14 +22,15 @@ const BOXES = [0x6a2f1c, 0x22445c, 0x3d5236, 0x6b5a20, 0x4b4e52];
 
 export class City extends Scenery {
   readonly ground: CityGround;
+  protected readonly panes = new Panes(facadeLayout);
 
   constructor(world: World, s: Surfaces, lights: Lights) {
     super(world, s, lights);
     this.ground = new CityGround(world, s);
     this.group.add(this.ground.group);
 
-    const still = new FaceBins(false);
-    const falling = new FaceBins(true);
+    const still = new FaceBins(false, this.panes);
+    const falling = new FaceBins(true, this.panes);
     const pieces = new PieceBins();
     for (const b of world.buildings) {
       const id = world.solids.length + b.id;
@@ -46,8 +48,9 @@ export class City extends Scenery {
     this.rubble(pieces);
     this.solids(still, pieces);
     this.indoors(pieces);
-    this.show(still.build(facadeMaterial(s, null)), 620);
-    this.show(falling.build(facadeMaterial(s, this.state)), 420);
+    this.panes.finish();
+    this.show(still.build(facadeMaterial(s, null, this.panes)), 620);
+    this.show(falling.build(facadeMaterial(s, this.state, this.panes)), 420);
     const props = pieces.build(propMaterial(s, this.state));
     this.show(props.large, 300);
     this.show(props.near, 75);

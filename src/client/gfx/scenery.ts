@@ -14,6 +14,7 @@ import { Blink, Skin } from './geo.ts';
 import type { Ground } from './ground.ts';
 import type { Lights, LightSource } from './lights.ts';
 import { overlay } from './overlay.ts';
+import type { Broken, Panes } from './panes.ts';
 import { movingPieces, Move, StateStore, type Template, unpackColour } from './pieces.ts';
 import type { Surfaces } from './textures.ts';
 
@@ -29,6 +30,10 @@ interface Lamp {
   code: number;
   rnd: number;
   power: number;
+  /** Shines through a window. */
+  behind?: boolean;
+  /** Went out with that window. */
+  out?: boolean;
 }
 
 interface Halo {
@@ -50,6 +55,8 @@ export abstract class Scenery {
   readonly group = new THREE.Group();
   abstract readonly ground: Ground;
   readonly state: StateStore;
+  /** The windows that can be shot out. */
+  protected abstract readonly panes: Panes;
   protected world: World;
   protected readonly surfaces: Surfaces;
   protected readonly lights: Lights;
@@ -257,6 +264,8 @@ export abstract class Scenery {
     this.world = world;
     this.ground.renew(world);
     for (const s of world.solids) this.state.mend(s.id);
+    this.panes.mend();
+    for (const l of this.lamps) l.out = false;
     for (const b of world.buildings) {
       this.state.mend(world.solids.length + b.id);
       if (old.buildingState[b.id] === 3) this.settle(b.id);
@@ -277,6 +286,7 @@ export abstract class Scenery {
       if (m instanceof THREE.Mesh) m.geometry.dispose();
     });
     this.state.tex.dispose();
+    this.panes.tex.dispose();
   }
 
   get map(): MapId {
@@ -296,6 +306,13 @@ export abstract class Scenery {
     this.state.mend(id);
   }
 
+  /** Breaks the windows near a point, and puts out the lamps right behind them. */
+  smash(x: number, y: number, z: number, r: number, near?: number): Broken[] {
+    const list = this.panes.smash(x, y, z, r, near);
+    for (const w of list) for (const l of this.lamps) if (l.behind && Math.hypot(l.source.x - w.x, l.source.y - w.y, l.source.z - w.z) < 1.6) l.out = true;
+    return list;
+  }
+
   /** Building damage in stages 1 and 2, then the collapse. */
   building(id: number, stage: number, dx = 0, dz = 0, late = false): void {
     const b = this.world.buildings[id]!;
@@ -313,7 +330,7 @@ export abstract class Scenery {
   update(camera: THREE.Camera): void {
     const { x, z } = camera.position;
     for (const t of this.tiles) t.mesh.visible = Math.hypot(t.x - x, t.z - z) - t.r < t.far;
-    for (const l of this.lamps) l.source.power = (l.building >= 0 ? this.world.buildingState[l.building]! > 2 : this.world.state[l.solid]) ? 0 : l.power * blinkValue(l.code, l.rnd);
+    for (const l of this.lamps) l.source.power = l.out || (l.building >= 0 ? this.world.buildingState[l.building]! > 2 : this.world.state[l.solid]) ? 0 : l.power * blinkValue(l.code, l.rnd);
     this.state.flush();
   }
 }
