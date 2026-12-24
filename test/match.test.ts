@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Btn, COMMAND_TANKS, Mode, SPECS, TankClass, Team, TICK_RATE } from '../src/shared/config.ts';
 import type { GameEvent } from '../src/shared/events.ts';
+import { MAPS } from '../src/shared/maps.ts';
 import { Match, type Tank } from '../src/shared/match.ts';
 import { Kind } from '../src/shared/world.ts';
 
@@ -161,8 +162,8 @@ test('a browser cannot move faster by sending more commands', () => {
   assert.ok(distance(5) < fair + 5, `${distance(5)} against ${fair}`);
 });
 
-test('breaking enough walls brings a building down and opens the way', () => {
-  const m = new Match({ seed: 5, mode: Mode.Coop });
+for (const { id: map, name } of MAPS) test(`breaking enough walls brings a building down and opens the way: ${name}`, () => {
+  const m = new Match({ seed: 5, map, mode: Mode.Coop });
   m.addSeat(1, 'A', Team.A, true);
   const shop = m.world.buildings.find((b) => b.hollow && b.count > 8)!;
   const before = m.world.terrain(shop.x, shop.z);
@@ -182,8 +183,8 @@ test('breaking enough walls brings a building down and opens the way', () => {
   assert.ok(m.nav.open(tall.x, tall.z));
 });
 
-test('computer drivers fight whole matches without breaking the rules', () => {
-  const m = new Match({ seed: 21, mode: Mode.Versus });
+for (const { id: map, name } of MAPS) test(`computer drivers fight whole matches without breaking the rules: ${name}`, () => {
+  const m = new Match({ seed: 21, map, mode: Mode.Versus });
   for (let i = 0; i < 8; i++) m.addSeat(i + 1, `Bot ${i}`, i % 2 ? Team.B : Team.A, false);
   let slowest = 0;
   let total = 0;

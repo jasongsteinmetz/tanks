@@ -274,6 +274,53 @@ test('after a match everyone is back in the same lobby and can play again', asyn
   }
 });
 
+test('the host picks the map, and everyone plays on it, also after joining late, coming back and playing again', async () => {
+  const { join, port } = await host({ matchSeconds: 5 });
+  const a = await join('Anna');
+  const b = await join('Ben');
+  a.send({ t: 'create', mode: Mode.Versus, map: MapId.City, private: false });
+  await until(() => b.lobbies.length === 1, 'the lobby to be listed');
+  b.send({ t: 'join', code: b.lobbies[0]!.code });
+  await until(() => a.lobby?.members.length === 2, 'Ben');
+  b.send({ t: 'ready', on: true });
+  await until(() => a.lobby!.members[1]!.ready, 'Ben to be ready');
+  b.send({ t: 'map', map: MapId.Village });
+  a.send({ t: 'map', map: 'nowhere' as unknown as MapId });
+  await sleep(60);
+  assert.equal(a.lobby!.map, MapId.City, 'only the host may choose, and only a map that exists');
+  const watcher = await join('Cleo');
+  a.send({ t: 'map', map: MapId.Village });
+  await until(() => b.lobby!.map === MapId.Village && watcher.lobbies[0]?.map === MapId.Village, 'everyone to see the village');
+  assert.equal(a.lobby!.members[1]!.ready, false, 'a new map has to be accepted again');
+  b.send({ t: 'ready', on: true });
+  await until(() => a.lobby!.members[1]!.ready, 'Ben to be ready again');
+  a.send({ t: 'start' });
+  await until(() => !!a.game?.own && !!b.game?.own, 'the match');
+  a.send({ t: 'map', map: MapId.City });
+  watcher.send({ t: 'join', code: a.lobby!.code });
+  b.sock.terminate();
+  await sleep(200);
+  const again = new Player('Ben', port);
+  again.token = b.token;
+  players.push(again);
+  await again.connect();
+  await until(() => !!watcher.game?.own && !!again.game?.own, 'the late player and the returning one');
+  for (const p of [a, watcher, again]) {
+    assert.equal(p.game!.world.map, MapId.Village);
+    assert.equal(p.game!.world.solids.length, a.game!.world.solids.length);
+  }
+  assert.equal(a.lobby!.map, MapId.Village, 'the map stays during a match');
+
+  await until(() => a.over !== null && !a.lobby!.playing && !again.lobby!.playing && !watcher.lobby!.playing, 'the end', 9000);
+  again.send({ t: 'ready', on: true });
+  watcher.send({ t: 'ready', on: true });
+  await until(() => a.lobby!.members.length === 3 && a.lobby!.members.slice(1).every((m) => m.ready), 'everyone to be ready');
+  const old = a.game;
+  a.send({ t: 'start' });
+  await until(() => a.game !== old && !!a.game?.own && watcher.game?.world.seed === a.game.world.seed, 'the next match');
+  assert.equal(watcher.game!.world.map, MapId.Village, 'the next match is on the same map');
+});
+
 test('floods and nonsense do not disturb the server', async () => {
   const { join, port } = await host();
   const p = await join('Noise');

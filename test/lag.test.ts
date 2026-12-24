@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { NetGame } from '../src/client/netgame.ts';
-import { Btn, DT, Mode, Team } from '../src/shared/config.ts';
+import { Btn, DT, MapId, Mode, Team } from '../src/shared/config.ts';
+import { MAPS } from '../src/shared/maps.ts';
 import { Rng } from '../src/shared/math.ts';
 import { decodeInput, type ServerMessage } from '../src/shared/protocol.ts';
 import { Session } from '../src/shared/session.ts';
@@ -16,13 +17,13 @@ interface Result {
   rough: number;
   notes: string[];
   travelled: number;
-  /** Things that stand in one city and lie broken in the other after everything has arrived. */
+  /** Things that stand in one world and lie broken in the other after everything has arrived. */
   apart: string[];
 }
 
-function drive(seed: number, delay: number, loss: number, seconds: number, jolts = false, endAt = Infinity): Result {
+function drive(seed: number, delay: number, loss: number, seconds: number, jolts = false, endAt = Infinity, map: MapId = MapId.City): Result {
   const rng = new Rng(seed);
-  const session = new Session({ seed, mode: Mode.Coop });
+  const session = new Session({ seed, map, mode: Mode.Coop });
   const m = session.match;
   const seat = m.addSeat(1, 'Lag', Team.A, true);
   const pipes: { at: number; run: () => void }[][] = [[], []];
@@ -91,11 +92,11 @@ function drive(seed: number, delay: number, loss: number, seconds: number, jolts
   return out;
 }
 
-test('the player keeps exact control at 150 ms with late messages', () => {
+for (const { id: map, name } of MAPS) test(`the player keeps exact control at 150 ms with late messages: ${name}`, () => {
   clock = 0;
   for (const seed of [1, 2, 3, 4, 5, 6]) {
     clock = 0;
-    const r = drive(seed, 150, 0.02, 60);
+    const r = drive(seed, 150, 0.02, 60, false, Infinity, map);
     console.log(`seed ${seed}: worst ${r.worst.toFixed(2)} m, ${(r.rough * 100).toFixed(2)}% rough, drove ${r.travelled.toFixed(0)} m`);
     for (const n of r.notes.slice(0, 6)) console.log(`   ${n}`);
     assert.ok(r.travelled > 60, 'the tank drives');
@@ -104,10 +105,10 @@ test('the player keeps exact control at 150 ms with late messages', () => {
   }
 });
 
-test('after unforeseen pushes both sides still agree on what is broken', () => {
+for (const { id: map, name } of MAPS) test(`after unforeseen pushes both sides still agree on what is broken: ${name}`, () => {
   for (let seed = 1; seed <= 10; seed++) {
     clock = 0;
-    assert.deepEqual(drive(seed, 250, 0.02, 40, true).apart, [], `seed ${seed}`);
+    assert.deepEqual(drive(seed, 250, 0.02, 40, true, Infinity, map).apart, [], `seed ${seed}`);
   }
 });
 
