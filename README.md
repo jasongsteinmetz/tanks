@@ -100,6 +100,10 @@ The page can also live on any static host: copy `dist/client` there, and start t
 with `PAGE_ORIGINS=https://that-host`. Single player keeps working while the match server is
 off, and the lobby screen keeps checking until it is back.
 
+The landing page in `site` has its own address, `site` in `game.config.json`. Point that name and
+its `www` name at the same machine, then run `npm run deploy:site`. The page opens at the `www`
+name, and the bare name leads there. The game keeps running.
+
 Lobbies and matches live in memory only. There is no database and there are no accounts.
 
 ## Work on it
@@ -127,6 +131,58 @@ run. `src/server` holds lobbies and connections, `src/client` everything on scre
 To add a map, write its plan (`src/shared/village.ts` is an example), put it on the list in
 `src/shared/maps.ts`, and give it a scene in `src/client/view.ts`. The tests in
 `test/world.test.ts` then check its spawns, routes and size.
+
+### Template buildings
+
+`src/client/templates` holds ready-made building artwork for maps of real cities. It is not used by
+the maps yet. See it with `npm run dev` at `/templates.html?view=downtown`, `homes`, `styles`,
+`materials` or `europe`, with `&region=northeast`, `midwest`, `south`, `southwest` or `west`, and
+`&light=night` for the dark.
+
+- `svg/` has 129 pictures: 56 facades, 43 wall materials, 16 roof coverings and 14 gables. Each
+  facade shows a small building in centimetres: a cornice, storeys that repeat, and the ground
+  floor. The `data-` numbers at its top say where these begin, and `data-door` which bay belongs on
+  the street. Class names tell the game what parts are made of: `glass` or `metal`, `deep`, `in`,
+  `out` or `high` for depth, `paint` for what takes the building's own colour, `wall` for what is
+  filled with a wall material, and `ink` for shadows and curtains.
+- Facades and wall materials are separate pictures that the graphics card puts together, so one
+  facade can be brick, vinyl or stucco without a second copy.
+- `styles.ts` picks style, material, colour and roof from OpenStreetMap tags and the region. The
+  main shares of house siding follow the
+  [2025 Survey of Construction](https://eyeonhousing.org/2026/07/exterior-material-trends-in-single-family-homes/);
+  how common each house style is has no such count and is a judgement.
+- `shell.ts` builds walls and a roof on any outline, or on the boxes that the maps use. Height and
+  storeys may be missing. `planAll` keeps the number of different facades on a map down, because
+  each takes about 11 MB on the graphics card. Every other picture takes about 3 MB.
+- To add a style, draw its SVG and give it a line in `STYLES`. `test/templates.test.ts` checks it.
+
+### Map data of real places
+
+`src/mapdata` gets streets, buildings, water, ground cover, trees and heights of a real place, in
+metres from its middle. No map uses it yet.
+
+```
+const { area } = await loadArea({ lat: 32.7763, lon: -96.7969, half: 400 }, { dir: 'mapdata' });
+```
+
+- The 100 largest cities of the United States (Census estimates for July 2025) are saved, each as a
+  square of 8 km around its centre. The list is `src/mapdata/cities.json`. A city is downloaded the
+  first time it is wanted and then kept in `dir`, which may be emptied at any time.
+- Any other place is read straight from the sources, which takes a few seconds longer. Outside the
+  United States there are no heights.
+- `loadSpots` gives the neighborhoods and boroughs of each city with a point inside, to suggest places
+  from. Boroughs are marked `district`, because they are too large for one map.
+- Buildings carry OpenStreetMap tags, as `templates/styles.ts` reads them, and `osm` names the
+  element, to find landmarks. Tags such as `start_date`, `shop` and `building:architecture` are not in
+  the source.
+- `.github/workflows/mapdata.yml` looks every Monday for a new edition of
+  [Overture Maps](https://overturemaps.org), which comes about once a month, and then replaces the
+  files in the release `mapdata` of this repository. If any city fails, the old files stay. GitHub
+  stops scheduled jobs after 60 days without a commit and sends an email; one click under Actions
+  starts them again. Overture deletes editions after about two months, and places outside the saved
+  cities then fail until the job has run.
+- `node tools/mapdata.mjs load 32.7763 -96.7969` times one place, and `--live` leaves out the saved
+  city. It needs a folder that `node tools/mapdata.mjs update --only=dallas-tx` has filled.
 
 ## Measured
 

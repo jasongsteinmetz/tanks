@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 640">
+<title>Barn gable with a hay door</title>
+<defs>
+<linearGradient id="gl" x1="0" y1="0" x2="0" y2="1" class="glass"><stop offset="0" stop-color="#5d6f7b"/><stop offset="0.35" stop-color="#33414b"/><stop offset="1" stop-color="#1b242b"/></linearGradient>
+<pattern id="wall" width="60" height="120" patternUnits="userSpaceOnUse"><rect x="0" y="0" width="20" height="120" fill="#7d776d"/><rect x="0" y="0" width="1.6" height="120" fill="#383631" class="deep"/><rect x="3.6" y="61.5" width="0.7" height="30.7" fill="#666259"/><rect x="13.3" y="4.4" width="0.7" height="42.7" fill="#666259"/><rect x="5.1" y="7.5" width="0.7" height="37.2" fill="#666259"/><rect x="8.7" y="30.9" width="0.7" height="35" fill="#666259"/><rect x="20" y="0" width="20" height="120" fill="#77695a"/><rect x="20" y="0" width="1.6" height="120" fill="#362f28" class="deep"/><rect x="26.4" y="0.1" width="0.7" height="29.9" fill="#62564a"/><rect x="24.3" y="61.3" width="0.7" height="30.9" fill="#62564a"/><rect x="23.8" y="23.4" width="0.7" height="43.8" fill="#62564a"/><rect x="28.8" y="36.2" width="0.7" height="39.3" fill="#62564a"/><rect x="40" y="0" width="20" height="120" fill="#88827a"/><rect x="40" y="0" width="1.6" height="120" fill="#3d3a37" class="deep"/><rect x="44.1" y="48.3" width="0.7" height="40.9" fill="#706b64"/><rect x="44" y="24.1" width="0.7" height="42.2" fill="#706b64"/><rect x="49.7" y="58.1" width="0.7" height="47.5" fill="#706b64"/><rect x="54.8" y="23.4" width="0.7" height="29.9" fill="#706b64"/></pattern>
+</defs>
+<rect x="0" y="0" width="800" height="640" fill="url(#wall)" class="wall"/>
+<rect x="0" y="624" width="800" height="16" fill="#efece3" class="high"/>
+<rect x="320" y="330" width="160" height="180" fill="#efece3" class="high"/>
+<rect x="334" y="344" width="132" height="152" fill="#6d2b25" class="in"/>
+<path d="M338.5 340.1 L470.5 492.1 L461.5 499.9 L329.5 347.9Z" fill="#efece3" class="high"/>
+<path d="M470.5 347.9 L338.5 499.9 L329.5 492.1 L461.5 340.1Z" fill="#efece3" class="high"/>
+<rect x="392" y="150" width="16" height="120" fill="#3a2c22" class="high"/>
+</svg>

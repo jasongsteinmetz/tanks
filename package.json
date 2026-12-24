@@ -13,7 +13,8 @@
     "start": "node dist/server.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\"",
-    "deploy": "node tools/deploy.mjs"
+    "deploy": "node tools/deploy.mjs",
+    "deploy:site": "node tools/deploy-site.mjs"
   },
   "dependencies": {
     "three": "0.188.0",
@@ -24,6 +25,9 @@
     "@types/three": "0.188.0",
     "@types/ws": "8.18.2",
     "esbuild": "0.28.2",
+    "geotiff": "3.0.5",
+    "hyparquet": "1.35.3",
+    "hyparquet-compressors": "1.1.5",
     "playwright-core": "1.66.1",
     "typescript": "7.1.2",
     "vite": "8.4.5"

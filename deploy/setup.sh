@@ -102,6 +102,7 @@ echo "== Web address"
 # Caddy gets and renews the certificate by itself. It passes WebSockets through.
 # When Cloudflare's proxy stands in front, only its own machines may name the real visitor.
 proxies="$( { curl -fsSL -m 10 https://www.cloudflare.com/ips-v4; echo; curl -fsSL -m 10 https://www.cloudflare.com/ips-v6; } 2> /dev/null | grep -E '^[0-9a-f.:]+/[0-9]+$' | tr '\n' ' ' || true)"
+# Other pages on this machine, such as the landing page, have a file each (deploy/site.sh).
 install -d -m 755 /etc/caddy/sites
 cat > /etc/caddy/Caddyfile <<CADDY
 {
