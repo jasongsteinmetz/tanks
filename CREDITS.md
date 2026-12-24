@@ -44,6 +44,6 @@ available under the [Open Database License](https://opendatacommons.org/licenses
 `tools/osm.mjs` made it from an extract of the area 49.3725 to 49.3825 north, 10.1720 to 10.1865 east.
 
 The saved cities (`src/mapdata`, kept in the release `mapdata`) come from [Overture Maps](https://overturemaps.org),
-which joins OpenStreetMap with buildings and heights from Microsoft and the US Geological Survey. They are a
+which joins OpenStreetMap with buildings and heights from Microsoft, Esri Community Maps (CC BY 4.0) and the US Geological Survey. They are a
 derived database under the ODbL too. Heights of the ground are from the 3D Elevation Program of the US
 Geological Survey, which is in the public domain. A map made from them has to show the OpenStreetMap credit.

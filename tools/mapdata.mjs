@@ -6,7 +6,7 @@ import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from
 import { performance } from 'node:perf_hooks';
 import { gzipSync } from 'node:zlib';
 import { encode } from '../src/mapdata/area.ts';
-import { buildIndex, each, latestRelease } from '../src/mapdata/overture.ts';
+import { buildIndex, each, latestRelease, readSpots } from '../src/mapdata/overture.ts';
 import { loadArea, manifest, readLive } from '../src/mapdata/store.ts';
 
 /** Half the side of the square around the middle of a city, in metres. */
@@ -35,6 +35,10 @@ async function update() {
   const indexFile = `index.${release}.json.gz`;
   writeFileSync(`${out}/${indexFile}`, gzipSync(JSON.stringify(index)));
   console.log(`index of Overture Maps ${release} in ${seconds(start)}`);
+  const spotsFile = `spots.${release}.json.gz`;
+  const spots = await readSpots(release, cities);
+  writeFileSync(`${out}/${spotsFile}`, gzipSync(JSON.stringify(Object.fromEntries(cities.map((c, i) => [`${c.name}, ${c.state}`, spots[i]])))));
+  console.log(`${spots.flat().length} neighborhoods and districts, none in ${cities.filter((_, i) => !spots[i].length).map((c) => c.name).join(', ') || 'no city'}, ${seconds(start)}`);
   const done = [];
   const failed = [];
   await each(cities, WIDTH, async (c) => {
@@ -58,7 +62,7 @@ async function update() {
   if (failed.length) throw new Error(`${failed.length} cities failed\n${failed.join('\n')}`);
   const order = new Map(cities.map((c, i) => [c.name + c.state, i]));
   done.sort((a, b) => order.get(a.name + a.state) - order.get(b.name + b.state));
-  writeFileSync(`${out}/manifest.json`, JSON.stringify({ release, index: indexFile, cities: done }, null, 1));
+  writeFileSync(`${out}/manifest.json`, JSON.stringify({ release, index: indexFile, spots: spotsFile, cities: done }, null, 1));
   console.log(`${done.length} cities, ${(done.reduce((a, c) => a + c.bytes, 0) / 1e6).toFixed(0)} MB, in ${seconds(start)}`);
 }
 

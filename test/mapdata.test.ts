@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { type Area, bounds, clipLine, clipRing, cut, decode, encode, heightAt, placeAt, type Point, projector } from '../src/mapdata/area.ts';
 import cities from '../src/mapdata/cities.json' with { type: 'json' };
-import { assemble, buildingTags, pieces, type Row } from '../src/mapdata/overture.ts';
+import { assemble, buildingTags, pieces, type Row, spotsOf } from '../src/mapdata/overture.ts';
 import { cityFor, loadArea, type Manifest } from '../src/mapdata/store.ts';
 import { sheetName } from '../src/mapdata/terrain.ts';
 
@@ -99,10 +99,23 @@ test('rows of the source become buildings, streets and water', () => {
   assert.equal(buildingTags({ ...house, class: null, subtype: 'education' }).building, 'school');
 });
 
+test('neighborhoods go to the city above them', () => {
+  const at = (id: string, name: string, subtype: string, parent: string, lon = -74.006, lat = 40.7127) => ({ id, names: { primary: name }, subtype, geometry: { coordinates: [lon, lat] as [number, number] }, hierarchies: [[{ division_id: parent, subtype: 'locality' }, { division_id: id, subtype }]] });
+  const rows = [
+    at('ny', 'New York', 'locality', 'state'), at('far', 'New York', 'locality', 'state', -90),
+    at('b1', 'The Bronx', 'neighborhood', 'ny'), at('b2', 'The Bronx', 'locality', 'ny'), at('f', 'Fordham', 'neighborhood', 'ny', -73.897, 40.862),
+    at('x', 'Elsewhere', 'neighborhood', 'far'), at('p', 'Port Saint Lucie', 'locality', 'state', -80.35, 27.29), at('t', 'Tradition', 'neighborhood', 'p'),
+    { ...at('h', 'Capitol Hill', 'macrohood', 'x', -104.98, 39.73), hierarchies: [[{ division_id: 'c', subtype: 'county', name: 'Denver' }]] },
+  ];
+  const got = spotsOf(rows, [{ name: 'New York', lat: 40.7127, lon: -74.006 }, { name: 'Port St. Lucie', lat: 27.29, lon: -80.35 }, { name: 'Denver', lat: 39.7392, lon: -104.9849 }]);
+  assert.deepEqual(got.map((l) => l.map((s) => [s.name, s.kind])), [[['Fordham', 'neighborhood'], ['The Bronx', 'district']], [['Tradition', 'neighborhood']], [['Capitol Hill', 'neighborhood']]]);
+  assert.deepEqual([got[0]![0]!.lat, got[0]![0]!.lon], [40.862, -73.897]);
+});
+
 test('a place inside a saved city never goes to the network', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'mapdata-'));
   try {
-    const list: Manifest = { release: 'test', index: 'none', cities: [{ name: 'Dallas', state: 'TX', ...DALLAS, half: 1000, file: 'dallas.json.gz', bytes: 1 }] };
+    const list: Manifest = { release: 'test', index: 'none', spots: 'none', cities: [{ name: 'Dallas', state: 'TX', ...DALLAS, half: 1000, file: 'dallas.json.gz', bytes: 1 }] };
     await writeFile(join(dir, 'dallas.json.gz'), gzipSync(encode(sample())));
     const got = await loadArea({ ...DALLAS, half: 400 }, { dir, manifest: list, url: 'http://127.0.0.1:1/' });
     assert.deepEqual([got.from, got.city, got.area.roads.length], ['saved', 'Dallas, TX', 1]);

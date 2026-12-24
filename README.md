@@ -156,6 +156,8 @@ const { area } = await loadArea({ lat: 32.7763, lon: -96.7969, half: 400 }, { di
   first time it is wanted and then kept in `dir`, which may be emptied at any time.
 - Any other place is read straight from the sources, which takes a few seconds longer. Outside the
   United States there are no heights.
+- `loadSpots` gives the neighborhoods and boroughs of each city with a point inside, to suggest places
+  from. Boroughs are marked `district`, because they are too large for one map.
 - Buildings carry OpenStreetMap tags, as `templates/styles.ts` reads them, and `osm` names the
   element, to find landmarks. Tags such as `start_date`, `shop` and `building:architecture` are not in
   the source.

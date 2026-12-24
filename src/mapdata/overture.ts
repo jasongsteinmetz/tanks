@@ -24,21 +24,28 @@ export interface Index {
   files: Record<Layer, [key: string, size: number, box: Box][]>;
 }
 
-/** Fetches, and tries again when the connection or the server fails. */
-export async function get(url: string, init?: RequestInit): Promise<Response> {
+/** Fetches a whole file or part of one, and tries again when the connection or the server fails. */
+export async function get(url: string, init?: RequestInit): Promise<ArrayBuffer> {
   for (let wait = 500; ; wait *= 3) {
-    const r = await fetch(url, { ...init, signal: AbortSignal.timeout(60_000) }).catch((e: Error) => e);
-    if (!(r instanceof Error) && r.ok) return r;
-    const lasting = !(r instanceof Error) && r.status < 500 && r.status !== 429;
-    if (lasting || wait > 5000) throw new Error(`${url}: ${r instanceof Error ? r.message : r.status}`, { cause: r });
+    let lasting = false;
+    try {
+      const r = await fetch(url, { ...init, signal: AbortSignal.timeout(60_000) });
+      if (r.ok) return await r.arrayBuffer();
+      lasting = r.status < 500 && r.status !== 429;
+      throw new Error(String(r.status));
+    } catch (e) {
+      if (lasting || wait > 5000) throw new Error(`${url}: ${(e as Error).message}`, { cause: e });
+    }
     await new Promise((done) => setTimeout(done, wait));
   }
 }
 
+export const getText = async (url: string): Promise<string> => new TextDecoder().decode(await get(url));
+
 async function list(query: string): Promise<string[]> {
   const out: string[] = [];
   for (let next = ''; ;) {
-    const text = await (await get(`${BUCKET}?list-type=2&${query}${next && `&continuation-token=${encodeURIComponent(next)}`}`)).text();
+    const text = await getText(`${BUCKET}?list-type=2&${query}${next && `&continuation-token=${encodeURIComponent(next)}`}`);
     out.push(text);
     next = /<NextContinuationToken>(.*?)</.exec(text)?.[1] ?? '';
     if (!next) return out;
@@ -54,7 +61,7 @@ export async function latestRelease(): Promise<string> {
 function remote(key: string, byteLength: number): AsyncBuffer {
   return {
     byteLength,
-    slice: async (from, to = byteLength) => (await get(BUCKET + key, { headers: { range: `bytes=${from}-${to - 1}` } })).arrayBuffer(),
+    slice: (from, to = byteLength) => get(BUCKET + key, { headers: { range: `bytes=${from}-${to - 1}` } }),
   };
 }
 
@@ -275,4 +282,70 @@ export function assemble(at: Pick<Area, 'lat' | 'lon' | 'half' | 'release'>, fou
     for (const rings of covers(r.geometry)) out.ground.push({ kind, ...label(r), rings });
   }
   return out;
+}
+
+/** A part of a city that a player can ask for. */
+export interface Spot {
+  name: string;
+  /** `district` is a borough, too big for one map. */
+  kind: 'district' | 'neighborhood';
+  lat: number;
+  lon: number;
+}
+
+interface Division {
+  names?: { primary?: string | null } | null;
+  id: string;
+  country?: string | null;
+  subtype: string;
+  geometry: { coordinates: [number, number] };
+  class?: string | null;
+  hierarchies?: { division_id: string; subtype: string; name?: string }[][] | null;
+}
+
+/** The named parts of every city, by the order of the cities. */
+export function spotsOf(rows: readonly Division[], cities: readonly { name: string; lat: number; lon: number }[]): Spot[][] {
+  const plain = (n: string): string => n.replace(/\bSaint\b/, 'St.');
+  const off = (r: Division, c: { lat: number; lon: number }): number => Math.hypot(...projector(c.lat, c.lon)(r.geometry.coordinates));
+  const homes = new Map<string, number>();
+  cities.forEach((c, i) => {
+    const own = rows.filter((r) => r.subtype === 'locality' && plain(r.names?.primary ?? '') === c.name && off(r, c) < 3000).sort((a, b) => off(a, c) - off(b, c))[0];
+    if (own) homes.set(own.id, i);
+  });
+  const found = cities.map(() => new Map<string, Spot>());
+  for (const r of rows) {
+    const name = r.names?.primary;
+    if (!name || homes.has(r.id)) continue;
+    const above = r.hierarchies?.flat().filter((h) => h.division_id !== r.id) ?? [];
+    let i = above.map((h) => homes.get(h.division_id)).find((h) => h !== undefined) ?? -1;
+    // Cities that are a county of their own, such as Denver, have their parts under the county.
+    if (i < 0 && !above.some((h) => h.subtype === 'locality')) {
+      const county = plain(above.find((h) => h.subtype === 'county')?.name ?? '');
+      i = cities.findIndex((c) => c.name === county && off(r, c) < 40_000);
+    }
+    // Places under a city that count as places of their own are its boroughs. Hamlets are neighborhoods by now.
+    if (i < 0 || (r.subtype === 'locality' && r.class)) continue;
+    const [lon, lat] = r.geometry.coordinates.map((v) => Math.round(v * 1e5) / 1e5) as [number, number];
+    const spot: Spot = { name, kind: r.subtype === 'locality' ? 'district' : 'neighborhood', lat, lon };
+    // The same name can come twice, as a borough and as a part of the city.
+    if (!found[i]!.has(name) || spot.kind === 'district') found[i]!.set(name, spot);
+  }
+  return found.map((m) => [...m.values()].sort((a, b) => a.name.localeCompare(b.name)));
+}
+
+export async function readSpots(release: string, cities: readonly { name: string; lat: number; lon: number }[]): Promise<Spot[][]> {
+  const files = (await list(`prefix=release/${release}/theme=divisions/type=division/`)).flatMap((t) => [...t.matchAll(/<Key>(.*?)<\/Key>[\s\S]*?<Size>(\d+)</g)]);
+  const rows: Division[] = [];
+  for (const [, key, size] of files) {
+    const metadata = await footer(key!, Number(size));
+    const america = metadata.row_groups.filter((g) => {
+      const s = g.columns.find((c) => c.meta_data?.path_in_schema[0] === 'country')?.meta_data?.statistics;
+      return !s || (String(s.min_value) <= 'US' && String(s.max_value) >= 'US');
+    });
+    await each(america, 4, async (g) => {
+      const part = await parquetReadObjects({ file: remote(key!, Number(size)), metadata: { ...metadata, row_groups: [g], num_rows: g.num_rows }, columns: ['id', 'names', 'country', 'subtype', 'class', 'hierarchies', 'geometry'], compressors }) as unknown as Division[];
+      for (const r of part) if (r.country === 'US' && /^(locality|macrohood|neighborhood|microhood)$/.test(r.subtype)) rows.push(r);
+    });
+  }
+  return spotsOf(rows, cities);
 }
