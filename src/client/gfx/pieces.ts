@@ -61,6 +61,15 @@ export class StateStore {
     this.dirty = true;
   }
 
+  /** Takes the glass out of a wall panel. False if it has none left. */
+  unglaze(i: number): boolean {
+    const o = i * 8;
+    if (this.data[o]! < NEVER || this.data[o + 5] !== Move.Shatter || this.data[o + 7]) return false;
+    this.data[o + 7] = 1;
+    this.dirty = true;
+    return true;
+  }
+
   /** Makes a thing whole again. */
   mend(i: number): void {
     const o = i * 8;
@@ -93,7 +102,7 @@ const dice = Fn(([p, r]: [Vec3, Float]) => fract(sin(vec3(p.x.mul(12.9).add(p.y.
  * piece and number of the thing) and `surf`, whose last value is random for each piece.
  * Returns how badly it burnt as well.
  */
-export function movingPieces(store: StateStore): { position: Vec3; burn: Float } {
+export function movingPieces(store: StateStore): { position: Vec3; burn: Float; unglazed: Float } {
   const piv = attribute<'vec4'>('piv', 'vec4');
   const surf = attribute<'vec4'>('surf', 'vec4');
   const at = int(piv.w.add(0.5)).mul(2);
@@ -193,7 +202,8 @@ export function movingPieces(store: StateStore): { position: Vec3; burn: Float }
     return p;
   })();
   const burnt = b.y.greaterThan(3.5).select(float(0), b.z.mul(smoothstep(0, 2.5, env.time.sub(a.x))));
-  return { position: position as Vec3, burn: varying(burnt) as Float };
+  const unglazed = b.y.sub(Move.Shatter).abs().lessThan(0.5).select(b.w, float(0));
+  return { position: position as Vec3, burn: varying(burnt) as Float, unglazed: unglazed as Float };
 }
 
 /** Model that is copied into the city many times. */

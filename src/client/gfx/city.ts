@@ -6,7 +6,7 @@ import { hashInt, Rng } from '../../shared/math.ts';
 import { Kind, type Solid, Style, type World } from '../../shared/world.ts';
 import { fallingBuilding, massBuilding, matrixOf, ruinedEdge, shellTemplate } from './buildings.ts';
 import { Face, FaceBins, facadeLayout, facadeMaterial } from './facade.ts';
-import { Panes } from './panes.ts';
+import { type Broken, Panes } from './panes.ts';
 import { Blink } from './geo.ts';
 import { CityGround } from './cityground.ts';
 import type { Lights } from './lights.ts';
@@ -23,6 +23,8 @@ const BOXES = [0x6a2f1c, 0x22445c, 0x3d5236, 0x6b5a20, 0x4b4e52];
 export class City extends Scenery {
   readonly ground: CityGround;
   protected readonly panes = new Panes(facadeLayout);
+  /** Wall panels with glass in them. */
+  private readonly glazed: { id: number; w: Broken }[] = [];
 
   constructor(world: World, s: Surfaces, lights: Lights) {
     super(world, s, lights);
@@ -246,6 +248,20 @@ export class City extends Scenery {
     }
   }
 
+  /** Breaks windows in the walls of the smaller houses as well, and shop fronts. */
+  override smash(x: number, y: number, z: number, r: number, near = r): Broken[] {
+    const list = super.smash(x, y, z, r, near);
+    for (const { id, w } of this.glazed) {
+      const dx = x - w.x;
+      const dz = z - w.z;
+      const off = Math.max(0, Math.abs(dx * w.nx + dz * w.nz) - 0.25);
+      if (off > near) continue;
+      const flat = Math.sqrt(Math.max(0.0025, r * r - off * off));
+      if (Math.hypot(Math.max(0, Math.abs(dx * w.nz - dz * w.nx) - w.hw), Math.max(0, Math.abs(y - w.y) - w.hh)) < flat && this.state.unglaze(id)) list.push(w);
+    }
+    return list;
+  }
+
   private wallPanel(s: Solid, pieces: PieceBins, get: (key: string, make: () => Template) => Template, m: THREE.Matrix4, rnd: number): void {
     const b = this.world.buildings[s.building];
     const alongX = s.hx > s.hz;
@@ -260,6 +276,9 @@ export class City extends Scenery {
     m.makeRotationY(alongX ? (out > 0 ? 0 : Math.PI) : (out * Math.PI) / 2).setPosition(s.x, s.y0, s.z);
     this.state.define(s.id, this.world.plan.height(s.x, s.z), Move.Shatter);
     pieces.place(t, m, s.id, paint, rnd);
+    const [nx, nz] = alongX ? [0, out] : [out, 0];
+    if (window) this.glazed.push({ id: s.id, w: { x: s.x, y: s.y0 + h / 2, z: s.z, nx, ny: 0, nz, hw: half / 2, hh: h / 6 } });
+    if (type === 'glass') this.glazed.push({ id: s.id, w: { x: s.x, y: s.y0 + h / 2 - 0.05, z: s.z, nx, ny: 0, nz, hw: half, hh: h / 2 - 0.75 } });
   }
 
   private weeds(): void {

@@ -354,7 +354,9 @@ export function propMaterial(s: Surfaces, store: StateStore): THREE.MeshStandard
   const up = max(p0.y.sub(piv.y).sub(1.5), 0);
   const sway = step(abs(code.sub(Blink.Sway)), 0.5).mul(up.mul(up)).mul(0.006).mul(env.gust.add(0.35));
   const wave = sin(env.time.mul(1.9).add(piv.x)).add(sin(env.time.mul(5.3).add(p0.x.mul(1.7)).add(p0.z)).mul(0.35)).add(1.1);
-  mat.positionNode = moved.position.add(vec3(env.wind.x, 0, env.wind.y).mul(sway).mul(wave).mul(0.3));
+  // Panes that were shot out shrink to nothing.
+  const pane = step(abs(code.sub(Skin.Glass)), 0.5).add(step(abs(code.sub(Blink.Neon)), 0.5)).mul(moved.unglazed);
+  mat.positionNode = mix(moved.position, piv.xyz, pane).add(vec3(env.wind.x, 0, env.wind.y).mul(sway).mul(wave).mul(0.3));
 
   const { base, glow } = unpackColour();
   const kind = varying(code);

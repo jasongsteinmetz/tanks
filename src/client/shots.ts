@@ -46,7 +46,7 @@ if (q.has('smash')) {
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
   const o = camera.position;
-  for (const [u, v, r] of [[-0.62, 0.1, 0.3], [-0.4, 0.45, 0.3], [-0.25, -0.1, 0.3], [0.4, 0.2, num('smash', 3) || 3]] as const) {
+  for (const [u, v, r] of q.has('aim') ? [[0, 0, num('smash', 1)]] as const : [[-0.62, 0.1, 0.3], [-0.4, 0.45, 0.3], [-0.25, -0.1, 0.3], [0.4, 0.2, num('smash', 3) || 3]] as const) {
     const d = o.clone().set(u, v, 0.5).unproject(camera).sub(o).normalize();
     const hit = world.raycast(o.x, o.y, o.z, d.x, d.y, d.z, 200);
     if (hit) console.warn('broken', view.city!.smash(o.x + d.x * hit.t, o.y + d.y * hit.t, o.z + d.z * hit.t, r).length);
