@@ -3,10 +3,10 @@
 import * as THREE from 'three/webgpu';
 import { positionGeometry, saturate, uniform } from 'three/tsl';
 import { Outcome } from '../../shared/ballistics.ts';
-import { GRAVITY, Shell, SHELLS, type TankClass, Team } from '../../shared/config.ts';
+import { GRAVITY, MapId, Shell, SHELLS, type TankClass, Team } from '../../shared/config.ts';
 import { Met, type SmokeInfo } from '../../shared/events.ts';
 import type { GunRay } from '../../shared/tank.ts';
-import { type Building, Kind, type World } from '../../shared/world.ts';
+import { type Building, Kind, Style, type World } from '../../shared/world.ts';
 import { env } from './env.ts';
 import type { Lights, LightSource } from './lights.ts';
 import { Mark, Marks } from './marks.ts';
@@ -53,6 +53,10 @@ interface Fire {
   open: boolean;
   checked: number;
 }
+
+/** Things that break into splinters, everywhere or only in the village. */
+const WOODEN = new Set<number>([Kind.Plank, Kind.Hay, Kind.Cart]);
+const VILLAGE_WOOD = new Set<number>([Kind.Fence, Kind.Tree, Kind.Shelter, Kind.Barrier, Kind.Signal, Kind.Sign]);
 
 export class Effects {
   readonly group = new THREE.Group();
@@ -293,7 +297,16 @@ export class Effects {
     const d = this.far(x, y, z);
     if (d > 160) return;
     const ground = this.world?.terrain(x, z) ?? 0;
-    const wall = kind === Kind.Brick || kind === Kind.Column || kind === Kind.Barrier;
+    const village = this.world?.map === MapId.Village;
+    const wooden = WOODEN.has(kind) || (village && VILLAGE_WOOD.has(kind));
+    const wall = kind === Kind.Brick || kind === Kind.Column || kind === Kind.Sandbag || (kind === Kind.Barrier && !village);
+    if (wooden) {
+      // Splinters, chaff and a little dust.
+      const hay = kind === Kind.Hay;
+      for (let i = this.count(hay ? 40 : 26, d); i > 0; i--) p.add({ x: x + spread(wide), y: y + rand(-0.6, 1.6), z: z + spread(wide), vx: dx * rand(1, 8) + spread(3), vy: rand(0.6, 5), vz: dz * rand(1, 8) + spread(3), fall: hay ? 3 : 9, drag: hay ? 2.2 : 0.9, life: rand(0.8, 2.2), size: rand(0.02, 0.05), grow: 0.01, look: Look.Dust, color: hay ? [0.5, 0.4, 0.17] : [0.22, 0.17, 0.11], alpha: 0.95, floor: ground });
+      for (let i = this.count(hay ? 9 : 6, d); i > 0; i--) p.add({ x: x + spread(wide), y: y + rand(-0.8, 1), z: z + spread(wide), vx: dx * rand(1, 4) + spread(1.4), vy: rand(0, 1.6), vz: dz * rand(1, 4) + spread(1.4), drag: 1.8, life: rand(1, 2.4), size: 0.5, grow: rand(1.4, 2.6), look: Look.Dust, color: DUST, alpha: 0.32, floor: ground - 0.4 });
+      return;
+    }
     if (wall) {
       for (let i = this.count(16, d); i > 0; i--) p.add({ x: x + spread(wide), y: y + rand(-1.5, 1.8), z: z + spread(wide), vx: dx * rand(1, 6) + spread(1.6), vy: rand(-0.5, 2), vz: dz * rand(1, 6) + spread(1.6), drag: 1.7, fall: 0.3, life: rand(1.6, 4), size: 0.7, grow: rand(2.4, 4.2), look: Look.Dust, color: DUST, alpha: 0.55, floor: ground - 0.4 });
       for (let i = this.count(12, d); i > 0; i--) this.marks.chunk(x + spread(wide), y + rand(-1, 2), z + spread(wide), dx * speed * rand(0.4, 1.2) + spread(2), rand(0.5, 4), dz * speed * rand(0.4, 1.2) + spread(2), rand(0.1, 0.36), ground, 0);
@@ -309,19 +322,30 @@ export class Effects {
   collapse(b: Building, stage: number): void {
     const p = this.particles;
     const area = (b.hx + b.hz) / 2;
+    const tower = b.style === Style.Steeple && stage >= 3;
     const n = stage >= 3 ? 70 : 16;
     const over = stage >= 3 ? 3.2 : 0.8;
     const d = this.far(b.x, b.y, b.z);
     for (let i = this.count(n, d); i > 0; i--) {
       const side = Math.random() < b.hx / (b.hx + b.hz);
       const s = Math.random() < 0.5 ? -1 : 1;
-      const x = b.x + (side ? spread(b.hx) : s * (b.hx + 0.6));
-      const z = b.z + (side ? s * (b.hz + 0.6) : spread(b.hz));
+      let u = side ? spread(b.hx) : s * (b.hx + 0.6);
+      let v = side ? s * (b.hz + 0.6) : spread(b.hz);
       const out = rand(2, stage >= 3 ? 13 : 5);
-      const wait = Math.random() * over;
-      p.add({ x, y: b.y + rand(0.3, stage >= 3 ? b.h * 0.4 : b.h * 0.8), z, vx: (side ? spread(3) : s * out), vy: rand(-0.4, 3.4), vz: side ? s * out : spread(3), drag: 0.8, fall: 0.05, life: rand(4, 9.5), size: 1.6 + area * 0.09, grow: rand(5, 10) * (stage >= 3 ? 1 : 0.5), look: Look.Dust, color: DUST, alpha: 0.62, floor: b.y - 0.6, wait });
+      let wait = Math.random() * over;
+      if (tower && i % 4) {
+        // Most of the dust rises where the shaft lands.
+        v = rand(b.hz, b.h * 0.85);
+        u = spread(b.hx + 1);
+        wait = 3 + Math.random() * 0.9;
+      }
+      const x = b.x + u * b.cos + v * b.sin;
+      const z = b.z - u * b.sin + v * b.cos;
+      const vu = side ? spread(3) : s * out;
+      const vv = side ? s * out : spread(3);
+      p.add({ x, y: b.y + rand(0.3, stage >= 3 ? b.h * 0.4 : b.h * 0.8), z, vx: vu * b.cos + vv * b.sin, vy: rand(-0.4, 3.4), vz: vv * b.cos - vu * b.sin, drag: 0.8, fall: 0.05, life: rand(4, 9.5), size: 1.6 + area * 0.09, grow: rand(5, 10) * (stage >= 3 ? 1 : 0.5), look: Look.Dust, color: DUST, alpha: 0.62, floor: b.y - 0.6, wait });
     }
-    if (stage < 3) return;
+    if (stage < 3 || tower) return;
     for (let i = this.count(40, d); i > 0; i--) this.marks.chunk(b.x + spread(b.hx), b.y + rand(1, b.h * 0.7), b.z + spread(b.hz), spread(9), rand(-2, 4), spread(9), rand(0.2, 0.9), b.y, 0);
   }
 

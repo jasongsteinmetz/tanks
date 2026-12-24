@@ -1,16 +1,18 @@
-// A driver or a police rider who races through the city with machines firing after them.
-// Only a picture: it never touches the match, and it stops at the first obstacle.
+// Somebody who races along a street with machines firing after them: a car or a police rider
+// in the city, an old car or a lorry in the village. Only a picture: it never touches the
+// match, and it stops at the first obstacle.
 
 import * as THREE from 'three/webgpu';
 import { attribute, vec3 } from 'three/tsl';
 import { Team } from '../shared/config.ts';
-import type { Rng } from '../shared/math.ts';
-import type { Road, World } from '../shared/world.ts';
+import { lerp, type Rng } from '../shared/math.ts';
+import type { Path, Road, World } from '../shared/world.ts';
 import type { Sound } from './audio.ts';
 import { blinkNode } from './gfx/blink.ts';
 import { env } from './gfx/env.ts';
 import { Blink, ModelBuilder } from './gfx/geo.ts';
 import type { BeamSource } from './gfx/lights.ts';
+import { lorry, oldCar } from './gfx/rural.ts';
 import { car } from './gfx/templates.ts';
 import type { View } from './view.ts';
 
@@ -61,19 +63,109 @@ function bike(): THREE.BufferGeometry {
   return m.build();
 }
 
+export type Runner = 'car' | 'police' | 'oldcar' | 'lorry';
+
+const MODELS: Record<Runner, () => THREE.BufferGeometry> = { police: bike, car: () => car(1, true).geometry, oldcar: () => oldCar(0).geometry, lorry: () => lorry(0).geometry };
+
+/** A way through the map without obstacles. */
+interface Run {
+  length: number;
+  /** True when something solid stands at its end. */
+  crashes: boolean;
+  /** Place and direction after some metres. */
+  at(went: number): readonly [x: number, z: number, yaw: number];
+}
+
+/** Longest free run of a few along a straight street. */
+function alongRoad(world: World, road: Road, r: Rng, near?: THREE.Vector3): Run | null {
+  let best = { way: 1 as 1 | -1, start: 0, lane: 0, length: -1, hit: false };
+  for (let i = 0; i < 8; i++) {
+    const way = r.chance(0.5) ? 1 : -1;
+    const here = near ? (road.vertical ? near.z : near.x) : r.range(road.from + 20, road.to - 20);
+    const start = near ? here - way * 45 : here;
+    const lane = road.at + r.range(-0.5, 0.5) * road.half;
+    const end = way > 0 ? road.to : road.from;
+    const max = Math.min(260, Math.abs(end - start) - 6);
+    if (max < 30) continue;
+    const [x, z] = road.vertical ? [lane, start] : [start, lane];
+    const hit = world.raycast(x, world.ground(x, z, 2) + 0.8, z, road.vertical ? 0 : way, 0, road.vertical ? way : 0, max, true);
+    const length = hit ? hit.t - 2.4 : max;
+    if (length > best.length) best = { way, start, lane, length, hit: hit !== null };
+  }
+  if (best.length < 30) return null;
+  const { way, start, lane, length, hit } = best;
+  return {
+    length,
+    crashes: hit,
+    at(went) {
+      const sway = Math.sin(went * 0.09) * 0.8 * Math.min(1, (length - went) / 15);
+      const turn = Math.cos(went * 0.09) * 0.07;
+      const s = start + way * went;
+      return road.vertical ? [lane + sway, s, way > 0 ? turn : Math.PI - turn] : [s, lane + sway, way > 0 ? Math.PI / 2 - turn : -Math.PI / 2 + turn];
+    },
+  };
+}
+
+/** Longest free run of a few along a winding lane. */
+function alongPath(world: World, path: Path, r: Rng, near?: THREE.Vector3): Run | null {
+  let best: Run | null = null;
+  for (let i = 0; i < 8; i++) {
+    const way = r.chance(0.5) ? 1 : -1;
+    const points = way > 0 ? path.points : [...path.points].reverse();
+    let first = r.int(points.length - 12);
+    if (near) {
+      const d = (k: number): number => Math.hypot(points[k]![0] - near.x, points[k]![1] - near.z);
+      let close = 0;
+      for (let k = 1; k < points.length; k++) if (d(k) < d(close)) close = k;
+      first = Math.max(0, close - 15);
+    }
+    const side = r.range(-0.45, 0.45) * path.half;
+    const line: [number, number][] = [];
+    for (let k = first; k < Math.min(points.length - 1, first + 87); k++) {
+      const [ax, az] = points[Math.max(0, k - 1)]!;
+      const [bx, bz] = points[k + 1]!;
+      const len = Math.hypot(bx - ax, bz - az);
+      line.push([points[k]![0] + ((bz - az) / len) * side, points[k]![1] - ((bx - ax) / len) * side]);
+    }
+    const far: number[] = [0];
+    let hit = false;
+    for (let k = 1; k < line.length && !hit; k++) {
+      const [ax, az] = line[k - 1]!;
+      const [dx, dz] = [line[k]![0] - ax, line[k]![1] - az];
+      const len = Math.hypot(dx, dz);
+      const met = world.raycast(ax, world.ground(ax, az, 3) + 0.8, az, dx / len, 0, dz / len, len + 2.6, true);
+      hit = met !== null;
+      far.push(far[k - 1]! + (met ? Math.max(0.01, met.t - 2.6) : len));
+    }
+    const length = far.at(-1)!;
+    if (length < 30 || (best && length <= best.length)) continue;
+    best = {
+      length,
+      crashes: hit,
+      at(went) {
+        let k = 1;
+        while (k < far.length - 1 && far[k]! < went) k++;
+        const [ax, az] = line[k - 1]!;
+        const [bx, bz] = line[k]!;
+        const len = Math.hypot(bx - ax, bz - az);
+        const t = (went - far[k - 1]!) / len;
+        // Turns a little before each bend, so that the corners do not show.
+        const [cx, cz] = line[Math.min(line.length - 1, k + 1)]!;
+        return [lerp(ax, bx, t), lerp(az, bz, t), Math.atan2(lerp(bx - ax, cx - bx, t * 0.5) || bx - ax, lerp(bz - az, cz - bz, t * 0.5) || bz - az)];
+      },
+    };
+  }
+  return best;
+}
+
 export class Fleeing {
   private readonly view: View;
   private readonly sound: Sound;
   private readonly world: World;
   private readonly mesh: THREE.Mesh;
   private readonly beam: BeamSource;
-  private readonly road: Road;
   private readonly police: boolean;
-  private readonly way: 1 | -1;
-  private readonly start: number;
-  private readonly lane: number;
-  private readonly length: number;
-  private readonly crashes: boolean;
+  private readonly run: Run | null;
   private readonly speed: number;
   private went = 0;
   private stopped = -1;
@@ -81,32 +173,16 @@ export class Fleeing {
   private nextSiren = 0;
   private dead = false;
 
-  constructor(view: View, sound: Sound, world: World, road: Road, kind: 'car' | 'police', r: Rng, near?: THREE.Vector3) {
+  constructor(view: View, sound: Sound, world: World, way: Road | Path, kind: Runner, r: Rng, near?: THREE.Vector3) {
     this.view = view;
     this.sound = sound;
     this.world = world;
-    this.road = road;
     this.police = kind === 'police';
-    this.speed = r.range(17, 23);
-    // Of a few possible runs, take the one with the longest free street.
-    let best = { way: 1 as 1 | -1, start: 0, lane: 0, length: -1, hit: false };
-    for (let i = 0; i < 8; i++) {
-      const way = r.chance(0.5) ? 1 : -1;
-      const here = near ? (road.vertical ? near.z : near.x) : r.range(road.from + 20, road.to - 20);
-      const start = near ? here - way * 45 : here;
-      const lane = road.at + r.range(-0.5, 0.5) * road.half;
-      const end = way > 0 ? road.to : road.from;
-      const max = Math.min(260, Math.abs(end - start) - 6);
-      if (max < 30) continue;
-      const [x, z] = road.vertical ? [lane, start] : [start, lane];
-      const hit = world.raycast(x, world.ground(x, z, 2) + 0.8, z, road.vertical ? 0 : way, 0, road.vertical ? way : 0, max, true);
-      const length = hit ? hit.t - 2.4 : max;
-      if (length > best.length) best = { way, start, lane, length, hit: hit !== null };
-    }
-    ({ way: this.way, start: this.start, lane: this.lane, length: this.length, hit: this.crashes } = { ...best });
-    this.dead = best.length < 30;
+    this.speed = kind === 'oldcar' || kind === 'lorry' ? r.range(12, 16) : r.range(17, 23);
+    this.run = 'points' in way ? alongPath(world, way, r, near) : alongRoad(world, way, r, near);
+    this.dead = !this.run;
     let g = shapes.get(kind);
-    if (!g) shapes.set(kind, (g = this.police ? bike() : car(1, true).geometry));
+    if (!g) shapes.set(kind, (g = MODELS[kind]()));
     this.mesh = new THREE.Mesh(g, material());
     this.mesh.castShadow = true;
     this.beam = { x: 0, y: 0, z: 0, dx: 0, dy: -0.06, dz: 1, color: new THREE.Color(0xffe8c8), power: 420, range: 45, angle: 0.38, soft: 0.7 };
@@ -117,13 +193,10 @@ export class Fleeing {
   }
 
   private move(): void {
-    const s = this.start + this.way * this.went;
-    const sway = Math.sin(this.went * 0.09) * 0.8 * Math.min(1, (this.length - this.went) / 15);
-    const [x, z] = this.road.vertical ? [this.lane + sway, s] : [s, this.lane + sway];
+    const [x, z, yaw] = this.run!.at(this.went);
     const y = this.world.ground(x, z, this.mesh.position.y + 1.5);
     this.mesh.position.set(x, y, z);
-    const turn = Math.cos(this.went * 0.09) * 0.07;
-    this.mesh.rotation.set(0, this.road.vertical ? (this.way > 0 ? turn : Math.PI - turn) : (this.way > 0 ? Math.PI / 2 - turn : -Math.PI / 2 + turn), this.police ? turn * -3 : 0, 'YXZ');
+    this.mesh.rotation.set(0, yaw, this.police ? Math.cos(this.went * 0.09) * -0.21 : 0, 'YXZ');
     this.beam.dx = Math.sin(this.mesh.rotation.y);
     this.beam.dz = Math.cos(this.mesh.rotation.y);
     this.beam.x = x + this.beam.dx * 2.4;
@@ -139,7 +212,7 @@ export class Fleeing {
       this.end();
       return false;
     }
-    const left = this.length - this.went;
+    const left = this.run!.length - this.went;
     this.went += this.speed * dt;
     this.move();
     const p = this.mesh.position;
@@ -164,7 +237,7 @@ export class Fleeing {
       this.sound.mg(false, fx, fy, fz);
     }
     if (left > 0 && !rammed) return true;
-    if (!this.crashes && !rammed) {
+    if (!this.run!.crashes && !rammed) {
       this.end();
       return false;
     }

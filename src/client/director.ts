@@ -2,8 +2,9 @@
 // the seed and the match clock, so all players see it at the same moment without any messages.
 
 import * as THREE from 'three/webgpu';
+import { MapId } from '../shared/config.ts';
 import { hashInt, lerp, Rng, saturate } from '../shared/math.ts';
-import type { Road, World } from '../shared/world.ts';
+import type { Path, Road, World } from '../shared/world.ts';
 import type { Sound } from './audio.ts';
 import { Fleeing } from './fleeing.ts';
 import { env } from './gfx/env.ts';
@@ -11,7 +12,7 @@ import type { Rig } from './rig.ts';
 import { settings } from './settings.ts';
 import type { View } from './view.ts';
 
-/** Distance at which things beyond the city are drawn. */
+/** Distance at which things beyond the map are drawn. */
 const FAR = 560;
 
 interface Pulse {
@@ -167,7 +168,9 @@ export class Director {
     this.sound.distant('blastfar', angle, lerp(0.85, 0.3, far / 2400), far / 340, r.range(0.75, 1.15));
   }
 
+  /** The greatest thing that happens beyond the map: a nuclear blast, or bombers over the next town. */
   private nuke(r: Rng, angle = r.range(0, 6.28)): void {
+    if (this.world.map === MapId.Village) return this.bombing(r, angle);
     const [x, z] = this.place(angle, FAR + 40);
     const delay = 6.5;
     this.view.spectacle.mushroom(x, z);
@@ -184,6 +187,29 @@ export class Director {
       this.view.effects.shockFront(eye.x, eye.z, -Math.sin(angle), -Math.cos(angle));
     });
     this.sound.distant('nuke', angle, 1.5, delay - 0.05);
+  }
+
+  /** Rows of bombs walk along the horizon and light the clouds from below. */
+  private bombing(r: Rng, angle: number): void {
+    const way = r.chance(0.5) ? 1 : -1;
+    const n = 26;
+    for (let i = 0; i < n; i++) {
+      this.wait(i * 0.24 + r.range(0, 0.2), () => {
+        const a = angle + way * (i / n - 0.5) * 0.9 + r.range(-0.03, 0.03);
+        const [x, z] = this.place(a, FAR + r.range(-20, 60));
+        const size = r.range(60, 130);
+        this.view.spectacle.glow(x, r.range(4, 18), z, size, r.range(1.4, 3), [3.8, 1.7, 0.55]);
+        this.pulse(0.3 * (size / 90), 0.5, a, [1, 0.62, 0.3]);
+        if (i % 3 === 0) this.sound.distant('blastfar', a, r.range(0.8, 1.15), 2.6, r.range(0.7, 1));
+        if (i % 4 === 0) this.wait(2.6, () => this.rig?.shake(0.16));
+      });
+    }
+    // The town burns on for a while.
+    this.wait(5, () => {
+      const [x, z] = this.place(angle, FAR + 40);
+      this.view.spectacle.glow(x, 14, z, 210, 24, [1.5, 0.52, 0.13], 0.9);
+      this.pulse(0.22, 20, angle, [1, 0.45, 0.18]);
+    });
   }
 
   private rockets(r: Rng, from = r.range(0, 6.28)): void {
@@ -210,10 +236,18 @@ export class Director {
 
   private flee(n: number, r: Rng, camera?: THREE.PerspectiveCamera): void {
     this.fleeing?.end();
-    let roads: Road[] = this.world.roads.filter((o) => o.half >= 7);
-    if (camera) roads = roads.filter((o) => Math.abs((o.vertical ? camera.position.x : camera.position.z) - o.at) < 25);
-    const road = roads[r.int(Math.max(1, roads.length))];
-    if (road) this.fleeing = new Fleeing(this.view, this.sound, this.world, road, n % 2 === 0 ? 'car' : 'police', r, camera?.position);
+    const at = camera?.position;
+    let ways: (Road | Path)[];
+    if (this.world.map === MapId.Village) {
+      ways = this.world.paths.filter((p) => p.surface === 'cobble');
+      if (at) ways = ways.filter((p) => 'points' in p && p.points.some(([x, z]) => Math.hypot(x - at.x, z - at.z) < 25));
+    } else {
+      ways = this.world.roads.filter((o) => o.half >= 7);
+      if (at) ways = ways.filter((o) => 'at' in o && Math.abs((o.vertical ? at.x : at.z) - o.at) < 25);
+    }
+    const way = ways[r.int(Math.max(1, ways.length))];
+    const [even, odd] = this.world.map === MapId.Village ? (['oldcar', 'lorry'] as const) : (['car', 'police'] as const);
+    if (way) this.fleeing = new Fleeing(this.view, this.sound, this.world, way, n % 2 === 0 ? even : odd, r, at);
   }
 
   private birds(camera: THREE.PerspectiveCamera): void {

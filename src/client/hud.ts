@@ -2,11 +2,12 @@
 
 import * as THREE from 'three/webgpu';
 import { Outcome } from '../shared/ballistics.ts';
-import { COMMAND_TANKS, MATCH_SECONDS, Mode, overtimeOf, Part, Shell, SPECS, START_SMOKE, Team, VERSUS_TARGET } from '../shared/config.ts';
+import { COMMAND_TANKS, MapId, MATCH_SECONDS, Mode, overtimeOf, Part, Shell, SPECS, START_SMOKE, Team, VERSUS_TARGET } from '../shared/config.ts';
 import { type GameEvent, SAY_LINES, type SeatInfo } from '../shared/events.ts';
 import { clamp, saturate, wrapAngle } from '../shared/math.ts';
 import { RIVER } from '../shared/city.ts';
-import type { World, Zone } from '../shared/world.ts';
+import { STREAM_LINE } from '../shared/village.ts';
+import type { Patch, World, Zone } from '../shared/world.ts';
 import type { Game } from './game.ts';
 import { env } from './gfx/env.ts';
 import { ZOOMS } from './rig.ts';
@@ -74,6 +75,8 @@ export class Hud {
   private readonly compass = el('canvas', 'compass');
   private readonly plan: HTMLCanvasElement;
   private readonly labels = new Map<string, Label>();
+  private gear = 0;
+  private gearAt = -1e9;
   private readonly labelBox = el('div', 'labels');
   private readonly feedBox = el('div', 'feed');
   private readonly sayBox = el('div', 'says');
@@ -145,11 +148,21 @@ export class Hud {
     state.append(hp);
     make('hpBar', 'bar', hp);
     make('hpText', 'num', state);
-    make('speed', 'speed', state);
     const surge = el('div', 'surge');
     state.append(surge);
     make('surge', 'bar', surge);
+    // Speed in large figures, and the throttle as four steps that light up.
+    const drive = el('div', 'drive');
+    const pace = el('div', 'pace');
+    make('speed', 'num', pace);
+    pace.append(el('span', 'unit', 'km/h'));
+    drive.append(pace);
+    const gauge = make('gauge', 'gauge', drive);
+    for (let i = 0; i < 4; i++) gauge.append(el('i'));
+    make('gear', 'gear', drive);
+    state.prepend(drive);
     this.root.append(left);
+    make('shift', 'shift');
 
     const mid = el('div', 'mid');
     make('ap', 'shell', mid);
@@ -329,7 +342,19 @@ export class Hud {
       cells.hpText!.set(String(Math.max(0, Math.ceil(own.hp))));
       cells.vignette!.style('opacity', hp < 0.3 ? (0.35 + 0.25 * Math.sin(now / 260)).toFixed(2) : '0');
       const { gear } = g.input;
-      cells.speed!.set(`${Math.round(Math.abs(own.body.v) * 3.6)} km/h · ${gear < 0 ? 'R ' : ''}${['STOP', '¼', '½', '¾', 'FULL'][Math.abs(gear)]}`);
+      const step = Math.abs(gear);
+      const name = gear ? `${gear < 0 ? 'REVERSE' : 'THROTTLE'} ${['', '¼', '½', '¾', 'FULL'][step]}` : 'STOP';
+      cells.speed!.set(String(Math.round(Math.abs(own.body.v) * 3.6)));
+      cells.gear!.set(name);
+      for (const c of [cells.gauge!, cells.gear!, cells.shift!]) c.flag('back', gear < 0);
+      for (let i = 0; i < 4; i++) cells.gauge!.flag(`g${i + 1}`, i < step);
+      // Every change also shows for a moment below the point of aim, where the player is looking.
+      if (gear !== this.gear) {
+        this.gear = gear;
+        this.gearAt = now;
+        cells.shift!.set(name);
+      }
+      cells.shift!.flag('on', now - this.gearAt < 1100);
       cells.surge!.style('transform', `scaleX(${own.body.heat.toFixed(2)})`);
       cells.surge!.style('background', own.body.hot ? '#ff4a30' : '#ffb23e');
       const p = own.body.parts;
@@ -714,6 +739,18 @@ export function scoreTable(seats: SeatInfo[], mode: Mode, score: [number, number
   return box;
 }
 
+const PLAN_COVER: Record<Patch['cover'], string> = {
+  square: 'rgba(128,124,114,.9)', yard: 'rgba(92,80,62,.85)', plough: 'rgba(66,52,38,.9)', stubble: 'rgba(96,84,48,.85)', orchard: 'rgba(48,66,40,.9)', wood: 'rgba(24,40,26,.95)', grave: 'rgba(62,66,62,.9)',
+};
+
+/** Draws in the frame of something that stands at an angle. */
+function turned(c: CanvasRenderingContext2D, at: { x: number; z: number; sin: number; cos: number }, draw: () => void): void {
+  c.save();
+  c.transform(at.cos, -at.sin, at.sin, at.cos, at.x, at.z);
+  draw();
+  c.restore();
+}
+
 /** Draws the streets and buildings once, one pixel for each half metre. */
 function drawPlan(w: World): HTMLCanvasElement {
   const cv = el('canvas');
@@ -728,8 +765,31 @@ function drawPlan(w: World): HTMLCanvasElement {
     c.fillStyle = green.includes(b.zone) ? 'rgba(48,58,44,.9)' : 'rgba(52,56,58,.9)';
     c.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
   }
+  for (const p of w.patches) {
+    c.fillStyle = PLAN_COVER[p.cover];
+    turned(c, p, () => c.fillRect(-p.hx, -p.hz, p.hx * 2, p.hz * 2));
+  }
   c.fillStyle = 'rgba(28,52,72,.95)';
-  c.fillRect(-300, RIVER.z0, 600, RIVER.z1 - RIVER.z0);
+  if (w.map === MapId.City) c.fillRect(-300, RIVER.z0, 600, RIVER.z1 - RIVER.z0);
+  c.lineCap = c.lineJoin = 'round';
+  const line = (points: readonly (readonly [number, number])[], color: string, width: number): void => {
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.beginPath();
+    points.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z)));
+    c.stroke();
+  };
+  if (w.map === MapId.Village) line(STREAM_LINE, 'rgba(36,70,98,.95)', 11);
+  for (const p of w.paths) {
+    if (p.surface === 'rail') {
+      line(p.points, 'rgba(70,66,62,.9)', 5);
+      c.setLineDash([1, 3]);
+      c.lineCap = 'butt';
+      line(p.points, 'rgba(170,164,150,.9)', 3.4);
+      c.setLineDash([]);
+      c.lineCap = 'round';
+    } else line(p.points, p.surface === 'cobble' ? 'rgba(128,124,114,.9)' : 'rgba(104,90,70,.85)', p.half * 2);
+  }
   c.fillStyle = 'rgba(122,120,112,.8)';
   for (const r of w.roads) {
     if (r.vertical) c.fillRect(r.at - r.half, r.from, r.half * 2, r.to - r.from);
@@ -739,7 +799,7 @@ function drawPlan(w: World): HTMLCanvasElement {
   for (const d of w.decks) c.fillRect(d.x0, d.z0, d.x1 - d.x0, d.z1 - d.z0);
   for (const b of w.buildings) {
     c.fillStyle = b.hollow ? 'rgba(112,96,76,.95)' : 'rgba(18,20,23,.95)';
-    c.fillRect(b.x - b.hx, b.z - b.hz, b.hx * 2, b.hz * 2);
+    turned(c, b, () => c.fillRect(-b.hx, -b.hz, b.hx * 2, b.hz * 2));
   }
   return cv;
 }
