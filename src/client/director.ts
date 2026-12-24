@@ -23,7 +23,7 @@ interface Pulse {
   angle: number;
 }
 
-export type Show = 'lightning' | 'giant' | 'nuke' | 'rockets' | 'blast' | 'flee' | 'birds';
+export type Show = 'lightning' | 'nuke' | 'rockets' | 'blast' | 'flee' | 'birds';
 
 export class Director {
   private readonly view: View;
@@ -66,7 +66,7 @@ export class Director {
     // After a long gap the missed events are left out.
     if (this.last === null || time - this.last > 3 || time < this.last - 1) this.last = time;
     if (time > this.last) {
-      this.due(1, 11, 9, (n, r) => this.lightning(r, n % 3 === 1));
+      this.due(1, 11, 9, (_, r) => this.lightning(r));
       this.due(2, 10, 5, (_, r) => this.farBlast(r));
       this.due(3, 90, 12, (n, r) => n > 0 && this.nuke(r));
       this.due(4, 29, 14, (_, r) => this.rockets(r));
@@ -117,8 +117,7 @@ export class Director {
     // Put it where the camera looks, so that it is seen.
     const e = camera.matrixWorld.elements;
     const angle = Math.atan2(-e[8]!, -e[10]!);
-    if (what === 'lightning') this.lightning(r, false, angle);
-    else if (what === 'giant') this.lightning(r, true, angle);
+    if (what === 'lightning') this.lightning(r, angle);
     else if (what === 'nuke') this.nuke(r, angle);
     else if (what === 'rockets') this.rockets(r, angle);
     else if (what === 'blast') this.farBlast(r, angle);
@@ -138,7 +137,7 @@ export class Director {
     return [Math.sin(angle) * d, Math.cos(angle) * d];
   }
 
-  private lightning(r: Rng, giant: boolean, angle = r.range(0, 6.28)): void {
+  private lightning(r: Rng, angle = r.range(0, 6.28)): void {
     const far = r.range(250, 2300);
     const power = lerp(1.5, 0.7, far / 2300);
     const blue = [0.72, 0.84, 1] as const;
@@ -149,11 +148,6 @@ export class Director {
       this.pulse(power * 1.1, 0.55, angle, blue, r.range(0.26, 0.4));
     }
     if (r.chance(0.65)) this.view.spectacle.strike(x, z, r);
-    if (giant) {
-      const a = angle + r.range(-0.3, 0.3);
-      const [gx, gz] = this.place(a, FAR - 40);
-      this.view.spectacle.showGiant(gx, gz, a + Math.PI + r.range(-0.7, 0.7), 1.2);
-    }
     const near = far < 900;
     this.sound.distant(near ? 'thunder' : 'thunderfar', angle, lerp(1.15, 0.45, far / 2300), Math.min(far / 340, 6), r.range(0.85, 1.1));
     if (near && this.rig) this.wait(far / 340, () => this.rig!.shake(0.18));

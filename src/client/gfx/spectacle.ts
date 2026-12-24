@@ -1,9 +1,9 @@
-// Big things far away: lightning, the nuclear cloud, rockets, fires beyond the city, a
-// giant that only shows in flashes, and birds. None of it touches the match.
+// Big things far away: lightning, the nuclear cloud, rockets, fires beyond the city
+// and birds. None of it touches the match.
 
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, cameraProjectionMatrix, cameraViewMatrix, exp, float, length, max, min, mix, positionGeometry, positionWorld, pow, saturate, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4,
+  abs, attribute, cameraProjectionMatrix, cameraViewMatrix, exp, float, length, max, min, mix, positionGeometry, pow, saturate, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { Rng } from '../../shared/math.ts';
 import { env } from './env.ts';
@@ -37,8 +37,6 @@ export class Spectacle {
   private readonly next = { glow: 0, streak: 0, bird: 0 };
   private readonly bolt: THREE.Mesh;
   private readonly boltBorn = uniform(-1e6);
-  private readonly giant: THREE.Mesh;
-  private giantUntil = 0;
   private readonly cloud: THREE.Mesh;
   private readonly cloudBorn = uniform(-1e6);
 
@@ -60,20 +58,6 @@ export class Spectacle {
     this.bolt = this.mesh(new THREE.BufferGeometry(), bm, 13);
     this.bolt.visible = false;
     this.group.add(this.bolt);
-
-    // The giant is darker than the clouds that light up behind it.
-    const gm = overlay(new THREE.MeshBasicNodeMaterial({ transparent: true, fog: false, depthWrite: false }));
-    const mist = texture(s.noise, positionWorld.xy.mul(0.004)).r;
-    gm.colorNode = vec3(0.006, 0.008, 0.011);
-    gm.opacityNode = saturate(env.flash.mul(1.6).sub(0.12)).mul(smoothstep(0, 75, positionWorld.y)).mul(mist.mul(0.35).add(0.7));
-    const shape = giantShape();
-    this.giant = this.mesh(shape, gm, 12);
-    // Its depth is drawn first, so that limbs do not shine through each other.
-    const solid = new THREE.MeshBasicNodeMaterial({ colorWrite: false, fog: false });
-    solid.transparent = true;
-    this.giant.add(this.mesh(shape, solid, 11.5));
-    this.giant.visible = false;
-    this.group.add(this.giant);
 
     this.cloud = this.mesh(new THREE.PlaneGeometry(2, 2), this.cloudMaterial(s), 11);
     this.cloud.visible = false;
@@ -233,13 +217,6 @@ export class Spectacle {
     this.boltBorn.value = env.time.value;
   }
 
-  showGiant(x: number, z: number, yaw: number, seconds: number): void {
-    this.giant.position.set(x, -14, z);
-    this.giant.scale.setScalar(0.78);
-    this.giant.rotation.y = yaw;
-    this.giantUntil = env.time.value + seconds;
-  }
-
   mushroom(x: number, z: number): void {
     this.cloud.position.set(x, 152, z);
     this.cloud.scale.set(215, 170, 1);
@@ -248,13 +225,12 @@ export class Spectacle {
 
   /** Shows everything for one frame while the page loads. */
   reveal(on: boolean): void {
-    this.bolt.visible = this.giant.visible = this.cloud.visible = on;
+    this.bolt.visible = this.cloud.visible = on;
   }
 
   update(): void {
     const t = env.time.value;
     this.bolt.visible = t - this.boltBorn.value < 0.5;
-    this.giant.visible = t < this.giantUntil && env.flash.value > 0.05;
     this.cloud.visible = t - this.cloudBorn.value < 46;
     const e = env.camera.value;
     this.cloud.rotation.y = Math.atan2(e.x - this.cloud.position.x, e.z - this.cloud.position.z);
@@ -263,71 +239,9 @@ export class Spectacle {
   /** Clears everything, for a new match. */
   clear(): void {
     this.boltBorn.value = this.cloudBorn.value = -1e6;
-    this.giantUntil = 0;
     for (const s of [this.glows, this.streaks, this.birds]) {
       for (let i = 0; i < s.a[0]!.count; i++) s.a[0]!.setW(i, -1e6);
       s.a[0]!.needsUpdate = true;
     }
   }
-}
-
-/** A hunched figure as tall as a tower, in the middle of a step. */
-function giantShape(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const limb = (a: [number, number, number], b: [number, number, number], r0: number, r1: number): void => {
-    const from = new THREE.Vector3(...a);
-    const to = new THREE.Vector3(...b);
-    const d = to.clone().sub(from);
-    const g = new THREE.CylinderGeometry(r1, r0, d.length(), 12, 1);
-    g.translate(0, d.length() / 2, 0);
-    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
-    g.translate(from.x, from.y, from.z);
-    parts.push(g.toNonIndexed());
-    for (const [p, r] of [[from, r0], [to, r1]] as const) {
-      const s = new THREE.IcosahedronGeometry(r, 3);
-      s.translate(p.x, p.y, p.z);
-      parts.push(s);
-    }
-  };
-  const lump = (x: number, y: number, z: number, rx: number, ry: number, rz: number, lean = 0): void => {
-    const g = new THREE.IcosahedronGeometry(1, 4);
-    g.scale(rx, ry, rz);
-    g.rotateX(lean);
-    g.translate(x, y, z);
-    parts.push(g);
-  };
-  // Legs, one ahead of the other.
-  limb([15, 116, 0], [19, 62, 26], 18, 13);
-  limb([19, 62, 26], [17, 2, 14], 13, 9);
-  limb([-15, 116, 0], [-19, 64, -14], 18, 13);
-  limb([-19, 64, -14], [-21, 8, -48], 13, 9);
-  // A heavy trunk, bent forward, with the head hanging low between the shoulders.
-  lump(0, 120, 0, 31, 21, 22);
-  lump(0, 147, 5, 29, 30, 21, 0.15);
-  lump(0, 180, 15, 40, 31, 25, 0.35);
-  lump(0, 202, 21, 33, 14, 18, 0.5);
-  limb([0, 203, 26], [0, 213, 42], 14, 11);
-  lump(0, 219, 48, 12.5, 16.5, 14.5, 0.45);
-  lump(0, 209, 54, 8.5, 9, 9, 0.3);
-  // Arms that reach below the knees.
-  for (const [s, ez, hz] of [[1, 2, 34], [-1, 34, 64]] as const) {
-    lump(s * 41, 191, 17, 17, 16, 16);
-    limb([s * 43, 188, 17], [s * 54, 132, ez], 13.5, 9.5);
-    limb([s * 54, 132, ez], [s * 49, 72, hz], 10.5, 6.5);
-    lump(s * 48, 63, hz + 3, 6.5, 12, 8, -0.2);
-    for (let i = -1; i <= 2; i++) {
-      limb([s * 48 + i * 2.8, 57, hz + 6], [s * 48 + i * 4.6, 41, hz + 13], 2.5, 1.9);
-      limb([s * 48 + i * 4.6, 41, hz + 13], [s * 48 + i * 4.2, 28, hz + 8], 1.9, 0.9);
-    }
-  }
-  const n = parts.reduce((k, g) => k + g.getAttribute('position').count, 0);
-  const pos = new Float32Array(n * 3);
-  let at = 0;
-  for (const g of parts) {
-    pos.set(g.getAttribute('position').array as Float32Array, at);
-    at += g.getAttribute('position').count * 3;
-  }
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  return out;
 }

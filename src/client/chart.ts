@@ -1,0 +1,268 @@
+// The map in the corner, drawn like a printed military map: relief, contour lines, a grid of
+// 100 metres, woods, water, roads with their edges, and houses that turn into ruins.
+
+import { RIVER } from '../shared/city.ts';
+import { MapId } from '../shared/config.ts';
+import { STREAM_LINE } from '../shared/village.ts';
+import { Kind, type Patch, Style, type World, type Zone } from '../shared/world.ts';
+
+/** Pixels for each metre, and half the side of the map in metres. */
+const SCALE = 3;
+const HALF = 300;
+/** Metres between two points of the relief, and between two contour lines. */
+const STEP = 3;
+const RISE = 1.5;
+
+const INK = '#2a241b';
+const COVER: Record<Patch['cover'], string> = {
+  square: '#b9ae97', yard: '#ab9d80', plough: '#a08d6b', stubble: '#b3a26f', orchard: '#93a072', wood: '#74895a', grave: '#a3a78c',
+};
+const GREEN: readonly Zone[] = ['H', 'P', 'p'];
+/** Large things that stand about and would be on a good map. */
+const STORES: ReadonlySet<Kind> = new Set<Kind>([Kind.Freight, Kind.Container, Kind.Tanker]);
+
+type Line = readonly (readonly [number, number])[];
+
+/** Draws in the frame of something that stands at an angle. */
+function turned(c: CanvasRenderingContext2D, at: { x: number; z: number; sin: number; cos: number }, draw: () => void): void {
+  c.save();
+  c.transform(at.cos, -at.sin, at.sin, at.cos, at.x, at.z);
+  draw();
+  c.restore();
+}
+
+export class Chart {
+  readonly canvas = document.createElement('canvas');
+  private readonly c: CanvasRenderingContext2D;
+  private readonly w: World;
+  /** State of each building as it is drawn. */
+  private readonly drawn: Uint8Array;
+
+  constructor(w: World) {
+    this.w = w;
+    this.drawn = new Uint8Array(w.buildings.length);
+    this.canvas.width = this.canvas.height = HALF * 2 * SCALE;
+    this.c = this.canvas.getContext('2d')!;
+    this.c.scale(SCALE, SCALE);
+    this.c.translate(HALF, HALF);
+    this.c.lineJoin = 'round';
+    this.land();
+    this.relief();
+    this.ways();
+    this.trees();
+    this.grid();
+    this.houses();
+  }
+
+  /** Redraws the buildings that have fallen since the last call. */
+  update(): void {
+    const now = this.w.buildingState;
+    for (let i = 0; i < this.drawn.length; i++) {
+      if (this.drawn[i] === now[i]) continue;
+      this.drawn[i] = now[i]!;
+      if (now[i]! >= 3) this.ruin(i);
+    }
+  }
+
+  private line(points: Line, color: string, width: number, dash: number[] = []): void {
+    const { c } = this;
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.lineCap = dash.length ? 'butt' : 'round';
+    c.setLineDash(dash);
+    c.beginPath();
+    points.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z)));
+    c.stroke();
+    c.setLineDash([]);
+  }
+
+  private land(): void {
+    const { c, w } = this;
+    c.fillStyle = w.map === MapId.Village ? '#a9a983' : '#b0a78f';
+    c.fillRect(-HALF, -HALF, HALF * 2, HALF * 2);
+    for (const b of w.blocks) {
+      c.fillStyle = GREEN.includes(b.zone) ? '#98a274' : '#b8ad95';
+      c.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
+    }
+    for (const p of w.patches) turned(c, p, () => {
+      c.fillStyle = COVER[p.cover];
+      c.fillRect(-p.hx, -p.hz, p.hx * 2, p.hz * 2);
+      if (p.cover !== 'plough') return;
+      // Furrows.
+      c.strokeStyle = 'rgba(70,52,30,.28)';
+      c.lineWidth = 0.5;
+      c.beginPath();
+      for (let x = -p.hx + 2; x < p.hx; x += 4) {
+        c.moveTo(x, -p.hz);
+        c.lineTo(x, p.hz);
+      }
+      c.stroke();
+    });
+    if (w.map === MapId.City) {
+      c.fillStyle = '#5f8a9c';
+      c.fillRect(-HALF, RIVER.z0, HALF * 2, RIVER.z1 - RIVER.z0);
+      for (const z of [RIVER.z0, RIVER.z1]) this.line([[-HALF, z], [HALF, z]], '#2f5566', 1);
+    } else {
+      this.line(STREAM_LINE, '#2f5566', 12);
+      this.line(STREAM_LINE, '#5f8a9c', 10);
+    }
+  }
+
+  /** Slopes are light towards the north-west and dark on the other side. Brown lines join equal heights. */
+  private relief(): void {
+    const { c, w } = this;
+    const n = (HALF * 2) / STEP + 1;
+    const h = new Float32Array(n * n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = w.terrain(i * STEP - HALF, j * STEP - HALF);
+    const shade = document.createElement('canvas');
+    shade.width = shade.height = n;
+    const s = shade.getContext('2d')!;
+    const img = s.createImageData(n, n);
+    for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) {
+      const slope = (h[j * n + i + 1]! - h[j * n + i - 1]! + h[(j + 1) * n + i]! - h[(j - 1) * n + i]!) / (STEP * 2);
+      const o = (j * n + i) * 4;
+      img.data[o] = img.data[o + 1] = img.data[o + 2] = slope > 0 ? 255 : 0;
+      img.data[o + 3] = Math.min(105, Math.abs(slope) * 420);
+    }
+    s.putImageData(img, 0, 0);
+    c.drawImage(shade, -HALF - STEP / 2, -HALF - STEP / 2, n * STEP, n * STEP);
+
+    c.strokeStyle = 'rgba(116,74,36,.6)';
+    c.lineWidth = 0.55;
+    c.beginPath();
+    const wet = (z: number): boolean => w.map === MapId.City && z > RIVER.z0 - 6 && z < RIVER.z1 + 3;
+    for (let j = 0; j < n - 1; j++) {
+      const z = j * STEP - HALF;
+      if (wet(z)) continue;
+      for (let i = 0; i < n - 1; i++) {
+        const x = i * STEP - HALF;
+        const q = [h[j * n + i]!, h[j * n + i + 1]!, h[(j + 1) * n + i + 1]!, h[(j + 1) * n + i]!] as const;
+        const top = Math.max(...q);
+        for (let l = Math.floor(Math.min(...q) / RISE) + 1; l * RISE <= top; l++) {
+          // Half a step aside, so that level ground at zero has no lines.
+          const y = l * RISE - RISE / 2;
+          const cut: [number, number][] = [];
+          const edge = (a: number, b: number, x0: number, z0: number, x1: number, z1: number): void => {
+            if (a < y === b < y) return;
+            const t = (y - a) / (b - a);
+            cut.push([x + (x0 + (x1 - x0) * t) * STEP, z + (z0 + (z1 - z0) * t) * STEP]);
+          };
+          edge(q[0], q[1], 0, 0, 1, 0);
+          edge(q[1], q[2], 1, 0, 1, 1);
+          edge(q[2], q[3], 1, 1, 0, 1);
+          edge(q[3], q[0], 0, 1, 0, 0);
+          for (let k = 0; k + 1 < cut.length; k += 2) {
+            c.moveTo(...cut[k]!);
+            c.lineTo(...cut[k + 1]!);
+          }
+        }
+      }
+    }
+    c.stroke();
+    // Shell holes.
+    for (const o of w.holes) {
+      c.strokeStyle = 'rgba(70,48,28,.7)';
+      c.lineWidth = 0.6;
+      c.beginPath();
+      c.arc(o.x, o.z, Math.max(1.2, o.r * 0.7), 0, 7);
+      c.stroke();
+    }
+  }
+
+  /** All edges first and then all surfaces, so that crossings stay open. */
+  private ways(): void {
+    const { c, w } = this;
+    const paved = w.paths.filter((p) => p.surface !== 'rail');
+    const streets: { points: Line; half: number }[] = w.roads.map((r) => ({
+      points: r.vertical ? [[r.at, r.from], [r.at, r.to]] : [[r.from, r.at], [r.to, r.at]], half: r.half,
+    }));
+    for (const p of paved) this.line(p.points, 'rgba(58,46,32,.85)', p.half * 2 + 1.4, p.surface === 'dirt' ? [5, 2] : []);
+    for (const s of streets) this.line(s.points, 'rgba(58,46,32,.85)', s.half * 2 + 1.4);
+    for (const p of paved) this.line(p.points, p.surface === 'cobble' ? '#e2d5b0' : '#cbb88c', p.half * 2);
+    for (const s of streets) this.line(s.points, '#e2d5b0', s.half * 2);
+    for (const p of w.paths) if (p.surface === 'rail') {
+      this.line(p.points, INK, 3);
+      this.line(p.points, '#e6dcc0', 1.8, [4, 4]);
+    }
+    for (const d of w.decks) {
+      c.fillStyle = '#d9cca8';
+      c.fillRect(d.x0, d.z0, d.x1 - d.x0, d.z1 - d.z0);
+      for (const x of [d.x0, d.x1]) this.line([[x, d.z0], [x, d.z1]], INK, 1);
+    }
+  }
+
+  private trees(): void {
+    const { c, w } = this;
+    for (const s of w.solids) {
+      if (s.kind === Kind.Tree) {
+        const r = Math.min(3.2, 1.3 + (s.y1 - s.y0) * 0.14);
+        c.fillStyle = 'rgba(38,52,26,.45)';
+        c.beginPath();
+        c.arc(s.x + 0.7, s.z + 0.7, r, 0, 7);
+        c.fill();
+        c.fillStyle = '#54703f';
+        c.beginPath();
+        c.arc(s.x, s.z, r, 0, 7);
+        c.fill();
+      } else if (STORES.has(s.kind)) {
+        c.fillStyle = '#7d6a55';
+        turned(c, s, () => c.fillRect(-s.hx, -s.hz, s.hx * 2, s.hz * 2));
+      }
+    }
+  }
+
+  private grid(): void {
+    for (let a = -200; a <= 200; a += 100) {
+      this.line([[a, -HALF], [a, HALF]], 'rgba(40,52,72,.42)', 0.6);
+      this.line([[-HALF, a], [HALF, a]], 'rgba(40,52,72,.42)', 0.6);
+    }
+  }
+
+  private houses(): void {
+    const { c, w } = this;
+    for (const b of w.buildings) turned(c, { ...b, x: b.x + 1.2, z: b.z + 1.2 }, () => {
+      c.fillStyle = 'rgba(30,24,16,.4)';
+      c.fillRect(-b.hx, -b.hz, b.hx * 2, b.hz * 2);
+    });
+    for (const b of w.buildings) turned(c, b, () => {
+      const holy = b.style === Style.Church || b.style === Style.Steeple;
+      // Burnt-out houses are only walls.
+      c.fillStyle = b.wear === 2 ? '#a58f78' : b.hollow ? '#8a6a4c' : holy ? '#33302c' : w.map === MapId.Village ? '#93493a' : '#6d5f56';
+      c.fillRect(-b.hx, -b.hz, b.hx * 2, b.hz * 2);
+      c.strokeStyle = INK;
+      c.lineWidth = 0.8;
+      c.strokeRect(-b.hx, -b.hz, b.hx * 2, b.hz * 2);
+      if (b.style === Style.Steeple) {
+        c.strokeStyle = '#efe6cc';
+        c.lineWidth = 1.3;
+        c.beginPath();
+        c.moveTo(0, -b.hz * 0.7);
+        c.lineTo(0, b.hz * 0.7);
+        c.moveTo(-b.hx * 0.5, -b.hz * 0.2);
+        c.lineTo(b.hx * 0.5, -b.hz * 0.2);
+        c.stroke();
+      }
+    });
+  }
+
+  /** A fallen building: pale rubble inside a broken outline. */
+  private ruin(i: number): void {
+    const { c } = this;
+    const b = this.w.buildings[i]!;
+    turned(c, b, () => {
+      c.fillStyle = '#b5a58a';
+      c.fillRect(-b.hx - 0.5, -b.hz - 0.5, b.hx * 2 + 1, b.hz * 2 + 1);
+      c.strokeStyle = 'rgba(58,40,26,.9)';
+      c.lineWidth = 0.9;
+      c.setLineDash([2.5, 2]);
+      c.strokeRect(-b.hx, -b.hz, b.hx * 2, b.hz * 2);
+      c.setLineDash([]);
+      c.fillStyle = 'rgba(58,40,26,.75)';
+      for (let k = 0; k < (b.hx * b.hz) / 4; k++) {
+        const u = Math.abs(Math.sin((i + 1) * 12.9 + k * 78.2) * 43758.5) % 1;
+        const v = Math.abs(Math.sin((i + 1) * 39.3 + k * 11.1) * 24634.6) % 1;
+        c.fillRect((u * 2 - 1) * (b.hx - 1), (v * 2 - 1) * (b.hz - 1), 1.1, 1.1);
+      }
+    });
+  }
+}

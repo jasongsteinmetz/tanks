@@ -2,12 +2,10 @@
 
 import * as THREE from 'three/webgpu';
 import { Outcome } from '../shared/ballistics.ts';
-import { COMMAND_TANKS, MapId, MATCH_SECONDS, Mode, overtimeOf, Part, Shell, SPECS, START_SMOKE, Team, VERSUS_TARGET } from '../shared/config.ts';
+import { COMMAND_TANKS, MATCH_SECONDS, Mode, overtimeOf, Part, Shell, SPECS, START_SMOKE, Team, VERSUS_TARGET } from '../shared/config.ts';
 import { type GameEvent, SAY_LINES, type SeatInfo } from '../shared/events.ts';
 import { clamp, saturate, wrapAngle } from '../shared/math.ts';
-import { RIVER } from '../shared/city.ts';
-import { STREAM_LINE } from '../shared/village.ts';
-import type { Patch, World, Zone } from '../shared/world.ts';
+import { Chart } from './chart.ts';
 import type { Game } from './game.ts';
 import { env } from './gfx/env.ts';
 import { ZOOMS } from './rig.ts';
@@ -73,7 +71,7 @@ export class Hud {
   private readonly cells: Record<string, Cell> = {};
   private readonly map = el('canvas', 'map');
   private readonly compass = el('canvas', 'compass');
-  private readonly plan: HTMLCanvasElement;
+  private readonly chart: Chart;
   private readonly labels = new Map<string, Label>();
   private gear = 0;
   private gearAt = -1e9;
@@ -192,7 +190,7 @@ export class Hud {
       this.linesBox.append(row);
     });
     ui.append(this.root);
-    this.plan = drawPlan(g.net.world);
+    this.chart = new Chart(g.net.world);
   }
 
   close(): void {
@@ -606,15 +604,29 @@ export class Hud {
     c.beginPath();
     c.arc(n / 2, n / 2, n / 2 - 2, 0, 7);
     c.clip();
-    c.fillStyle = 'rgba(8,11,14,.72)';
+    c.fillStyle = '#4a4638';
     c.fillRect(0, 0, n, n);
+    this.chart.update();
     c.translate(n / 2, n / 2);
     // Up on the map is where the player looks. World +x lies to the left when looking along +z.
     c.rotate(g.rig.yaw);
     c.scale(-k, -k);
     c.translate(-g.drawn.x, -g.drawn.z);
     c.imageSmoothingEnabled = true;
-    c.drawImage(this.plan, -300, -300, 600, 600);
+    c.drawImage(this.chart.canvas, -300, -300, 600, 600);
+    // What the player can see from here.
+    const sight = c.createRadialGradient(g.drawn.x, g.drawn.z, 6, g.drawn.x, g.drawn.z, 95);
+    sight.addColorStop(0, 'rgba(255,246,214,.4)');
+    sight.addColorStop(1, 'rgba(255,246,214,0)');
+    c.fillStyle = sight;
+    c.beginPath();
+    c.moveTo(g.drawn.x, g.drawn.z);
+    c.arc(g.drawn.x, g.drawn.z, 95, Math.PI / 2 - g.rig.yaw - 0.55, Math.PI / 2 - g.rig.yaw + 0.55);
+    c.closePath();
+    c.fill();
+    // It lies in a dark tank, so it must not outshine the street.
+    c.fillStyle = 'rgba(12,14,22,.3)';
+    c.fillRect(g.drawn.x - view * 1.5, g.drawn.z - view * 1.5, view * 3, view * 3);
     const at = (x: number, z: number, draw: () => void): void => {
       c.save();
       c.translate(x, z);
@@ -635,9 +647,12 @@ export class Hud {
       if (!net.supplies[i]) return;
       at(s.x, s.z, () => {
         c.fillStyle = s.type ? '#30e090' : '#ffa030';
-        c.fillRect(-6, -6, 12, 12);
+        c.fillRect(-7, -7, 14, 14);
+        c.strokeStyle = '#0a0d10';
+        c.lineWidth = 1.5;
+        c.strokeRect(-7, -7, 14, 14);
         c.fillStyle = '#0a0d10';
-        c.font = '700 11px sans-serif';
+        c.font = '700 12px sans-serif';
         c.textAlign = 'center';
         c.fillText(s.type ? '+' : 'A', 0, 4);
       });
@@ -646,11 +661,12 @@ export class Hud {
       if (net.sitesDown.includes(i)) return;
       const [x, z] = rim(s.x, s.z);
       at(x, z, () => {
-        c.strokeStyle = TEAM_CSS[2];
-        c.lineWidth = 3;
-        c.strokeRect(-7, -7, 14, 14);
-        c.fillStyle = 'rgba(255,74,48,.35)';
-        c.fillRect(-7, -7, 14, 14);
+        c.fillStyle = '#0a0d10';
+        c.fillRect(-10, -10, 20, 20);
+        c.fillStyle = TEAM_CSS[2]!;
+        c.fillRect(-8, -8, 16, 16);
+        c.fillStyle = '#0a0d10';
+        c.fillRect(-3, -3, 6, 6);
       });
     });
     for (const o of net.contacts) {
@@ -659,6 +675,9 @@ export class Hud {
         c.fillStyle = TEAM_CSS[o.team]!;
         c.beginPath();
         c.arc(0, 0, o.seen ? 7 : 12, 0, 7);
+        c.strokeStyle = '#0a0d10';
+        c.lineWidth = o.seen ? 3 : 5.5;
+        c.stroke();
         if (o.seen) c.fill();
         else {
           c.strokeStyle = TEAM_CSS[o.team]!;
@@ -677,34 +696,60 @@ export class Hud {
         c.stroke();
       });
     }
-    const tank = (x: number, z: number, yaw: number, color: string, big: boolean): void => {
+    /** A tank from above, with its gun where it points. */
+    const tank = (x: number, z: number, yaw: number, turret: number, color: string, big: boolean): void => {
       c.save();
       c.translate(x, z);
       c.rotate(-yaw);
-      c.scale(1 / k, 1 / k);
+      const s = (big ? 1.25 : 1) / k;
+      c.scale(s, s);
+      c.fillStyle = '#0a0d10';
+      c.fillRect(-7.5, -10, 15, 20);
       c.fillStyle = color;
+      c.fillRect(-5.5, -8, 11, 16);
+      c.fillStyle = 'rgba(10,13,16,.45)';
+      c.fillRect(-5.5, -8, 2, 16);
+      c.fillRect(3.5, -8, 2, 16);
+      c.rotate(-turret);
+      c.fillStyle = '#0a0d10';
+      c.fillRect(-2.5, 0, 5, 19);
       c.beginPath();
-      const s = big ? 11 : 9;
-      c.moveTo(0, s);
-      c.lineTo(s * 0.72, -s * 0.8);
-      c.lineTo(0, -s * 0.4);
-      c.lineTo(-s * 0.72, -s * 0.8);
-      c.closePath();
+      c.arc(0, 0, 5.2, 0, 7);
+      c.fill();
+      c.fillStyle = color;
+      c.fillRect(-1, 0, 2, 17.5);
+      c.beginPath();
+      c.arc(0, 0, 3.7, 0, 7);
       c.fill();
       c.restore();
     };
     for (const r of net.remotes.values()) {
       if (r.now.team !== net.team) continue;
       const [x, z] = rim(r.now.x, r.now.z);
-      tank(x, z, r.now.yaw, TEAM_CSS[net.team], false);
+      tank(x, z, r.now.yaw, r.now.turret, TEAM_CSS[net.team], false);
     }
-    if (net.own) tank(g.drawn.x, g.drawn.z, g.drawn.yaw, '#f4efe2', true);
+    if (net.own) tank(g.drawn.x, g.drawn.z, g.drawn.yaw, g.drawn.turret, '#f4efe2', true);
     c.restore();
-    c.strokeStyle = 'rgba(216,210,196,.28)';
-    c.lineWidth = 3;
+    c.strokeStyle = 'rgba(8,10,12,.9)';
+    c.lineWidth = 9;
     c.beginPath();
-    c.arc(n / 2, n / 2, n / 2 - 2, 0, 7);
+    c.arc(n / 2, n / 2, n / 2 - 5, 0, 7);
     c.stroke();
+    c.strokeStyle = 'rgba(216,210,196,.4)';
+    c.lineWidth = 2;
+    c.stroke();
+    // North, as on the compass.
+    const q = n / 2 - 17;
+    const nx = n / 2 - Math.sin(g.rig.yaw) * q;
+    const ny = n / 2 + Math.cos(g.rig.yaw) * q;
+    c.fillStyle = 'rgba(8,10,12,.9)';
+    c.beginPath();
+    c.arc(nx, ny, 15, 0, 7);
+    c.fill();
+    c.fillStyle = '#ffb23e';
+    c.font = '700 20px sans-serif';
+    c.textAlign = 'center';
+    c.fillText('N', nx, ny + 7);
   }
 
   private writeDebug(): void {
@@ -740,69 +785,4 @@ export function scoreTable(seats: SeatInfo[], mode: Mode, score: [number, number
     box.append(t);
   }
   return box;
-}
-
-const PLAN_COVER: Record<Patch['cover'], string> = {
-  square: 'rgba(128,124,114,.9)', yard: 'rgba(92,80,62,.85)', plough: 'rgba(66,52,38,.9)', stubble: 'rgba(96,84,48,.85)', orchard: 'rgba(48,66,40,.9)', wood: 'rgba(24,40,26,.95)', grave: 'rgba(62,66,62,.9)',
-};
-
-/** Draws in the frame of something that stands at an angle. */
-function turned(c: CanvasRenderingContext2D, at: { x: number; z: number; sin: number; cos: number }, draw: () => void): void {
-  c.save();
-  c.transform(at.cos, -at.sin, at.sin, at.cos, at.x, at.z);
-  draw();
-  c.restore();
-}
-
-/** Draws the streets and buildings once, one pixel for each half metre. */
-function drawPlan(w: World): HTMLCanvasElement {
-  const cv = el('canvas');
-  cv.width = cv.height = 1200;
-  const c = cv.getContext('2d')!;
-  c.scale(2, 2);
-  c.translate(300, 300);
-  c.fillStyle = 'rgba(40,46,48,.75)';
-  c.fillRect(-300, -300, 600, 600);
-  const green: Zone[] = ['H', 'P', 'p'];
-  for (const b of w.blocks) {
-    c.fillStyle = green.includes(b.zone) ? 'rgba(48,58,44,.9)' : 'rgba(52,56,58,.9)';
-    c.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
-  }
-  for (const p of w.patches) {
-    c.fillStyle = PLAN_COVER[p.cover];
-    turned(c, p, () => c.fillRect(-p.hx, -p.hz, p.hx * 2, p.hz * 2));
-  }
-  c.fillStyle = 'rgba(28,52,72,.95)';
-  if (w.map === MapId.City) c.fillRect(-300, RIVER.z0, 600, RIVER.z1 - RIVER.z0);
-  c.lineCap = c.lineJoin = 'round';
-  const line = (points: readonly (readonly [number, number])[], color: string, width: number): void => {
-    c.strokeStyle = color;
-    c.lineWidth = width;
-    c.beginPath();
-    points.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z)));
-    c.stroke();
-  };
-  if (w.map === MapId.Village) line(STREAM_LINE, 'rgba(36,70,98,.95)', 11);
-  for (const p of w.paths) {
-    if (p.surface === 'rail') {
-      line(p.points, 'rgba(70,66,62,.9)', 5);
-      c.setLineDash([1, 3]);
-      c.lineCap = 'butt';
-      line(p.points, 'rgba(170,164,150,.9)', 3.4);
-      c.setLineDash([]);
-      c.lineCap = 'round';
-    } else line(p.points, p.surface === 'cobble' ? 'rgba(128,124,114,.9)' : 'rgba(104,90,70,.85)', p.half * 2);
-  }
-  c.fillStyle = 'rgba(122,120,112,.8)';
-  for (const r of w.roads) {
-    if (r.vertical) c.fillRect(r.at - r.half, r.from, r.half * 2, r.to - r.from);
-    else c.fillRect(r.from, r.at - r.half, r.to - r.from, r.half * 2);
-  }
-  c.fillStyle = 'rgba(150,146,134,.85)';
-  for (const d of w.decks) c.fillRect(d.x0, d.z0, d.x1 - d.x0, d.z1 - d.z0);
-  for (const b of w.buildings) {
-    c.fillStyle = b.hollow ? 'rgba(112,96,76,.95)' : 'rgba(18,20,23,.95)';
-    turned(c, b, () => c.fillRect(-b.hx, -b.hz, b.hx * 2, b.hz * 2));
-  }
-  return cv;
 }
