@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { across, bands, readSheet, type Sheet, wallHeight } from '../src/client/templates/sheet.ts';
+import { area, boxSite, inset, plan, type Point, ShellBuilder, type Site, tidy } from '../src/client/templates/shell.ts';
+import { metres, pickStyle, STYLES, type StyleName } from '../src/client/templates/styles.ts';
+
+const dir = 'src/client/templates/svg/';
+const svg = (name: string): string => readFileSync(`${dir}${name}.svg`, 'utf8');
+const sheet = (name: string): Sheet => readSheet(svg(name));
+const layer = (): number => 0;
+const rect = (w: number, d: number): Point[] => [[0, 0], [w, 0], [w, d], [0, d]];
+
+test('every template picture exists, is used, and its measurements add up', () => {
+  const used = new Set(Object.values(STYLES).flatMap((s) => [s.facade, s.roof, s.gable]));
+  assert.deepEqual([...used].sort(), readdirSync(dir).map((f) => f.replace('.svg', '')).sort());
+  for (const s of Object.values(STYLES)) {
+    const m = sheet(s.facade);
+    assert.ok(m.bays > 0 && m.floors > 0 && m.pier > 0, s.facade);
+    assert.ok(Math.abs(m.cap + m.floors * m.floor + m.ground - m.height) < 1e-6, s.facade);
+    if (s.paints.length) assert.ok(m.paint, `${s.facade} has a colour to replace`);
+  }
+});
+
+test('pictures stand alone and only use known classes', () => {
+  const known = new Set(['glass', 'metal', 'deep', 'in', 'out', 'high', 'paint', 'ink']);
+  for (const f of readdirSync(dir)) {
+    const text = readFileSync(dir + f, 'utf8');
+    for (const m of text.matchAll(/class="([^"]*)"/g)) for (const c of m[1]!.split(' ')) assert.ok(known.has(c), `${f}: ${c}`);
+    assert.doesNotMatch(text, /<script|<image|<text|href="(?!#)/, f);
+    const ids = new Set([...text.matchAll(/ id="([^"]*)"/g)].map((m) => m[1]));
+    for (const m of text.matchAll(/(?:href="#|url\(#)([^")]*)/g)) assert.ok(ids.has(m[1]), `${f}: ${m[1]}`);
+  }
+});
+
+test('storeys fill a wall without gaps', () => {
+  const m = sheet('old-town');
+  for (const [h, n] of [[wallHeight(m, 3), 3], [11, 3], [4, 1]] as const) {
+    const b = bands(m, h, n);
+    assert.equal(b[0]!.y0, 0);
+    assert.ok(Math.abs(b.at(-1)!.y1 - h) < 1e-9);
+    for (let i = 1; i < b.length; i++) assert.equal(b[i]!.y0, b[i - 1]!.y1);
+    for (const r of b) assert.ok(r.v0 > r.v1 && r.v1 >= 0 && r.v0 <= 1 + 1e-9);
+  }
+  assert.ok(across(m, 0.8, 1).plain);
+  const wide = across(m, 14, 0);
+  assert.equal(wide.to - wide.from, 5);
+});
+
+test('tags choose sensible templates, and always the same ones', () => {
+  assert.equal(pickStyle({ building: 'house' }, 120, 'america', 1), 'clapboard-house');
+  assert.equal(pickStyle({ building: 'house' }, 120, 'mediterranean', 1), 'mediterranean');
+  assert.equal(pickStyle({ building: 'house', 'building:material': 'timber_framing' }, 120, 'europe', 1), 'half-timbered');
+  assert.equal(pickStyle({ building: 'supermarket' }, 3000, 'europe', 1), 'big-store');
+  assert.equal(pickStyle({ building: 'office', 'building:material': 'glass', 'building:levels': '40' }, 900, 'america', 1), 'glass-tower');
+  for (const building of [undefined, 'yes', 'apartments', 'retail', 'church', 'no-such-kind']) {
+    for (const region of ['america', 'europe', 'mediterranean'] as const) {
+      for (let seed = 0; seed < 20; seed++) {
+        const name = pickStyle({ building }, 20 + seed * 200, region, seed);
+        assert.ok(name in STYLES);
+        assert.equal(name, pickStyle({ building }, 20 + seed * 200, region, seed));
+      }
+    }
+  }
+  assert.equal(metres('12.5 m'), 12.5);
+  assert.ok(Math.abs(metres("40'")! - 12.192) < 1e-9);
+  assert.equal(metres('tall'), undefined);
+});
+
+const build = (site: Site) => {
+  const p = plan(site, 'europe', sheet)!;
+  const b = new ShellBuilder(sheet, layer);
+  b.add(site, p);
+  const wall = {} as never;
+  const faces = b.build(wall, null as never).flatMap((m) => {
+    const [at, normal, tone] = (['position', 'normal', 'tone'] as const).map((n) => m.geometry.getAttribute(n));
+    return Array.from({ length: at!.count / 3 }, (_, i) => {
+      const [a, q, r] = [0, 1, 2].map((k) => [at!.getX(i * 3 + k), at!.getY(i * 3 + k), at!.getZ(i * 3 + k)] as const) as [Corner, Corner, Corner];
+      const u = [q[0] - a[0], q[1] - a[1], q[2] - a[2]] as const;
+      const v = [r[0] - a[0], r[1] - a[1], r[2] - a[2]] as const;
+      // Twice the area, in the direction the corners turn. The stored normal must agree.
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]] as const;
+      assert.ok(n.every(Number.isFinite));
+      assert.ok(n[0] * normal!.getX(i * 3) + n[1] * normal!.getY(i * 3) + n[2] * normal!.getZ(i * 3) >= 0);
+      return { wall: m.material === wall, n, a, under: Math.abs(tone!.getX(i * 3) - 0.35) < 1e-4, ys: [a[1], q[1], r[1]] };
+    });
+  });
+  const ys = faces.flatMap((f) => f.ys);
+  return { p, faces, low: Math.min(...ys), high: Math.max(...ys) };
+};
+type Corner = readonly [number, number, number];
+
+test('buildings without height or storeys still get both', () => {
+  for (const style of Object.keys(STYLES) as StyleName[]) {
+    for (let seed = 0; seed < 5; seed++) {
+      const p = plan({ outline: rect(14, 11), tags: {}, seed, style }, 'europe', sheet)!;
+      assert.ok(p.storeys >= STYLES[style].storeys[0] && p.storeys <= STYLES[style].storeys[1], `${style} ${p.storeys}`);
+      assert.ok(p.eaves > 2.4);
+    }
+  }
+  const tall = plan({ outline: rect(20, 20), tags: { height: '60' }, seed: 1, style: 'stone-office' }, 'america', sheet)!;
+  assert.equal(tall.eaves, 60);
+});
+
+test('walls and roofs face outwards for either direction of the outline', () => {
+  const L: Point[] = [[0, 0], [20, 0], [20, 9], [9, 9], [9, 22], [0, 22]];
+  for (const style of ['old-town', 'mediterranean', 'brick-apartment'] as const) {
+    for (const o of [rect(10, 16), rect(16, 10), L]) {
+      for (const outline of [o, [...o].reverse()]) {
+        const { p, faces, low, high } = build({ outline, tags: { 'building:levels': '3' }, seed: 4, style });
+        // Outward walls add up to twice the ground area for each metre of height.
+        const flow = faces.filter((f) => f.wall).reduce((s, f) => s + (f.a[0] * f.n[0] + f.a[2] * f.n[2]) / 2, 0);
+        assert.ok(Math.abs(flow - 2 * Math.abs(area(o)) * (p.eaves + 1.5)) < flow * 0.001, `${style} ${flow}`);
+        const roof = faces.filter((f) => !f.wall && Math.abs(f.n[1]) > 0.3 * Math.hypot(...f.n));
+        assert.ok(roof.length > 0 && roof.every((f) => (f.under ? f.n[1] < 0 : f.n[1] > 0)), style);
+        // The roof covers all of the ground.
+        assert.ok(roof.filter((f) => !f.under).reduce((s, f) => s + f.n[1] / 2, 0) > Math.abs(area(o)) * 0.99, style);
+        assert.equal(low, -1.5);
+        assert.ok(high < p.eaves + p.rise + 0.2);
+      }
+    }
+  }
+});
+
+test('the boxes of the game keep their ridge and wall height', () => {
+  const site = boxSite({ x: 40, z: -20, hx: 7, hz: 4, angle: 0.4, eaves: 6 }, { tags: {}, seed: 2, style: 'old-town' });
+  const { p, high } = build(site);
+  assert.equal(p.eaves, 6);
+  // The ridge runs along the second side even though it is the shorter one.
+  assert.ok(Math.abs(p.rise - 7) < 0.01);
+  assert.ok(high > 12.9);
+});
+
+test('broken outlines are repaired or left out', () => {
+  assert.equal(tidy([[0, 0], [5, 0], [5, 0], [10, 0], [10, 8], [0, 8]]).length, 4);
+  assert.equal(plan({ outline: [[0, 0], [5, 0], [10, 0]], tags: {}, seed: 1 }, 'europe', sheet), null);
+  assert.equal(inset(rect(4, 10), 2.5), null);
+  assert.ok(Math.abs(area(inset(rect(4, 10), 1)!) - 16) < 1e-9);
+});

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 400" data-paint="#8f9a9c">
+<title>Corrugated gable</title>
+<defs>
+<pattern id="cor" width="25" height="60" patternUnits="userSpaceOnUse"><rect x="0" y="0" width="25" height="60" fill="#8f9a9c" class="paint metal"/><rect x="0" y="0" width="3" height="60" fill="#646c6d" class="in"/><rect x="3" y="0" width="2.5" height="60" fill="#a0a9ab" class="paint metal out"/></pattern>
+</defs>
+<rect x="0" y="0" width="1000" height="400" fill="url(#cor)"/>
+<rect x="400" y="170" width="200" height="130" fill="#4d5456" class="metal out"/>
+<rect x="408" y="180" width="184" height="8" fill="#2f3436" class="metal deep"/><rect x="408" y="196" width="184" height="8" fill="#2f3436" class="metal deep"/><rect x="408" y="212" width="184" height="8" fill="#2f3436" class="metal deep"/><rect x="408" y="228" width="184" height="8" fill="#2f3436" class="metal deep"/><rect x="408" y="244" width="184" height="8" fill="#2f3436" class="metal deep"/><rect x="408" y="260" width="184" height="8" fill="#2f3436" class="metal deep"/><rect x="408" y="276" width="184" height="8" fill="#2f3436" class="metal deep"/>
+</svg>

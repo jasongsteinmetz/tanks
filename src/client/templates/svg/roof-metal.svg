@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" data-paint="#8b9496">
+<title>Standing seam metal roof</title>
+<defs>
+
+</defs>
+<rect x="0" y="0" width="600" height="600" fill="#8b9496" class="paint metal"/>
+<rect x="22" y="0" width="3" height="600" fill="#626a6c" class="metal in"/><rect x="25" y="0" width="6" height="600" fill="#a9b1b2" class="paint metal high"/>
+<rect x="72" y="0" width="3" height="600" fill="#626a6c" class="metal in"/><rect x="75" y="0" width="6" height="600" fill="#a9b1b2" class="paint metal high"/>
+<rect x="122" y="0" width="3" height="600" fill="#626a6c" class="metal in"/><rect x="125" y="0" width="6" height="600" fill="#a9b1b2" class="paint metal high"/>
+<rect x="172" y="0" width="3" height="600" fill="#626a6c" class="metal in"/><rect x="175" y="0" width="6" height="600" fill="#a9b1b2" class="paint metal high"/>
+<rect x="222" y="0" width="3" height="600" fill="#626a6c" class="metal in"/><rect x="225" y="0" width="6" height="600" fill="#a9b1b2" class="paint metal high"/>
+<rect x="272" y="0" width="3" height="600" fill="#626a6c" class="metal in"/><rect x="275" y="0" width="6" height="600" fill="#a9b1b2" class="paint metal high"/>
+<rect x="322" y="0" width="3" height="600" fill="#626a6c" class="metal in"/><rect x="325" y="0" width="6" height="600" fill="#a9b1b2" class="paint metal high"/>
+<rect x="372" y="0" width="3" height="600" fill="#626a6c" class="metal in"/><rect x="375" y="0" width="6" height="600" fill="#a9b1b2" class="paint metal high"/>
+<rect x="422" y="0" width="3" height="600" fill="#626a6c" class="metal in"/><rect x="425" y="0" width="6" height="600" fill="#a9b1b2" class="paint metal high"/>
+<rect x="472" y="0" width="3" height="600" fill="#626a6c" class="metal in"/><rect x="475" y="0" width="6" height="600" fill="#a9b1b2" class="paint metal high"/>
+<rect x="522" y="0" width="3" height="600" fill="#626a6c" class="metal in"/><rect x="525" y="0" width="6" height="600" fill="#a9b1b2" class="paint metal high"/>
+<rect x="572" y="0" width="3" height="600" fill="#626a6c" class="metal in"/><rect x="575" y="0" width="6" height="600" fill="#a9b1b2" class="paint metal high"/>
+<rect x="0" y="298" width="600" height="3" fill="#6b7375" class="metal in"/>
+<rect x="150" y="310" width="18" height="240" fill="#6b3a1c" class="ink" opacity="0.1"/>
+<rect x="430" y="20" width="14" height="200" fill="#6b3a1c" class="ink" opacity="0.1"/>
+</svg>

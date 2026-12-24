@@ -112,6 +112,21 @@ To add a map, write its plan (`src/shared/village.ts` is an example), put it on 
 `src/shared/maps.ts`, and give it a scene in `src/client/view.ts`. The tests in
 `test/world.test.ts` then check its spawns, routes and size.
 
+### Template buildings
+
+`src/client/templates` holds ready-made building artwork for maps of real cities. It is not used by
+the three maps yet. See it with `npm run dev` at `/templates.html?view=america`, `view=europe` or
+`view=styles`, with `&light=night` for the dark.
+
+- `svg/` has 16 facades, 5 gables and 6 roof coverings. Each facade shows a small building in
+  centimetres: a cornice, storeys that repeat, and the ground floor. The `data-` numbers at its top
+  say where these begin. Class names tell the game what parts are made of: `glass` or `metal`,
+  `deep`, `in`, `out` or `high` for depth, `paint` for what takes the building's own colour, and
+  `ink` for shadows and curtains.
+- `styles.ts` picks a style from OpenStreetMap tags, and `shell.ts` builds walls and a roof on any
+  outline, or on the boxes that the maps use. Height and storeys may be missing.
+- To add a style, draw its SVG and give it a line in `STYLES`. `test/templates.test.ts` checks it.
+
 ## Measured
 
 On an ordinary desktop processor:

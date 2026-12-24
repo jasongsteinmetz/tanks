@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 700" data-paint="#cfd0c8">
+<title>Clapboard gable</title>
+<defs>
+<linearGradient id="gl" x1="0" y1="0" x2="0" y2="1" class="glass"><stop offset="0" stop-color="#5d6f7b"/><stop offset="0.35" stop-color="#33414b"/><stop offset="1" stop-color="#1b242b"/></linearGradient>
+<pattern id="cl" width="60" height="17.5" patternUnits="userSpaceOnUse"><rect x="0" y="0" width="60" height="17.5" fill="#cfd0c8" class="paint"/><rect x="0" y="0" width="60" height="2.5" fill="#9b9c96" class="in"/><rect x="0" y="12.2" width="60" height="5.2" fill="#d5d6cf" class="paint out"/></pattern>
+<g id="w0"><rect x="-3" y="-3" width="106" height="156" fill="#2a2723" class="in"/><rect x="0" y="0" width="100" height="150" fill="#f1efe8" class="in"/><rect x="6" y="6" width="88" height="66.5" fill="url(#gl)"/><rect x="6" y="77.5" width="88" height="66.5" fill="url(#gl)"/><rect x="6" y="6" width="88" height="75.9" fill="#c9c3b5" class="ink" opacity=".6"/><rect x="6" y="14" width="88" height="1.5" fill="#000" class="ink" opacity="0.25"/><rect x="6" y="23" width="88" height="1.5" fill="#000" class="ink" opacity="0.25"/><rect x="6" y="32" width="88" height="1.5" fill="#000" class="ink" opacity="0.25"/><rect x="6" y="41" width="88" height="1.5" fill="#000" class="ink" opacity="0.25"/><rect x="6" y="50" width="88" height="1.5" fill="#000" class="ink" opacity="0.25"/><rect x="6" y="59" width="88" height="1.5" fill="#000" class="ink" opacity="0.25"/><rect x="6" y="68" width="88" height="1.5" fill="#000" class="ink" opacity="0.25"/><rect x="6" y="77" width="88" height="1.5" fill="#000" class="ink" opacity="0.25"/><rect x="0" y="0" width="100" height="13.5" fill="#000" class="ink" opacity="0.45"/><rect x="0" y="0" width="6" height="150" fill="#000" class="ink" opacity="0.25"/><rect x="-8" y="150" width="116" height="9" fill="#ecebe4" class="high"/><rect x="-6" y="159" width="112" height="6" fill="#000" class="ink" opacity="0.28"/></g>
+</defs>
+<rect x="0" y="0" width="800" height="700" fill="url(#cl)"/>
+<rect x="0" y="680" width="800" height="20" fill="#ecebe4" class="high"/>
+<rect x="338" y="428" width="124" height="170" fill="#ecebe4" class="out"/><use href="#w0" x="350" y="440"/>
+</svg>
