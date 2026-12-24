@@ -223,9 +223,24 @@ function wander(m: Match, t: Tank, b: Brain): void {
   go(m, t, p.x, p.z);
 }
 
+/** How far a team mate may be from the player, in metres, before it comes back. */
+const LEASH = 75;
+
+/** Team mates in single player drive behind the player, one on each side and one in the middle. */
+function escort(m: Match, t: Tank, lead: Tank): void {
+  const place = Math.max(0, m.seats.indexOf(t.seat!) - 1);
+  const a = lead.body.yaw + Math.PI + [0.75, -0.75, 0][place % 3]!;
+  const far = place % 3 === 2 ? 27 : 19;
+  if (Math.hypot(lead.body.x - t.body.x, lead.body.z - t.body.z) < far + 9) return halt(t.brain!);
+  const p = m.nav.snap(lead.body.x + Math.sin(a) * far, lead.body.z + Math.cos(a) * far);
+  go(m, t, p.x, p.z);
+}
+
 /** Bots in player tanks head for command tanks and pick up supplies on the way. */
 function objective(m: Match, t: Tank, b: Brain): void {
-  if (b.step < b.path.length) return;
+  const lead = m.mode === Mode.Solo && t.seat !== m.lead ? m.lead?.tank : null;
+  // The player keeps moving, so the way there is looked up again and again.
+  if (b.step < b.path.length && !(lead && b.goal && Math.hypot(b.goal.x - lead.body.x, b.goal.z - lead.body.z) > 45 && t.hp > SPECS[t.body.cls]!.hp * 0.45)) return;
   const low = t.hp < SPECS[t.body.cls]!.hp * 0.45 || t.body.parts !== 0;
   const dry = t.arms.ap < 6;
   if (low || dry) {
@@ -241,6 +256,7 @@ function objective(m: Match, t: Tank, b: Brain): void {
     });
     if (best) return go(m, t, (best as Point).x, (best as Point).z);
   }
+  if (lead) return escort(m, t, lead);
   let boss: Tank | null = null;
   let bossD = Infinity;
   for (const o of m.tanks) {
@@ -285,6 +301,10 @@ function think(m: Match, t: Tank, b: Brain): void {
     retreat(m, t, b, target);
   }
   if (t.hp > b.hpMark) b.hpMark = t.hp;
+
+  // A team mate does not chase an enemy so far that the player is left alone.
+  const lead = m.mode === Mode.Solo && t.seat && t.seat !== m.lead ? m.lead?.tank : null;
+  if (lead && !b.visible && b.mood !== 'withdraw' && Math.hypot(lead.body.x - me.x, lead.body.z - me.z) > LEASH) setMood(m, b, 'patrol');
 
   switch (b.mood) {
     case 'fight': {

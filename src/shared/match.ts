@@ -159,6 +159,11 @@ export class Match {
 
   // ---- players ----
 
+  /** The first seat. In single player it is the player's, and computer-controlled team mates follow it. */
+  get lead(): Seat | undefined {
+    return this.seats[0];
+  }
+
   addSeat(id: number, name: string, team: Team, human: boolean): Seat {
     const seat: Seat = {
       id, name, team, human, connected: human, away: 0, tank: null, respawn: 0, queue: [], credit: 4, lastSeq: 0, seen: 0, starve: 0,
@@ -383,7 +388,7 @@ export class Match {
   private stepSeat(seat: Seat): void {
     if (!seat.tank) {
       seat.respawn -= DT;
-      if (seat.respawn <= 0 && this.mode !== Mode.Solo) {
+      if (seat.respawn <= 0 && !(this.mode === Mode.Solo && seat === this.lead)) {
         this.spawnSeat(seat);
         this.seatsDirty = true;
       }
@@ -848,7 +853,9 @@ export class Match {
       t.seat.deaths++;
       t.seat.tank = null;
       t.seat.respawn = RESPAWN_SECONDS;
-      if (this.mode === Mode.Solo) this.finish(Team.Machines, 'Your tank was destroyed');
+      if (this.mode === Mode.Solo) {
+        if (t.seat === this.lead) this.finish(Team.Machines, 'Your tank was destroyed');
+      }
       else if (this.mode === Mode.Versus && this.sudden && t.lastTeam !== Team.Machines && t.lastTeam !== t.team) this.finish(t.lastTeam, 'Decided by the last kill');
     }
     if (t.site >= 0) this.commandDown(t);

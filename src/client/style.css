@@ -115,7 +115,20 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .hud .bar { height: 100%; width: 100%; transform-origin: left; background: var(--ink); }
 .hud .parts { color: var(--hot); font-size: 14px; min-height: 1.2em; white-space: nowrap; }
 .hud .parts.good { color: var(--good); }
-.hud .speed { color: var(--dim); }
+.hud .drive { width: 176px; margin-bottom: 2px; }
+.hud .pace { display: flex; align-items: baseline; gap: 7px; text-shadow: 0 2px 6px #000; }
+.hud .pace .num { font-size: 46px; line-height: .95; min-width: 1.1em; text-align: right; }
+.hud .pace .unit { color: var(--ink); font-size: 17px; }
+.hud .gauge { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 6px 0 4px; }
+.hud .gauge i { height: 14px; background: rgba(0, 0, 0, .6); box-shadow: inset 0 0 0 1px rgba(233, 227, 214, .45); }
+.hud .g1 i:nth-child(-n+1), .hud .g2 i:nth-child(-n+2), .hud .g3 i:nth-child(-n+3), .hud .g4 i:nth-child(-n+4) { background: var(--warm); box-shadow: none; }
+.hud .back.g1 i:nth-child(-n+1), .hud .back.g2 i:nth-child(-n+2), .hud .back.g3 i:nth-child(-n+3), .hud .back.g4 i:nth-child(-n+4) { background: #4fb0ff; }
+.hud .gear, .hud .shift { color: var(--warm); font-weight: 700; letter-spacing: .04em; text-shadow: 0 2px 6px #000; }
+.hud .gear { font-size: 18px; }
+.hud .gear.back, .hud .shift.back { color: #4fb0ff; }
+.hud .shift { position: absolute; left: 50%; top: 69%; transform: translateX(-50%); font-size: 26px; white-space: nowrap; opacity: 0; transition: opacity .25s; }
+.hud .shift.on { opacity: 1; transition: none; }
+.hud.dead .shift { display: none; }
 .hud .mid { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; align-items: stretch; white-space: pre; }
 .hud .shell { background: rgba(9, 12, 15, .55); border-bottom: 3px solid transparent; padding: 8px 14px; font-size: 17px; font-variant-numeric: tabular-nums; }
 .hud .shell.small { font-size: 14px; color: var(--dim); display: grid; align-content: center; gap: 4px; }
@@ -129,7 +142,7 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .hud .feed div { background: rgba(9, 12, 15, .5); padding: 4px 10px; }
 .hud .feed i { font-style: normal; color: var(--dim); }
 .hud .feed i.rack { color: var(--hot); }
-.hud .says { position: absolute; left: 24px; bottom: 170px; display: grid; gap: 5px; justify-items: start; }
+.hud .says { position: absolute; left: 24px; bottom: 214px; display: grid; gap: 5px; justify-items: start; }
 .hud .says div { background: rgba(9, 12, 15, .55); padding: 5px 11px; }
 .hud .lines { position: absolute; left: 24px; top: 34%; display: grid; background: var(--glass); border: 1px solid var(--line); padding: 10px 16px; gap: 7px; font-size: 17px; }
 .hud .lines b { color: var(--warm); display: inline-block; width: 1.4em; }
@@ -202,10 +215,10 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 }
 /* Too narrow for one row: the shells move above the hull. */
 @media (max-width: 960px) {
-  .hud .mid { left: 24px; bottom: 124px; transform: none; gap: 5px; }
-  .hud .says { bottom: 178px; }
+  .hud .mid { left: 24px; bottom: 196px; transform: none; gap: 5px; }
+  .hud .says { bottom: 250px; }
   .hud .left { bottom: 16px; }
-  .hud .hint { bottom: 186px; font-size: 15px; }
+  .hud .hint { left: 320px; right: 196px; bottom: 44px; transform: none; white-space: normal; font-size: 15px; }
   .keys { grid-template-columns: auto 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {

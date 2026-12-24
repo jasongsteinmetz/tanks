@@ -150,7 +150,7 @@ export class Menu {
       h('h1', {}, 'TANKS'),
       h('p', {}, MAPS[settings.map]!.story),
       h('div', { class: 'stack' },
-        this.button('Single player', this.act.solo, 'big'), this.maps(), this.levels(),
+        this.button('Single player', this.act.solo, 'big'), this.maps(), this.levels(), this.mates(),
         this.button('Join a lobby', () => this.show('name'), 'big')),
       this.extras());
   }
@@ -270,7 +270,7 @@ export class Menu {
       h('p', {}, `${e.reason}. ${mode === Mode.Versus ? `${score[0]} to ${score[1]}` : `${destroyed} of 5 command tanks`} in ${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}.`),
       scoreTable(e.seats, mode, score, you),
       solo && this.maps(),
-      solo && this.levels(),
+      solo && this.levels(), solo && this.mates(),
       h('div', { class: 'row' },
         solo ? this.button('Play again', this.act.restart, 'main big') : this.button('Back to the lobby', () => {
           this.act.quit();
@@ -299,6 +299,14 @@ export class Menu {
       change({ level: i as Level });
       this.draw(true);
     }, settings.level === i ? 'on' : '')));
+  }
+
+  /** Team mates in the next single-player match. */
+  private mates(): HTMLElement {
+    return h('div', { class: 'choice levels', role: 'group', 'aria-label': 'AI team mates in single player' }, ...['No team', '1 AI mate', '2 AI mates', '3 AI mates'].map((name, i) => this.button(name, () => {
+      change({ mates: i });
+      this.draw(true);
+    }, settings.mates === i ? 'on' : '')));
   }
 
   private controls(): HTMLElement {

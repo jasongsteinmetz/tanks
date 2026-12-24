@@ -208,11 +208,19 @@ function viewOf(t: Tank): TankView {
   };
 }
 
+const NAMES = ['Anvil', 'Badger', 'Cinder', 'Dozer', 'Ember', 'Flint', 'Grizzly', 'Hammer'];
+/** Most team mates in single player. */
+export const MAX_MATES = 3;
+
+/** Adds computer-controlled team mates to a single-player match. */
+export function addMates(m: Match, count: number): void {
+  for (let i = 0; i < Math.min(count, MAX_MATES); i++) m.addSeat(i + 2, `${NAMES[i]!} (AI)`, Team.A, false);
+}
+
 /** Fills the empty places in a versus match with computer-controlled tanks. */
 export function fillTeams(m: Match, perTeam: number, nextId: () => number): void {
-  const names = ['Anvil', 'Badger', 'Cinder', 'Dozer', 'Ember', 'Flint', 'Grizzly', 'Hammer'];
   let n = 0;
   for (const team of [Team.A, Team.B]) {
-    while (m.seats.filter((s) => s.team === team).length < perTeam) m.addSeat(nextId(), `${names[n++ % names.length]!} (AI)`, team, false);
+    while (m.seats.filter((s) => s.team === team).length < perTeam) m.addSeat(nextId(), `${NAMES[n++ % NAMES.length]!} (AI)`, team, false);
   }
 }

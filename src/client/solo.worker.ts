@@ -4,7 +4,7 @@ import { DT, Mode, Team } from '../shared/config.ts';
 import type { Seat } from '../shared/match.ts';
 import { type ClientMessage, decodeInput } from '../shared/protocol.ts';
 import { applyScene } from '../shared/scenes.ts';
-import { Session } from '../shared/session.ts';
+import { addMates, Session } from '../shared/session.ts';
 import type { WorkerCommand } from './workerlink.ts';
 
 const post = (data: string | ArrayBuffer): void => (self as unknown as { postMessage: (d: unknown) => void }).postMessage(data);
@@ -25,6 +25,7 @@ self.onmessage = (e: MessageEvent<ArrayBuffer | ClientMessage | WorkerCommand>) 
     case 'begin':
       session = new Session({ seed: msg.seed, map: msg.map, mode: Mode.Solo, level: msg.level });
       seat = session.match.addSeat(1, msg.name, Team.A, true);
+      addMates(session.match, msg.mates);
       session.watch(seat, post);
       due = performance.now();
       loop();

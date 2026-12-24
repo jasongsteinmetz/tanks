@@ -8,6 +8,8 @@ export interface Settings {
   quality: Quality;
   /** Difficulty of single player. */
   level: Level;
+  /** Computer-controlled team mates in single player, 0 to 3. */
+  mates: number;
   /** Map of single player and of new lobbies. */
   map: MapId;
   /** Lower the resolution by itself when frames take too long. */
@@ -21,7 +23,7 @@ export interface Settings {
 }
 
 const KEY = 'tanks.settings';
-const defaults: Settings = { name: '', quality: 2, level: Level.Normal, map: MapId.City, auto: true, volume: 0.8, music: 0.6, sensitivity: 1, invert: false, shake: 1, calmFlashes: false };
+const defaults: Settings = { name: '', quality: 2, level: Level.Normal, mates: 0, map: MapId.City, auto: true, volume: 0.8, music: 0.6, sensitivity: 1, invert: false, shake: 1, calmFlashes: false };
 
 function read(): Settings {
   try {
