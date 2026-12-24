@@ -1,5 +1,6 @@
 // Plays an online match in several real Chrome pages, driven automatically, and compares what they saw.
 // Usage: node tools/match.mjs [--players=8] [--mode=versus|coop] [--seconds=60] [--rounds=1] [--query=delay=75&jitter=10&loss=1] [--late] [--drop] [--win] [--draw=0]
+// With --url=https://the-site the pages play on a running server. Matches then last their full time.
 import { mkdirSync } from 'node:fs';
 import { rmSync } from 'node:fs';
 import { chromium } from 'playwright-core';
@@ -16,18 +17,20 @@ const extra = flag('query', '');
 const draw = Number(flag('draw', 0));
 const late = args.includes('--late');
 const drop = args.includes('--drop');
-const win = args.includes('--win');
+const site = flag('url', '').replace(/\/$/, '');
+const win = args.includes('--win') && !site;
 mkdirSync('shots', { recursive: true });
 
 const logs = [];
 // A build of its own, so that editing files meanwhile does not reload the pages.
 const root = `dist/test-${process.pid}`;
-await build({ logLevel: 'error', build: { outDir: root } });
-const server = await serve({ port: 0, host: '127.0.0.1', root, matchSeconds: seconds, seed: Number(flag('seed', 7)), log: (t) => logs.push(t) });
+if (!site) await build({ logLevel: 'error', build: { outDir: root } });
+const server = site ? null : await serve({ port: 0, host: '127.0.0.1', root, matchSeconds: seconds, seed: Number(flag('seed', 7)), log: (t) => logs.push(t) });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--ignore-gpu-blocklist', '--mute-audio', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] });
 let bad = 0;
 const fail = (t) => { bad++; console.log(`FAIL ${t}`); };
-const url = `http://127.0.0.1:${server.port}/?debug&nopanel&gl&q=0&auto&${extra}`;
+const base = site || `http://127.0.0.1:${server.port}`;
+const url = `${base}/?debug&nopanel&gl&q=0&auto&${extra}`;
 
 async function open(i, hash = '') {
   const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
@@ -147,8 +150,8 @@ try {
     for (const [i, s] of all.entries()) for (const k of ['over', 'score', 'destroyed', 'sites', 'wrecks', 'broken', 'buildings']) {
       if (JSON.stringify(s[k]) !== JSON.stringify(all[0][k])) fail(`page ${i} saw another ${k}: ${JSON.stringify(s[k])} instead of ${JSON.stringify(all[0][k])} (${s.count} and ${all[0].count} broken things)`);
     }
-    const health = await (await fetch(`http://127.0.0.1:${server.port}/healthz`)).json();
-    console.log('  server', JSON.stringify(health), `busiest second used ${peak.toFixed(0)}% of a core`);
+    const health = await (await fetch(`${base}/healthz`)).json();
+    console.log('  server', JSON.stringify(health), site ? '' : `busiest second used ${peak.toFixed(0)}% of a core`);
     await Promise.all(pages.map(async (p) => {
       await p.waitForFunction(() => window.tanks.menu.showing === 'end', null, { timeout: 15000 });
       await p.getByRole('button', { name: 'Back to the lobby' }).click();
@@ -160,7 +163,7 @@ try {
 }
 if (logs.some((l) => /failed|error/i.test(l))) fail(`server: ${logs.filter((l) => /failed|error/i.test(l)).join('\n')}`);
 await browser.close();
-await server.close();
+await server?.close();
 rmSync(root, { recursive: true, force: true });
 console.log(bad ? `${bad} problems` : 'all pages agree, no errors', took());
 process.exit(bad ? 1 : 0);
