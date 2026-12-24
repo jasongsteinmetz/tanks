@@ -268,7 +268,7 @@ export class Hub {
         if (room) return;
         if (!c.creates.take() || this.rooms.size >= MAX_ROOMS) return this.tell(c, { t: 'error', text: 'Too many lobbies right now. Try again in a moment.' });
         const mode = msg.mode === Mode.Versus ? Mode.Versus : Mode.Coop;
-        const made: Room = { code: this.newCode(), mode, map: mapOf(msg.map), private: msg.private === true, host: c, members: [], seed: this.newSeed(), session: null };
+        const made: Room = { code: this.newCode(), mode, map: mapOf(msg.map), private: msg.private !== false, host: c, members: [], seed: this.newSeed(), session: null };
         this.rooms.set(made.code, made);
         return this.enter(c, made);
       }
