@@ -11,7 +11,7 @@ export const heading = (dx: number, dz: number): number => Math.round(Math.atan2
 /** Kinds of trees, lowest four bits of the look of a tree. */
 export const Wood = { Linden: 0, Apple: 1, Spruce: 2, Poplar: 3, Burnt: 4 } as const;
 /** Looks of things that come in several forms. */
-export const Look = { GardenWall: 0, StoneWall: 1, Ruin: 2, Rails: 0, Pickets: 1, Graves: 2, Fountain: 0, Memorial: 1, Well: 2 } as const;
+export const Look = { GardenWall: 0, StoneWall: 1, Ruin: 2, Rails: 0, Pickets: 1, Graves: 2, Posts: 3, Fountain: 0, Memorial: 1, Well: 2 } as const;
 /** The look is kept in the top bits of a solid's variant. */
 export const lookOf = (s: Solid): number => s.variant >> 12;
 
@@ -32,10 +32,12 @@ export interface Lot {
   hollow: boolean;
   /** Landmarks always stand at the start. */
   keep: boolean;
+  /** Number of a house that is drawn after the real one, or 0. The war has spared those. */
+  look: number;
 }
 
 export function lot(style: Style, x: number, z: number, hx: number, hz: number, yaw: number, front: 0 | 1, eaves: number, opt: Partial<Lot> = {}): Lot {
-  return { style, x: snap(x), z: snap(z), hx: snap(hx), hz: snap(hz), yaw, sin: Math.sin(yaw), cos: Math.cos(yaw), front, eaves, rise: hx * 1.15, hollow: false, keep: false, ...opt };
+  return { style, x: snap(x), z: snap(z), hx: snap(hx), hz: snap(hz), yaw, sin: Math.sin(yaw), cos: Math.cos(yaw), front, eaves, rise: hx * 1.15, hollow: false, keep: false, look: 0, ...opt };
 }
 
 export abstract class LotLayout extends Layout {
@@ -49,6 +51,10 @@ export abstract class LotLayout extends Layout {
   protected lot(l: Lot): void {
     const r = this.rng;
     const roll = r.next();
+    if (l.look) {
+      this.building(l, 0);
+      return;
+    }
     if (!l.keep && roll < 0.1) return this.rubble(l);
     const wear = l.keep || !l.hollow ? (roll < 0.6 ? 0 : 1) : roll < 0.29 ? 2 : roll < 0.58 ? 1 : 0;
     this.building(l, wear);
@@ -60,7 +66,7 @@ export abstract class LotLayout extends Layout {
     const y = this.lowest(l.x, l.z, l.hx, l.hz, l.sin, l.cos);
     const b: Building = {
       id: w.buildings.length, style: l.style, x: l.x, z: l.z, hx: l.hx, hz: l.hz, yaw: l.yaw, sin: l.sin, cos: l.cos, y, h: l.eaves + l.rise, eaves: l.eaves, wear,
-      hollow: l.hollow, first: w.solids.length, count: 0, front: l.front, seed: this.rng.int(1 << 30), mound: w.mounds.length,
+      hollow: l.hollow, first: w.solids.length, count: 0, front: l.front, look: l.look, seed: this.rng.int(1 << 30), mound: w.mounds.length,
     };
     w.buildings.push(b);
     const local = (kind: Kind, a: number, c: number, hx: number, hz: number, h: number, y0: number): Solid => this.add(kind, l.x + a * l.cos + c * l.sin, l.z - a * l.sin + c * l.cos, hx, hz, h, { yaw: l.yaw, y0, building: b.id });

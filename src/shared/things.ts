@@ -131,6 +131,8 @@ export interface Building {
   count: number;
   /** Side with the shop front: 0 +z, 1 +x, 2 -z, 3 -x. */
   front: number;
+  /** Number of a house that is drawn after a real one, or 0. */
+  look?: number;
   seed: number;
   /** Mound that appears after it collapses, or -1. */
   mound: number;

@@ -2,10 +2,11 @@
 // the village draws them. The gate towers, the town wall and the rows beyond the map are its own.
 
 import { hashInt, Rng, smoothstep } from '../../shared/math.ts';
-import { below, GATE, GATES, slopeAt, WALL } from '../../shared/rothenburg.ts';
+import { ARCH, below, type Gate, GATES, slopeAt, WALL } from '../../shared/rothenburg.ts';
 import { type Building, type Solid, Style, type World } from '../../shared/world.ts';
 import { NAMES } from './boards.ts';
 import type { FaceBins } from './facade.ts';
+import { buildTower } from './fine.ts';
 import { buildHouse, corners, type Front, Mason, type V3, wallFrame } from './houses.ts';
 import { Move } from './pieces.ts';
 import { Wall } from './timber.ts';
@@ -47,10 +48,11 @@ export class Town extends Village {
   }
 
   /** Tower over a street: two legs, a round arch, and a tall shaft with a steep roof. */
-  private gate(f: FaceBins, g: (typeof GATES)[number]): void {
+  private gate(f: FaceBins, g: Gate): void {
     const m = new Mason(f, { x: g.x, y: this.world.plan.height(g.x, g.z), z: g.z, sin: Math.sin(g.yaw), cos: Math.cos(g.yaw) }, 0.35, new Rng(hashInt(Math.round(g.x), 1204)));
     const id = this.rubbleEntry;
-    const { half, deep, open, arch } = GATE;
+    const { half, deep, open } = g;
+    const arch = ARCH;
     const spring = arch - 1.9;
     for (const s of [-1, 1]) m.box(id, s > 0 ? open : -half, s > 0 ? half : -open, -1.5, spring, -deep, deep, Wall.Ashlar);
     // The arch, in wedges that share their edges.
@@ -63,6 +65,10 @@ export class Town extends Village {
       m.block(id, [z(a, deep), z(b, deep), z(b, deep, top), z(a, deep, top)], [z(a, -deep), z(b, -deep), z(b, -deep, top), z(a, -deep, top)], [Wall.Ashlar, Wall.Ashlar, Wall.Ashlar], [a[0], a[1], b[0], b[1], b[0], top, a[0], top]);
     }
     for (const s of [-1, 1]) m.box(id, s > 0 ? open : -half, s > 0 ? half : -open, spring, top, -deep, deep, Wall.Ashlar);
+    if (g.look) {
+      this.shine(buildTower(f, this.trim, id, g, this.world.plan.height(g.x, g.z)).lamps, 0, -1, id);
+      return;
+    }
     // The shaft is a little narrower than its foot.
     const [w, d] = [half - 0.9, deep - 0.25];
     m.box(id, -half - 0.12, half + 0.12, top, top + 0.4, -deep - 0.12, deep + 0.12, Wall.Ashlar);

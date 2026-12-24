@@ -23,7 +23,7 @@ import { Town } from './gfx/town.ts';
 import { Village } from './gfx/village.ts';
 
 /** What draws each map. */
-const SCENES = { [MapId.City]: City, [MapId.Village]: Village, [MapId.Desert]: Desert, [MapId.Rothenburg]: Town } as const;
+const SCENES = { [MapId.City]: City, [MapId.Village]: Village, [MapId.Desert]: Desert, [MapId.Rothenburg]: Town, [MapId.RothenburgDusk]: Town } as const;
 
 export class View {
   readonly stage: Stage;

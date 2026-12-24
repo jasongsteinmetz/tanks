@@ -2,7 +2,7 @@
 // 100 metres, woods, water, roads with their edges, and houses that turn into ruins.
 
 import { RIVER } from '../shared/city.ts';
-import { MapId } from '../shared/config.ts';
+import { MapId, oldTown } from '../shared/config.ts';
 import { lookOf } from '../shared/lots.ts';
 import { STREAM_LINE } from '../shared/village.ts';
 import { Kind, type Patch, Style, type World, type Zone } from '../shared/world.ts';
@@ -87,7 +87,7 @@ export class Chart {
 
   private land(): void {
     const { c, w } = this;
-    c.fillStyle = w.map === MapId.Village || w.map === MapId.Rothenburg ? '#a9a983' : w.map === MapId.Desert ? '#cdb588' : '#b0a78f';
+    c.fillStyle = w.map === MapId.Village || oldTown(w.map) ? '#a9a983' : w.map === MapId.Desert ? '#cdb588' : '#b0a78f';
     c.fillRect(-this.half, -this.half, this.half * 2, this.half * 2);
     for (const b of w.blocks) {
       c.fillStyle = GREEN.includes(b.zone) ? '#98a274' : '#b8ad95';
@@ -222,7 +222,7 @@ export class Chart {
         c.fill();
       } else if (STORES.has(s.kind)) {
         // The town wall is thin, but it matters more than anything else that stands there.
-        const wall = w.map === MapId.Rothenburg;
+        const wall = oldTown(w.map);
         c.fillStyle = wall ? '#3a2d22' : '#7d6a55';
         turned(c, s, () => c.fillRect(-s.hx - (wall ? 0.6 : 0), -s.hz, s.hx * 2 + (wall ? 1.2 : 0), s.hz * 2));
       }
@@ -242,7 +242,7 @@ export class Chart {
       c.fillStyle = 'rgba(30,24,16,.4)';
       c.fillRect(-b.hx, -b.hz, b.hx * 2, b.hz * 2);
     });
-    const old = w.map === MapId.Village || w.map === MapId.Rothenburg;
+    const old = w.map === MapId.Village || oldTown(w.map);
     for (const b of w.buildings) turned(c, b, () => {
       const holy = b.style === Style.Church || b.style === Style.Steeple;
       // Burnt-out houses are only walls.
@@ -275,7 +275,7 @@ export class Chart {
       }
     });
     // Gate towers stand over their streets, under a roof with four sides.
-    if (w.map === MapId.Rothenburg) for (const s of w.solids) if (s.kind === Kind.Pillar && lookOf(s) === 1) turned(c, s, () => {
+    if (oldTown(w.map)) for (const s of w.solids) if (s.kind === Kind.Pillar && lookOf(s) === 1) turned(c, s, () => {
       c.fillStyle = '#6b3428';
       c.strokeStyle = INK;
       c.lineWidth = 0.9;

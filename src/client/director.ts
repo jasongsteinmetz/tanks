@@ -2,7 +2,7 @@
 // the seed and the match clock, so all players see it at the same moment without any messages.
 
 import * as THREE from 'three/webgpu';
-import { MapId } from '../shared/config.ts';
+import { MapId, oldTown } from '../shared/config.ts';
 import { hashInt, lerp, Rng, saturate } from '../shared/math.ts';
 import type { Path, Road, World } from '../shared/world.ts';
 import type { Sound } from './audio.ts';
@@ -241,7 +241,7 @@ export class Director {
       if (at) ways = ways.filter((o) => 'at' in o && Math.abs((o.vertical ? at.x : at.z) - o.at) < 25);
     }
     const way = ways[r.int(Math.max(1, ways.length))];
-    const [even, odd] = this.world.map === MapId.Village || this.world.map === MapId.Rothenburg ? (['oldcar', 'lorry'] as const) : this.world.map === MapId.Desert ? (['car', 'truck'] as const) : (['car', 'police'] as const);
+    const [even, odd] = this.world.map === MapId.Village || oldTown(this.world.map) ? (['oldcar', 'lorry'] as const) : this.world.map === MapId.Desert ? (['car', 'truck'] as const) : (['car', 'police'] as const);
     if (way) this.fleeing = new Fleeing(this.view, this.sound, this.world, way, n % 2 === 0 ? even : odd, r, at);
   }
 

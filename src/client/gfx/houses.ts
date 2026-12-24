@@ -1,7 +1,7 @@
 // Shapes of the village: houses with steep roofs, barns, the church and its tower. Every wall
 // and roof comes in chunks that belong to a breakable part of the match and fly off with it.
 
-import { MapId } from '../../shared/config.ts';
+import { MapId, oldTown } from '../../shared/config.ts';
 import { hashInt, Rng, smoothstep } from '../../shared/math.ts';
 import { type Building, Kind, type Solid, Style, type World } from '../../shared/world.ts';
 import type { FaceBins } from './facade.ts';
@@ -320,7 +320,7 @@ export function corners(wall: ReturnType<typeof wallFrame>, u0: number, u1: numb
 
 function coats(b: Building, r: Rng, storeys: number, map: MapId): { upper: number; lower: number } {
   switch (b.style) {
-    case Style.Hall: return { upper: map === MapId.Rothenburg ? Wall.Stone : Wall.Frame, lower: Wall.Ashlar };
+    case Style.Hall: return { upper: oldTown(map) ? Wall.Stone : Wall.Frame, lower: Wall.Ashlar };
     case Style.Inn: return { upper: Wall.Frame, lower: Wall.Stone };
     case Style.Mill: return { upper: Wall.Frame, lower: Wall.Stone };
     case Style.Halt: return { upper: Wall.Brick, lower: Wall.Brick };
@@ -345,7 +345,7 @@ function slope(b: Building, span: number, side: number, t: number, z: number, li
   return [side * x, b.h - (rise * Math.min(x, span)) / span - past * (rise / span) * 0.5 - sag + lift, z];
 }
 
-function roof(m: Mason, w: World, b: Building, r: Rng, soot: number, jut: number, wall: number, entry: number): void {
+export function roof(m: Mason, w: World, b: Building, r: Rng, soot: number, jut: number, wall: number, entry: number, cover?: number): void {
   const wreck = b.wear === 2;
   const span = b.hx + jut;
   const rise = b.h - b.eaves;
@@ -353,7 +353,7 @@ function roof(m: Mason, w: World, b: Building, r: Rng, soot: number, jut: number
   const over = 0.38;
   const { f } = m;
   const loft = (z: number): number => (b.hollow && !wreck ? b.first + b.count - (z < 0 ? 2 : 1) : entry);
-  const tiles = b.style === Style.Hall || b.style === Style.Mill ? Wall.Slate : Wall.Tiles;
+  const tiles = cover ?? (b.style === Style.Hall || b.style === Style.Mill ? Wall.Slate : Wall.Tiles);
   const length = Math.hypot(span + 0.5, rise);
   const cols = Math.max(3, Math.round((end * 2 + over * 2) / (m.lean ? 2.6 : 1.6)));
   const rows = b.h - b.eaves > 7 && !m.lean ? 4 : 3;
@@ -368,7 +368,7 @@ function roof(m: Mason, w: World, b: Building, r: Rng, soot: number, jut: number
           const t1 = (j + 1) / rows;
           const mid = (z(i) + z(i + 1)) / 2;
           if (hurt && side === hurt.side && Math.hypot(mid - hurt.z, ((t0 + t1) / 2 - hurt.t) * length) < hurt.r) continue;
-          if (r.chance(b.wear === 1 ? 0.035 : 0.004)) continue;
+          if (cover === undefined && r.chance(b.wear === 1 ? 0.035 : 0.004)) continue;
           f.soot = soot * r.next();
           // Seen from outside, the left end is at the larger z on the +x side.
           const [za, zb] = side > 0 ? [z(i + 1), z(i)] : [z(i), z(i + 1)];
@@ -576,7 +576,7 @@ export function buildSteeple(f: FaceBins, w: World, b: Building): void {
   const r = new Rng(hashInt(b.seed, 25));
   const entry = w.solids.length + b.id;
   // The slim tower of a town hall is whitewashed.
-  const skin = w.map === MapId.Rothenburg && w.buildings.some((o) => o.style === Style.Hall && Math.hypot(o.x - b.x, o.z - b.z) < 30) ? Wall.White : Wall.Ashlar;
+  const skin = oldTown(w.map) && w.buildings.some((o) => o.style === Style.Hall && Math.hypot(o.x - b.x, o.z - b.z) < 30) ? Wall.White : Wall.Ashlar;
   const m = new Mason(f, b, 0.6, r);
   const rows = 9;
   const hole = b.wear ? { side: r.int(4), y: r.range(8, 15) } : null;

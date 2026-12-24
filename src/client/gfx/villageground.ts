@@ -6,7 +6,7 @@ import {
 } from 'three/tsl';
 import { hashInt, noise2, saturate } from '../../shared/math.ts';
 import type { World } from '../../shared/world.ts';
-import { MapId } from '../../shared/config.ts';
+import { oldTown } from '../../shared/config.ts';
 import { vergeAt } from '../../shared/rothenburg.ts';
 import { STREAM, STREAM_LINE } from '../../shared/village.ts';
 import { env } from './env.ts';
@@ -34,7 +34,7 @@ export class VillageGround extends Ground {
 
   /** A paved town without a stream. */
   private get town(): boolean {
-    return this.world.map === MapId.Rothenburg;
+    return oldTown(this.world.map);
   }
 
   override wetness(x: number, z: number): number {
@@ -138,6 +138,25 @@ export class VillageGround extends Ground {
         if (d < 0) data[o + channel] = 255;
       });
     }
+    if (this.town) {
+      // Setts lie in rows across a street, so streets that run east and west need them turned.
+      for (const path of this.world.paths) {
+        for (let k = 1; k < path.points.length; k++) {
+          const [[ax, az], [bx, bz]] = [path.points[k - 1]!, path.points[k]!];
+          if (Math.abs(bx - ax) < Math.abs(bz - az)) continue;
+          const len = Math.hypot(bx - ax, bz - az);
+          this.around((ax + bx) / 2, (az + bz) / 2, len / 2 + path.half + 1, (o, x, z) => {
+            const t = saturate(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (len * len));
+            if (Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t) < path.half) data[o + 3] = 255;
+          });
+        }
+      }
+      // Slabs along the houses.
+      for (const b of this.world.buildings) this.around(b.x, b.z, b.hx + b.hz + 2, (o, x, z) => {
+        const d = Math.max(Math.abs((x - b.x) * b.cos - (z - b.z) * b.sin) - b.hx, Math.abs((x - b.x) * b.sin + (z - b.z) * b.cos) - b.hz);
+        if (d < 1.35) data[o + 1] = 255;
+      });
+    }
     return this.picture(data);
   }
 
@@ -160,12 +179,15 @@ export class VillageGround extends Ground {
     const rubble = smoothstep(0.3, 0.7, mask.b.add(ragged.mul(0.4)));
     const lane = smoothstep(0.35, 0.65, mask.g.add(ragged.mul(0.62))).max(bank).max(steep.mul(0.75)).mul(float(1).sub(stone));
     const plough = smoothstep(0.35, 0.65, field.r.add(ragged.mul(0.4))).mul(float(1).sub(lane)).mul(float(1).sub(stone));
-    const stubble = smoothstep(0.35, 0.65, field.g.add(ragged.mul(0.5))).mul(float(1).sub(lane)).mul(float(1).sub(stone));
+    const stubble = this.town ? float(0) : smoothstep(0.35, 0.65, field.g.add(ragged.mul(0.5))).mul(float(1).sub(lane)).mul(float(1).sub(stone));
     const across = mask.a.sub(0.502).mul(12);
 
     // Rounded setts, laid in rows that are never quite straight.
-    const warp = vec2(mid.r, mid.g).sub(0.5).mul(0.5);
-    const cp = wp.add(warp).div(vec2(0.21, 0.17));
+    const { town } = this;
+    const warp = vec2(mid.r, mid.g).sub(0.5).mul(town ? 0.08 : 0.5);
+    const turned = town ? mix(wp, wp.yx, smoothstep(0.7, 0.75, field.a)) : wp;
+    const slab = town ? smoothstep(0.45, 0.55, field.g).mul(stone) : float(0);
+    const cp = turned.add(warp).div(town ? mix(vec2(0.25, 0.165), vec2(0.4, 0.27), smoothstep(0.45, 0.55, field.g)) : vec2(0.21, 0.17));
     const crow = floor(cp.y);
     const cu = vec2(cp.x.add(fract(crow.mul(0.5))).add(fract(sin(crow.mul(12.9)).mul(43.7)).mul(0.3)), cp.y);
     const cell = floor(cu);
@@ -173,8 +195,8 @@ export class VillageGround extends Ground {
     const sett = fract(sin(cell.dot(vec2(12.98, 78.23))).mul(43758.54));
     const sharp = smoothstep(0.6, 0.15, max(fwidth(cp.x), fwidth(cp.y)));
     const box = max(cf.x.abs(), cf.y.abs());
-    const gap = smoothstep(0.36, 0.48, box);
-    const cobble = mix(vec3(0.082, 0.08, 0.076), vec3(0.125, 0.113, 0.098), sett).mul(broad.g.mul(0.5).add(0.68)).mul(mix(float(0.78), gap.mul(-0.72).add(1), sharp));
+    const gap = town ? smoothstep(mix(float(0.38), float(0.455), slab), mix(float(0.48), float(0.49), slab), box) : smoothstep(0.36, 0.48, box);
+    const cobble = mix(mix(vec3(0.082, 0.08, 0.076), vec3(0.125, 0.113, 0.098), sett), mix(vec3(0.15, 0.143, 0.128), vec3(0.19, 0.178, 0.155), sett), slab).mul(broad.g.mul(0.5).add(0.68)).mul(mix(float(0.78), gap.mul(-0.72).add(1), sharp));
     const muddied = smoothstep(0.52, 0.72, mid.r.mul(0.6).add(broad.g.mul(0.5)));
 
     const mud = mix(vec3(0.058, 0.042, 0.028), vec3(0.036, 0.027, 0.019), mid.r).mul(fine.g.mul(0.6).add(0.62));
@@ -202,27 +224,32 @@ export class VillageGround extends Ground {
     let color: Vec3 = mix(grass, earth, plough) as Vec3;
     color = mix(color, reaped, stubble) as Vec3;
     color = mix(color, mix(mix(mud, grass, crown.mul(0.85)), mud.mul(0.55), ruts), lane) as Vec3;
-    color = mix(color, mix(cobble, mud, muddied.mul(0.7)), stone) as Vec3;
+    color = mix(color, mix(cobble, mud, muddied.mul(town ? 0.18 : 0.7)), stone) as Vec3;
     color = mix(color, debris, rubble) as Vec3;
 
     const low = broad.r.mul(0.55).add(mid.r.mul(0.35)).add(0.05);
     const flat = smoothstep(0.985, 0.998, normalWorldGeometry.y);
     const dips = low.sub(ruts.mul(0.13)).sub(gap.mul(sharp).mul(stone).mul(0.05)).add(furrow.mul(0.1).add(0.03).mul(plough)).add(stubble.mul(0.06)).add(float(1).sub(lane).sub(stone).clamp(0, 1).mul(0.12)).add(rubble.mul(0.3)).add(crown.mul(0.1));
-    const puddle = smoothstep(0.425, 0.38, dips).mul(flat);
+    const puddle = smoothstep(0.425, 0.38, dips).mul(flat).mul(town ? env.dusk.mul(stone).mul(-0.94).add(1) : 1);
     const damp = smoothstep(0.66, 0.42, dips);
 
     const lumps = texture(s.concrete, wp.mul(0.4));
     const clods = texture(s.asphalt, wp.mul(0.11));
     const sides = vec2(dir.x, dir.y.negate()).mul(cos(wave)).mul(plough).mul(clear).mul(-0.55);
     const dome = cf.mul(smoothstep(0.1, 0.5, box)).mul(1.7).mul(sharp).add(vec2(sett.sub(0.5), fract(sett.mul(7.7)).sub(0.5)).mul(0.22)).mul(stone).mul(muddied.mul(-0.6).add(1));
-    const soft = lumps.xy.mul(2).sub(1).mul(0.8).add(clods.xy.mul(2).sub(1).mul(0.9)).mul(mix(float(1), float(0.35), stone)).mul(rubble.mul(0.7).add(1));
-    const rain = rainRipples(wp as Vec2).mul(float(1).sub(env.day));
+    const soft = lumps.xy.mul(2).sub(1).mul(0.8).add(clods.xy.mul(2).sub(1).mul(0.9)).mul(mix(float(1), mix(float(0.35), float(0.1), env.dusk), stone)).mul(rubble.mul(0.7).add(1));
+    const rain = rainRipples(wp as Vec2).mul(env.rain);
+    // After the rain a thin film of water lies on the stones and carries the light of the lamps.
+    const film = env.dusk.mul(stone).mul(float(1).sub(rubble));
     const slope = soft.add(dome).add(sides).mul(float(1).sub(puddle)).add(rain.mul(puddle.mul(0.55).add(0.04)).mul(near));
-    const n = normalWorldGeometry.add(vec3(slope.x, 0, slope.y)).normalize();
+    // Far away a wet street is as smooth as a mirror that has gone blind.
+    const calm = mix(float(1), smoothstep(60, 14, dist).mul(0.6).add(0.4), film);
+    const n = normalWorldGeometry.add(vec3(slope.x, 0, slope.y).mul(calm)).normalize();
     mat.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
-    mat.colorNode = color.mul(mix(float(1), float(0.6), damp)).mul(mix(float(1), float(0.42), puddle)).mul(lumps.w.mul(0.45).add(0.66));
+    mat.colorNode = color.mul(mix(vec3(1), mix(vec3(0.25, 0.28, 0.32), vec3(0.46, 0.47, 0.48), slab), film)).mul(mix(float(1), float(0.6), damp)).mul(mix(float(1), float(0.42), puddle)).mul(lumps.w.mul(0.45).add(0.66));
     const dryish = mix(mix(float(0.95), float(0.68), lane), float(0.5), stone).add(rubble.mul(0.3));
-    mat.roughnessNode = tslClamp(mix(dryish.sub(damp.mul(0.24)).add(fine.a.sub(0.5).mul(0.16)), float(0.035), puddle), 0.03, 1);
+    const worn = dryish.sub(damp.mul(0.24)).add(fine.a.sub(0.5).mul(0.16));
+    mat.roughnessNode = tslClamp(mix(mix(worn, mix(float(0.27), mix(float(0.2), float(0.34), sett), sharp).add(gap.mul(sharp).mul(0.3)).add(slab.mul(0.06)), film), float(0.035), puddle), 0.03, 1);
     mat.metalnessNode = float(0);
     return mat;
   }
@@ -273,7 +300,7 @@ export class VillageGround extends Ground {
       return vec2(h(-e, 0).sub(h(e, 0)), h(0, -e).sub(h(0, e))) as Vec2;
     };
     const moving = wave(run as Vec2, 0.21).mul(0.13).add(wave(run.mul(vec2(1, 0.7)) as Vec2, 0.74).mul(0.09)).mul(f.z);
-    const rain = rainRipples(wp as Vec2).mul(float(1).sub(env.day)).mul(0.24);
+    const rain = rainRipples(wp as Vec2).mul(env.rain).mul(0.24);
     const slope = moving.add(rain).mul(smoothstep(110, 15, length(positionWorld.sub(cameraPosition))));
     mat.colorNode = mix(vec3(0.012, 0.011, 0.008), vec3(0.006, 0.01, 0.009), f.z);
     mat.roughnessNode = float(0.06);

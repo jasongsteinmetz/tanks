@@ -39,6 +39,7 @@ const LIGHTS: Record<Plan['sky'], { dir: Triple; haze: number; air: Triple; ambi
   storm: { dir: [-0.45, 0.8, 0.35], haze: 0.0085, air: [0.012, 0.016, 0.022], ambient: [0.035, 0.042, 0.055], sun: 0x9db4d8, power: 0.35, above: 0x3c4a63, below: 0x15110d, fill: 0.42, exposure: 1.9 },
   desert: { dir: [-0.62, 0.56, 0.38], haze: 0.0019, air: [0.6, 0.53, 0.42], ambient: [0.6, 0.55, 0.47], sun: 0xffecce, power: 5, above: 0xb9cbe2, below: 0xa07a4c, fill: 0.85, exposure: 1.1 },
   clear: { dir: [0.52, 0.62, 0.58], haze: 0.0011, air: [0.5, 0.56, 0.64], ambient: [0.5, 0.54, 0.6], sun: 0xffe6c4, power: 5.8, above: 0xb4cbea, below: 0x6d5a45, fill: 1.25, exposure: 1.28 },
+  dusk: { dir: [0.35, 0.8, -0.5], haze: 0.0011, air: [0.085, 0.125, 0.2], ambient: [0.07, 0.09, 0.125], sun: 0xa8c0ea, power: 0.45, above: 0x8fabdc, below: 0x2c2c30, fill: 1.75, exposure: 1.5 },
 };
 
 export class Stage {
@@ -181,7 +182,7 @@ export class Stage {
       const shift = vec2(0).toVar();
       const wide = vec2(aspect, 1);
       const p = screenUV.sub(0.5).mul(wide).toVar();
-      If(sight.greaterThan(0.01).and(env.day.lessThan(0.5)), () => {
+      If(sight.greaterThan(0.01).and(env.rain.greaterThan(0.5)), () => {
         const layer = (count: number, seed: number, rate: number): void => {
           const g = p.mul(count).add(seed).toVar();
           const cell = floor(g).toVar();
@@ -218,7 +219,7 @@ export class Stage {
       const c = input.rgb.toVar();
       const l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c.assign(mix(vec3(l), c, 1.12));
-      c.mulAssign(mix(mix(vec3(0.9, 1.0, 1.1), vec3(1.07, 1.0, 0.91), smoothstep(0.05, 0.6, l)), vec3(1.02, 1.0, 0.96), env.day));
+      c.mulAssign(mix(mix(vec3(0.9, 1.0, 1.1), vec3(1.07, 1.0, 0.91), smoothstep(0.05, 0.6, l)), mix(vec3(1.02, 1.0, 0.96), vec3(0.98, 1.0, 1.03), env.dusk), env.day.max(env.dusk)));
       c.assign(mix(c, c.mul(c).mul(float(3).sub(c.mul(2))), 0.32));
       const p = screenUV.sub(0.5);
       const edge = dot(p, p);
@@ -265,7 +266,9 @@ export class Stage {
   /** Sets the light for a map: a moon behind storm clouds, hazy desert sun, or a clear morning after rain. */
   setSky(sky: Plan['sky']): void {
     const l = LIGHTS[sky];
-    env.day.value = sky === 'storm' ? 0 : 1;
+    env.day.value = sky === 'storm' || sky === 'dusk' ? 0 : 1;
+    env.rain.value = sky === 'storm' ? 1 : 0;
+    env.dusk.value = sky === 'dusk' ? 1 : 0;
     env.sand.value = sky === 'desert' ? 1 : 0;
     env.sunDir.value.set(...l.dir).normalize();
     env.fogDensity.value = l.haze;

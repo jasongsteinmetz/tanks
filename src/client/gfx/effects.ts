@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { positionGeometry, saturate, uniform } from 'three/tsl';
 import { Outcome } from '../../shared/ballistics.ts';
-import { GRAVITY, MapId, Shell, SHELLS, type TankClass, Team } from '../../shared/config.ts';
+import { GRAVITY, MapId, oldTown, Shell, SHELLS, type TankClass, Team } from '../../shared/config.ts';
 import { Met, type SmokeInfo } from '../../shared/events.ts';
 import type { GunRay } from '../../shared/tank.ts';
 import { type Building, Kind, topples, type World } from '../../shared/world.ts';
@@ -330,8 +330,8 @@ export class Effects {
     if (d > 160) return;
     const ground = this.world?.terrain(x, z) ?? 0;
     const map = this.world?.map;
-    const wooden = WOODEN.has(kind) || ((map === MapId.Village || map === MapId.Rothenburg) && VILLAGE_WOOD.has(kind)) || (map === MapId.Desert && DESERT_WOOD.has(kind));
-    const wall = kind === Kind.Brick || kind === Kind.Column || kind === Kind.Sandbag || (kind === Kind.Barrier && map !== MapId.Village && map !== MapId.Rothenburg) || (kind === Kind.Container && map === MapId.Rothenburg);
+    const wooden = WOODEN.has(kind) || ((map === MapId.Village || oldTown(map)) && VILLAGE_WOOD.has(kind)) || (map === MapId.Desert && DESERT_WOOD.has(kind));
+    const wall = kind === Kind.Brick || kind === Kind.Column || kind === Kind.Sandbag || (kind === Kind.Barrier && map !== MapId.Village && !oldTown(map)) || (kind === Kind.Container && oldTown(map));
     if (wooden) {
       // Splinters, chaff and a little dust.
       const hay = kind === Kind.Hay;

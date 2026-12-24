@@ -2,7 +2,7 @@
 
 import type * as THREE from 'three/webgpu';
 import { Outcome } from '../shared/ballistics.ts';
-import { MapId, Part, Shell, SPECS, TankClass, Team } from '../shared/config.ts';
+import { MapId, oldTown, Part, Shell, SPECS, TankClass, Team } from '../shared/config.ts';
 import { MAPS } from '../shared/maps.ts';
 import { clamp, lerp, saturate } from '../shared/math.ts';
 import { Flag } from '../shared/protocol.ts';
@@ -318,7 +318,7 @@ export class Sound {
       this.play('ricochet', x, y, z, 0.2, 0.7, 0.05);
       return;
     }
-    if (this.map === MapId.Rothenburg && kind === Kind.Container) {
+    if (oldTown(this.map) && kind === Kind.Container) {
       // The town wall comes down as loose stone.
       this.play('brick', x, y, z, 1.2, 0.8);
       return;

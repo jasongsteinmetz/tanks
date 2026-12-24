@@ -38,8 +38,8 @@ export interface Plan {
   source?: { text: string; url: string };
   /** Names for the large map: of streets, with their course, and of places. */
   names?: readonly PlaceName[];
-  /** Storm at night, sun over the desert, or a clear morning. */
-  sky: 'storm' | 'desert' | 'clear';
+  /** Storm at night, sun over the desert, a clear morning, or dusk after rain with the lamps lit. */
+  sky: 'storm' | 'desert' | 'clear' | 'dusk';
   /** Half the side of the square that can be played on, in metres. */
   half: number;
   /** Ground without decks or fallen buildings. */

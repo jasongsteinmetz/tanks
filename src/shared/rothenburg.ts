@@ -24,15 +24,49 @@ const NAMES: readonly PlaceName[] = [
 ];
 
 /** Gate towers that a street runs through: middle, direction of the street, and height of the walls. */
-export const GATES: readonly { name: string; x: number; z: number; yaw: number; eaves: number; rise: number }[] = [
-  { name: 'Weißer Turm', x: 45, z: -109.6, yaw: 1.05, eaves: 21, rise: 7 },
-  { name: 'Markusturm', x: 109.9, z: 14, yaw: 1.55, eaves: 18, rise: 7 },
-  { name: 'Siebersturm', x: 41.4, z: 353.5, yaw: 0.17, eaves: 20, rise: 7 },
-  { name: 'Klingentor', x: -234.9, z: -338.6, yaw: 0.09, eaves: 23, rise: 7 },
-  { name: 'Galgentorturm', x: 299.6, z: -251.7, yaw: -1.07, eaves: 22, rise: 8 },
-  { name: 'Rödertor', x: 311.6, z: 40.6, yaw: 1.4, eaves: 19, rise: 7 },
+export interface Gate {
+  name: string;
+  x: number;
+  z: number;
+  yaw: number;
+  eaves: number;
+  rise: number;
+  /** Half its width and depth, and half the width of the way through. */
+  half: number;
+  deep: number;
+  open: number;
+  /** One of the two towers of the Plönlein, which are drawn after the real ones. */
+  look?: 'siebers' | 'kobolzell';
+}
+const WIDE = { half: 6, deep: 4, open: 4 };
+export const GATES: readonly Gate[] = [
+  { name: 'Weißer Turm', x: 45, z: -109.6, yaw: 1.05, eaves: 21, rise: 7, ...WIDE },
+  { name: 'Markusturm', x: 109.9, z: 14, yaw: 1.55, eaves: 18, rise: 7, ...WIDE },
+  { name: 'Siebersturm', x: 42.9, z: 361, yaw: 0.17, eaves: 21.2, rise: 3.8, half: 4.3, deep: 3.7, open: 3.2, look: 'siebers' },
+  { name: 'Kobolzeller Tor', x: 15.1, z: 368.5, yaw: -0.31, eaves: 13.5, rise: 5.4, half: 4.2, deep: 3.2, open: 3.25, look: 'kobolzell' },
+  { name: 'Klingentor', x: -234.9, z: -338.6, yaw: 0.09, eaves: 23, rise: 7, ...WIDE },
+  { name: 'Galgentorturm', x: 299.6, z: -251.7, yaw: -1.07, eaves: 22, rise: 8, ...WIDE },
+  { name: 'Rödertor', x: 311.6, z: 40.6, yaw: 1.4, eaves: 19, rise: 7, ...WIDE },
 ];
-export const GATE = { half: 6, deep: 4, open: 4, arch: 5.4 };
+/** Height of the way through every gate. */
+export const ARCH = 5.4;
+
+/** The houses at the Plönlein, the fork south of the market that everybody has seen on a picture:
+ * their number, the middle of the house in the data, and what the real one looks like. */
+const FINE: readonly (readonly [look: number, x: number, z: number, opt: Partial<Lot>])[] = [
+  // The yellow house in the fork, with its gable to the north.
+  [1, 29, 328.6, { x: 29.2, z: 328.5, hx: 3.4, hz: 5.6, yaw: 0.1 - Math.PI, eaves: 6.9, rise: 6.5 }],
+  [2, 28.9, 338.4, { eaves: 8, rise: 6.4 }],
+  // East side, on the left when looking south.
+  [3, 42.7, 280.7, { eaves: 7.6, rise: 8 }], [4, 40.4, 292, { eaves: 8.2, rise: 3.6 }], [5, 48, 299, { eaves: 8.4, rise: 8.4 }], [6, 47.2, 313.3, { eaves: 7.6, rise: 6.2 }],
+  [7, 51.1, 333.6, { yaw: 1.89 - Math.PI, eaves: 7.8, rise: 6 }], [8, 49.3, 343.6, { eaves: 6.6, rise: 4 }],
+  // West side, down the Kobolzeller Steige.
+  [9, 13.1, 287.8, { eaves: 7.4, rise: 5.4 }], [10, 10.4, 295.8, { eaves: 6.8, rise: 4.8 }], [11, 8.8, 302.5, { eaves: 7.6, rise: 5 }], [12, 9.4, 310.3, { eaves: 7.2, rise: 5.6 }],
+  [13, 11.4, 318.4, { x: 10.4, eaves: 6.8, rise: 4.8 }], [14, 11.9, 326, { eaves: 7, rise: 5 }], [15, 9, 334, { eaves: 6.6, rise: 5.4 }], [16, 8.5, 343, { eaves: 6.4, rise: 5.2 }],
+  [17, 29.2, 347.7, { eaves: 6.4, rise: 6.4 }],
+];
+/** Stone posts with an iron rail between the two streets of the Plönlein. */
+const RAIL: readonly P[] = [[25.1, 284.4], [26.4, 290.2], [27.7, 296], [28.8, 301], [29.7, 306], [30.3, 311], [31, 316], [31.6, 320.6]];
 /** The town wall is thinner than the real one, but as high. */
 export const WALL = { half: 0.7, height: 6.4 };
 /** Places where the wall has fallen, so that the slopes and the ditch outside can be reached. */
@@ -41,7 +75,7 @@ const BREACHES: readonly P[] = [[-120, 187], [-25, 249], [235, 207], [130, 303],
 const patch = (cover: Patch['cover'], x: number, z: number, hx: number, hz: number, yaw = 0): Patch => ({ cover, x, z, hx, hz, yaw, sin: Math.sin(yaw), cos: Math.cos(yaw) });
 export const PATCHES: readonly Patch[] = [
   patch('square', -52, 19, 25, 13, -0.08), patch('square', -36, -7, 11, 22, -0.16),
-  patch('orchard', -206, 287, 38, 24, 0.2), patch('orchard', -102, 305, 30, 22, -0.1), patch('plough', -202, 219, 34, 18, -0.35), patch('orchard', 152, 353, 46, 14, -0.2),
+  patch('square', 27.6, 309, 4.6, 15, 0.13), patch('orchard', -206, 287, 38, 24, 0.2), patch('orchard', -102, 305, 30, 22, -0.1), patch('plough', -202, 219, 34, 18, -0.35), patch('orchard', 152, 353, 46, 14, -0.2),
 ];
 
 const HALF = 403;
@@ -65,7 +99,13 @@ function survey(): Lot[] {
     // Low works outside the wall are not towers.
     if (GATES.some((g) => g.name === name) || /wehr/.test(name)) continue;
     if (GATES.some((g) => Math.hypot(g.x - x, g.z - z) < 5)) continue;
+    const fine = FINE.find((f) => Math.hypot(f[1] - x, f[2] - z) < 0.4);
     const yaw = turn / 1024;
+    if (fine) {
+      const o = fine[3];
+      lots.push(lot(Style.Cottage, o.x ?? x, o.z ?? z, o.hx ?? hx, o.hz ?? hz, o.yaw ?? yaw, 0, o.eaves!, { rise: o.rise!, keep: true, look: fine[0] }));
+      continue;
+    }
     const rise = Math.min(9.5, hx * 1.2);
     if (kind === 2) {
       const great = name === 'St. Jakob';
@@ -105,6 +145,20 @@ interface Land {
   rough: Uint8Array;
 }
 
+/** The Kobolzeller Steige falls away beside the level way to the Siebers Tower. */
+const named = (...names: string[]): P[][] => STREETS.flatMap(([name], i) => (names.includes(name) ? [LINES[i]!.points as P[]] : []));
+const LOWER = named('Kobolzeller Steige');
+const UPPER = named('Untere Schmiedgasse', 'Plönlein', 'Spitalgasse', 'Röderschütt');
+const away = (lines: readonly P[][], x: number, z: number): number => Math.min(...lines.map((l) => lineDistance(l, x, z)));
+function dip(x: number, z: number): number {
+  if (z < 299 || x < -32 || x > 62) return 0;
+  const low = away(LOWER, x, z);
+  if (low > 42) return 0;
+  const [a, b] = [Math.max(0, low - 3.9), Math.max(0, away(UPPER, x, z) - 4.3)];
+  const t = clamp((z - 299) / 72, 0, 1);
+  return 6.8 * (t * 0.6 + t * t * (3 - 2 * t) * 0.4) * smoothstep(0, 1, b / (a + b + 1e-3)) * (1 - smoothstep(20, 42, low));
+}
+
 /** The town wall above the Tauber valley, north and south of the castle garden. The land drops outside it. */
 const BROWS: readonly (readonly P[])[] = [
   [[-262, -440], [-240, -384], [-268, -334], [-313, -302], [-336, -276], [-318, -257], [-300, -210], [-302, -176], [-316, -130], [-312, -88], [-315, -47], [-336, -1], [-347, 34], [-358, 41], [-384, 54], [-411, 71], [-440, 88]],
@@ -139,7 +193,7 @@ function land(): Land {
       const outside = below(x, z);
       const brow = outside ? slopeAt(x, z) : 0;
       if (outside) h -= 13 * smoothstep(3, 120, brow) + 1.1 * Math.max(0, Math.sin(brow / 7)) * smoothstep(16, 40, brow) * 0.5;
-      height[o] = h;
+      height[o] = h - dip(x, z);
       if (verge[o]! < 0.5) rough[o] = 0;
       else if (outside) rough[o] = 2;
     }
@@ -242,6 +296,9 @@ function on([x, z]: P): Spot {
 /** Turns a place on a street towards the east (1) or the west (-1). */
 const facing = (p: Spot, side: number): Spot => (Math.sin(p.yaw) * side > 0 ? p : { ...p, yaw: p.yaw + Math.PI });
 
+/** Nothing stands in the view of the fork that everybody knows. The houses there carry their own lamps. */
+const postcard = (x: number, z: number): boolean => x > 12 && x < 48 && z > 274 && z < 350;
+
 const inside = (x: number, z: number): boolean => Math.abs(x) < HALF - 8 && Math.abs(z) < HALF - 8;
 
 class TownLayout extends LotLayout {
@@ -278,9 +335,9 @@ class TownLayout extends LotLayout {
     const y = this.w.plan.height(g.x, g.z);
     const c = Math.cos(g.yaw);
     const s = Math.sin(g.yaw);
-    const leg = (GATE.half - GATE.open) / 2;
-    for (const side of [-1, 1]) this.put(Kind.Pillar, 0, g.x + side * (GATE.open + leg) * c, g.z - side * (GATE.open + leg) * s, leg, GATE.deep, GATE.arch + 1, g.yaw, y - 1);
-    this.put(Kind.Pillar, 1, g.x, g.z, GATE.half, GATE.deep, g.eaves - GATE.arch, g.yaw, y + GATE.arch);
+    const leg = (g.half - g.open) / 2;
+    for (const side of [-1, 1]) this.put(Kind.Pillar, 0, g.x + side * (g.open + leg) * c, g.z - side * (g.open + leg) * s, leg, g.deep, ARCH + 1, g.yaw, y - 1);
+    this.put(Kind.Pillar, 1, g.x, g.z, g.half, g.deep, g.eaves - ARCH, g.yaw, y + ARCH);
   }
 
   private wall(): void {
@@ -323,7 +380,13 @@ class TownLayout extends LotLayout {
 
   private squares(): void {
     const r = this.rng;
+    for (let i = 1; i < RAIL.length; i++) {
+      const [[ax, az], [bx, bz]] = [RAIL[i - 1]!, RAIL[i]!];
+      this.put(Kind.Fence, Look.Posts, (ax + bx) / 2, (az + bz) / 2, 0.14, Math.hypot(bx - ax, bz - az) / 2, 1, heading(bx - ax, bz - az));
+    }
     for (const [x, z] of FOUNTAINS) {
+      // The one in the fork would stand in front of the yellow house.
+      if (lineDistance(RAIL, x, z) < 5) continue;
       // Fountains stand beside the middle of a street here, so that tanks can pass.
       const v = this.land.verge[at(x, z)]!;
       if (v < -1.5 && !PATCHES.some((p) => p.cover === 'square' && within(p, x, z))) continue;
@@ -344,12 +407,12 @@ class TownLayout extends LotLayout {
       for (let i = 3; i < points.length - 3; i += 8) {
         const side = (i >> 3) % 2 ? 1 : -1;
         const p = beside(i, side * (half + 0.05));
-        if (inside(p.x, p.z) && this.free(p.x, p.z, 0.2)) this.put(Kind.Lamp, 0, p.x, p.z, 0.13, 0.13, 3.9, p.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2));
+        if (inside(p.x, p.z) && !postcard(p.x, p.z) && this.free(p.x, p.z, 0.2)) this.put(Kind.Lamp, 0, p.x, p.z, 0.13, 0.13, 3.9, p.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2));
       }
       for (let s = r.range(4, 12); s < points.length - 4; s += r.range(9, 20)) {
         const i = Math.floor(s);
         const p = beside(i, (r.chance(0.5) ? 1 : -1) * (half - r.range(0.7, 1.1)));
-        if (!inside(p.x, p.z) || !this.free(p.x, p.z, 1.2) || GATES.some((g) => Math.hypot(g.x - p.x, g.z - p.z) < 16) || lineDistance(MAIN, p.x, p.z) < 9) continue;
+        if (!inside(p.x, p.z) || postcard(p.x, p.z) || !this.free(p.x, p.z, 1.2) || GATES.some((g) => Math.hypot(g.x - p.x, g.z - p.z) < 16) || lineDistance(MAIN, p.x, p.z) < 9) continue;
         const yaw = p.yaw + (r.chance(0.5) ? Math.PI : 0) + r.range(-0.12, 0.12);
         // Only light things stand in narrow lanes, or ways would differ too much from match to match.
         const roll = half < 4 ? 0.46 + r.next() * 0.34 : r.next();
@@ -418,7 +481,18 @@ export const ROTHENBURG: Plan = {
   covered: (x, y, z) => GATES.some((g) => {
     const dx = x - g.x;
     const dz = z - g.z;
-    return y < heightAt(g.x, g.z) + GATE.arch && Math.abs(dx * Math.cos(g.yaw) - dz * Math.sin(g.yaw)) < GATE.half && Math.abs(dx * Math.sin(g.yaw) + dz * Math.cos(g.yaw)) < GATE.deep;
+    return y < heightAt(g.x, g.z) + ARCH && Math.abs(dx * Math.cos(g.yaw) - dz * Math.sin(g.yaw)) < g.half && Math.abs(dx * Math.sin(g.yaw) + dz * Math.cos(g.yaw)) < g.deep;
   }),
   build: (w) => new TownLayout(w, hashInt(w.seed, 1274)).run(),
+};
+
+/** The same town in the evening after rain, with its lamps lit. */
+export const ROTHENBURG_DUSK: Plan = {
+  ...ROTHENBURG,
+  id: MapId.RothenburgDusk,
+  key: 'dusk',
+  name: 'Rothenburg at dusk',
+  sky: 'dusk',
+  story: 'Rothenburg ob der Tauber, 1945. The rain has stopped and the lamps are lit. Five command tanks hold the old town behind its wall. Hunt them down.',
+  views: { ...ROTHENBURG.views, menu: { x: 30.6, z: 297, yaw: Math.PI } },
 };

@@ -14,6 +14,8 @@ import type { Surfaces } from './textures.ts';
 /** Surfaces of the village. The first five have windows in every second bay. */
 export const Wall = {
   Frame: 0, Plaster: 1, Stone: 2, Brick: 3, Gable: 4, Nave: 5, Ashlar: 6, Plank: 7, Tiles: 8, Slate: 9, Inside: 10, Beam: 11, Shutter: 12, Door: 13, Louvre: 14, Clock: 15, Pane: 16, Lit: 17, Rough: 18, Chimney: 19, Board: 20, White: 21,
+  /** Smooth painted plaster, whole windows that are dark or lit in the evening, a garden gate, and the dial of a tower. */
+  Paint: 22, Glass: 23, Glow: 24, Panel: 25, Dial: 26,
 } as const;
 /** Width of a bay and height of a storey in wall coordinates. Walls are stretched so that whole ones fit. */
 export const BAY = 1.2;
@@ -25,6 +27,9 @@ export const MIDDLE = 100;
 /** Middle of a window above its floor, and half its size. */
 export const WINDOW = { y: 1.55, hx: 0.42, hy: 0.62 };
 
+/** Colours of painted walls. The seed of a wall picks one: its number over 64. */
+const PAINTS = [[0.42, 0.245, 0.09], [0.5, 0.42, 0.27], [0.17, 0.36, 0.56], [0.33, 0.47, 0.62], [0.55, 0.35, 0.17], [0.5, 0.48, 0.43], [0.5, 0.23, 0.08], [0.34, 0.4, 0.29], [0.42, 0.35, 0.23], [0.48, 0.27, 0.2]] as const;
+
 type Vec2 = THREE.Node<'vec2'>;
 type Vec3 = THREE.Node<'vec3'>;
 type Float = THREE.Node<'float'>;
@@ -34,9 +39,10 @@ const hash = (x: Float, y: Float, z: Float): Vec3 => fract(sin(vec3(x.mul(127.1)
 /** Windows of the church above the ground, and half their size. */
 const ARCH = { y: 4.1, hx: 0.78, up: 2.13, down: 1.9 };
 
+const LOOSE: readonly number[] = [Wall.Pane, Wall.Lit, Wall.Glass, Wall.Glow];
 export const timberLayout: Layout = {
-  has: (kind) => kind <= Wall.Nave || kind === Wall.Pane || kind === Wall.Lit,
-  loose: (kind) => kind === Wall.Pane || kind === Wall.Lit,
+  has: (kind) => kind <= Wall.Nave || LOOSE.includes(kind),
+  loose: (kind) => LOOSE.includes(kind),
   within(kind, u0, v0, u1, v1) {
     if (kind > Wall.Nave) return [{ i: 0, j: 0, u: 0, v: 0, hu: 1, hv: 1 }];
     if (kind === Wall.Nave) return lattice(u0, v0, u1, v1, NAVE, 100, ARCH.y - 50 + (ARCH.up - ARCH.down) / 2, ARCH.hx, (ARCH.up + ARCH.down) / 2).filter((o) => o.j === 0);
@@ -85,7 +91,8 @@ export function timberMaterial(s: Surfaces, store: StateStore, panes: Panes): TH
   const nq = vec2(w.x.sub(nbay.add(0.5).mul(NAVE)), w.y.sub(4.1));
   const arch = max(length(vec2(nq.x, max(nq.y.sub(1.35), 0))).sub(0.78), nq.y.negate().sub(1.9)) as Float;
   const nave = is(Wall.Nave);
-  const frame = is(Wall.Pane).add(is(Wall.Lit));
+  const whole = is(Wall.Glass).add(is(Wall.Glow));
+  const frame = is(Wall.Pane).add(is(Wall.Lit)).add(whole);
   // Loose window panes carry coordinates from -1 to 1.
   const shot = panes.broken(number as never, mix(mix(bay, nbay, nave), float(0), frame) as never, mix(level, float(0), nave.max(frame)) as never).mul(has.max(nave).max(frame));
   const opening = line(outside).mul(has).add(line(arch).mul(nave)).max(frame);
@@ -103,7 +110,7 @@ export function timberMaterial(s: Surfaces, store: StateStore, panes: Panes): TH
   const boarded = step(0.76, hs).mul(float(1).sub(nave)).mul(float(1).sub(frame)).mul(step(soot, 0.5)).mul(float(1).sub(shot));
   // Shot out: only the outer frame is left, with sharp bits of glass in it.
   const jagged = shards(border, mix(g.x, g.y.add(9), step(float(WINDOW.hx).sub(abs(g.x)), float(WINDOW.hy).sub(abs(g.y)))) as Float, h.x.add(hs) as Float).mul(shot).mul(float(1).sub(reveal));
-  const smashed = step(mix(float(0.62), float(0.15), max(smoothstep(0.3, 0.7, hs), step(0.5, soot))), pane.x).mul(float(1).sub(is(Wall.Lit))).max(shot);
+  const smashed = step(mix(float(0.62), float(0.15), max(smoothstep(0.3, 0.7, hs), step(0.5, soot))), pane.x).mul(float(1).sub(is(Wall.Lit).add(whole))).max(shot);
   const boardLine = abs(fract(g.y.div(0.23).add(g.x.mul(0.12))).sub(0.5)).mul(0.23);
   const gapped = line(float(0.105).sub(boardLine));
 
@@ -185,7 +192,7 @@ export function timberMaterial(s: Surfaces, store: StateStore, panes: Panes): TH
   const fallen = step(tid.x, 0.018).mul(crisp);
   const fired = mix(mix(vec3(0.165, 0.062, 0.036), vec3(0.095, 0.046, 0.034), tid.y), vec3(0.052, 0.055, 0.062).mul(tid.y.mul(0.5).add(0.7)), slated);
   const moss = smoothstep(0.52, 0.72, spots.r.mul(0.6).add(blotch.g.mul(0.5))).mul(0.65);
-  const tiled = mix(fired.mul(spots.g.mul(0.5).add(0.65)), vec3(0.04, 0.05, 0.024), moss).mul(mix(float(0.8), edge.mul(0.75).add(0.3).mul(joint.mul(0.45).add(0.55)), crisp)).mul(float(1).sub(fallen.mul(0.9)));
+  const tiled = mix(float(1), float(0.55), env.dusk).mul(mix(fired.mul(spots.g.mul(0.5).add(0.65)), vec3(0.04, 0.05, 0.024), moss).mul(mix(float(0.8), edge.mul(0.75).add(0.3).mul(joint.mul(0.45).add(0.55)), crisp)).mul(float(1).sub(fallen.mul(0.9))));
 
   const dye = fract(seed.mul(13.3));
   const paint = mix(mix(vec3(0.028, 0.06, 0.036), vec3(0.1, 0.028, 0.02), step(0.35, dye)), mix(vec3(0.034, 0.05, 0.068), vec3(0.07, 0.044, 0.024), step(0.85, dye)), step(0.65, dye));
@@ -210,6 +217,15 @@ export function timberMaterial(s: Surfaces, store: StateStore, panes: Panes): TH
   color = color.add(white.mul(is(Wall.White))) as Vec3;
   color = color.add(plank.mul(is(Wall.Plank))).add(tiled.mul(roof)).add(inner.mul(is(Wall.Inside))).add(oak.mul(1.25).mul(is(Wall.Beam))).add(shutter.mul(is(Wall.Shutter))).add(door.mul(is(Wall.Door))).add(louvre.mul(is(Wall.Louvre))).add(plank.mul(0.8).mul(is(Wall.Board))) as Vec3;
 
+  // Paint: even, with faint clouds and a little dirt under the eaves.
+  let hue: Vec3 = vec3(...PAINTS[0]) as Vec3;
+  PAINTS.forEach((c, i) => {
+    if (i) hue = mix(hue, vec3(...c), step(i - 0.5, seed.mul(SEEDS))) as Vec3;
+  });
+  const painted = hue.mul(plasterN.w.mul(0.16).add(0.86)).mul(blotch.g.mul(0.22).add(0.84));
+  const panel = vec3(0.12, 0.16, 0.18).mul(grain.mul(0.4).add(0.75)).mul(line(slit).mul(-0.6).add(1));
+  color = color.add(painted.mul(is(Wall.Paint))).add(panel.mul(is(Wall.Panel))) as Vec3;
+
   // A clock that stopped at a quarter to five.
   const cr = length(uv);
   const hand = (a: number, len: number, wide: number): Float => {
@@ -221,12 +237,17 @@ export function timberMaterial(s: Surfaces, store: StateStore, panes: Panes): TH
   const marks = line(max(hour.sub(0.045), abs(cr.sub(0.8)).sub(0.08)) as Float);
   const dial = mix(vec3(0.36, 0.34, 0.28).mul(spots.g.mul(0.4).add(0.7)), vec3(0.012), max(max(hand(4.75, 0.72, 0.03), hand(2.49, 0.5, 0.045)), marks).max(line(float(0.92).sub(cr) as Float)));
   color = color.add(dial.mul(is(Wall.Clock))) as Vec3;
+  // Dark red dial with gilded hours, on a pale wall.
+  const gold = max(max(hand(4.75, 0.66, 0.028), hand(2.49, 0.46, 0.04)), line(max(hour.sub(0.03), abs(cr.sub(0.8)).sub(0.1)) as Float)).max(line(abs(cr.sub(0.955)).sub(0.022) as Float));
+  const tower = mix(mix(mix(vec3(0.11, 0.02, 0.016), vec3(0.03, 0.026, 0.028), line(float(0.5).sub(cr) as Float)), vec3(0.5, 0.42, 0.26), gold), vec3(0.42, 0.4, 0.35), line(float(0.98).sub(cr) as Float));
+  color = color.add(tower.mul(is(Wall.Dial))) as Vec3;
 
   // ---- dirt ----
-  const plain = float(1).sub(roof).mul(float(1).sub(is(Wall.Clock)));
+  const plain = float(1).sub(roof).mul(float(1).sub(is(Wall.Clock).add(is(Wall.Dial))));
+  const neat = is(Wall.Paint);
   const drips = smoothstep(WINDOW.hy + 1.2, WINDOW.hy, q.y.negate()).mul(step(q.y, -WINDOW.hy)).mul(step(abs(q.x), WINDOW.hx)).mul(has);
   const splash = smoothstep(1.3, -0.2, w.y).mul(step(kind, 7.5)).mul(0.42);
-  const dirt = float(1).sub(runs.mul(0.2).mul(plain)).mul(float(1).sub(drips.mul(0.35).mul(runs))).mul(blotch.r.mul(0.5).add(0.64));
+  const dirt = float(1).sub(runs.mul(0.2).mul(plain).mul(neat.mul(-0.8).add(1))).mul(float(1).sub(drips.mul(0.35).mul(runs))).mul(mix(blotch.r.mul(0.5).add(0.64), float(0.94), neat));
   color = mix(color.mul(dirt), vec3(0.05, 0.038, 0.026), splash) as Vec3;
   const flame = smoothstep(WINDOW.hy + 1.5, WINDOW.hy, q.y).mul(step(WINDOW.hy, q.y)).mul(smoothstep(WINDOW.hx + 0.3, 0.2, abs(q.x))).mul(has);
   const black = max(smoothstep(0.75, 0.3, spots.r.mul(0.5).add(blotch.g.mul(0.5)).add(0.35).sub(soot.mul(0.75))), flame.mul(step(0.15, soot)).mul(0.9)).mul(step(0.03, soot));
@@ -234,14 +255,14 @@ export function timberMaterial(s: Surfaces, store: StateStore, panes: Panes): TH
 
   // ---- behind the glass ----
   const inside = mix(vec3(0.008, 0.009, 0.01), vec3(0.1, 0.09, 0.072).mul(fine.g.mul(0.4).add(0.6)), reveal);
-  const wooden = mix(vec3(0.16, 0.15, 0.13), vec3(0.03, 0.028, 0.026), nave).mul(fine.g.mul(0.5).add(0.6));
+  const wooden = mix(mix(vec3(0.16, 0.15, 0.13), vec3(0.62, 0.6, 0.54), whole), vec3(0.03, 0.028, 0.026), nave).mul(fine.g.mul(0.5).add(0.6));
   const grid = mix(mix(bars, lead, nave), line(border.sub(0.055) as Float), shot).mul(float(1).sub(reveal));
   const planks = vec3(0.11, 0.088, 0.062).mul(hash(floor(g.y.div(0.23).add(g.x.mul(0.12))) as Float, bay as Float, seed as Float).x.mul(0.5).add(0.6)).mul(grain.mul(0.7).add(0.55));
   const hole = mix(mix(mix(inside, vec3(0.17, 0.2, 0.2), jagged), wooden, grid), mix(planks, inside, gapped), boarded);
   mat.colorNode = mix(color, hole, opening);
 
   const glassy = opening.mul(float(1).sub(reveal)).mul(float(1).sub(grid)).mul(float(1).sub(boarded)).mul(float(1).sub(smashed)).max(opening.mul(jagged).mul(float(1).sub(grid)));
-  const wet = smoothstep(0.45, 0.7, runs).mul(0.22).mul(plain);
+  const wet = smoothstep(0.45, 0.7, runs).mul(0.22).mul(plain).mul(float(1).sub(neat));
   mat.roughnessNode = mix(mix(float(0.93).sub(wet), mix(float(0.62), float(0.34), spots.g), roof), float(0.06), glassy).add(black.mul(0.1)).clamp(0.05, 1);
   mat.metalnessNode = float(0);
 
@@ -253,7 +274,9 @@ export function timberMaterial(s: Surfaces, store: StateStore, panes: Panes): TH
   const stained = mix(mix(vec3(0.9, 0.35, 0.1), vec3(0.15, 0.3, 0.9), step(0.45, pane.y)), vec3(0.8, 0.08, 0.06), step(0.78, pane.y)).mul(step(0.4, hs)).mul(nave).mul(0.42).mul(waver);
   const heat = texture(s.noise, vec2(g.x.mul(0.6).add(h.x), g.y.mul(0.35).sub(env.time.mul(0.32)))).r;
   const fire = vec3(1.5, 0.42, 0.06).mul(smoothstep(0.4, 0.95, heat.add(g.y.mul(-0.35)))).mul(step(0.5, soot)).mul(step(h.z, 0.45)).mul(has);
-  mat.emissiveNode = oil.add(stained.mul(float(1).sub(smashed))).mul(glassy.max(is(Wall.Lit).mul(float(1).sub(grid)))).add(fire.mul(opening).mul(float(1).sub(reveal)).mul(float(1).sub(boarded)).mul(float(1).sub(grid.mul(0.9))));
+  // Rooms with electric light, seen past their curtains.
+  const room = mix(vec3(1, 0.56, 0.2), vec3(1, 0.7, 0.36), h.z).mul(lamp.mul(0.55).add(0.5)).mul(float(1).sub(curtain.mul(0.7))).mul(is(Wall.Glow)).mul(env.dusk).mul(float(1).sub(shot)).mul(1.25);
+  mat.emissiveNode = room.mul(float(1).sub(grid.mul(0.75))).add(oil).add(stained.mul(float(1).sub(smashed))).mul(glassy.max(is(Wall.Lit).mul(float(1).sub(grid)))).add(fire.mul(opening).mul(float(1).sub(reveal)).mul(float(1).sub(boarded)).mul(float(1).sub(grid.mul(0.9))));
 
   // ---- relief ----
   const post1 = sign(px).mul(smoothstep(0.03, 0, abs(abs(px).sub(0.085)))).mul(step(rail, 0).oneMinus());
@@ -262,7 +285,7 @@ export function timberMaterial(s: Surfaces, store: StateStore, panes: Panes): TH
   const clayey = is(Wall.Brick).add(is(Wall.Chimney)).add(smooth.mul(off).mul(float(1).sub(beam)));
   const rough = plain.mul(float(1).sub(clayey)).mul(float(1).sub(is(Wall.Clock)));
   const stones = is(Wall.Stone).add(is(Wall.Rough)).add(foot).add(is(Wall.Ashlar));
-  const relief = brickN.xy.mul(2).sub(1).mul(clayey).mul(0.9).add(plasterN.xy.mul(2).sub(1).mul(rough).mul(stones.mul(0.9).add(0.5))).mul(float(1).sub(opening));
+  const relief = brickN.xy.mul(2).sub(1).mul(clayey).mul(0.9).add(plasterN.xy.mul(2).sub(1).mul(rough).mul(stones.mul(0.9).add(0.5)).mul(mix(float(1), float(0.3), neat))).mul(float(1).sub(opening));
   const tilt = vec2(ft.mul(0.25), edge.oneMinus().mul(-1.1).add(0.12)).mul(roof).mul(crisp);
   const slat = vec2(0, slats.sub(0.5).mul(is(Wall.Shutter)).mul(0.8)).add(vec2(0, smoothstep(0.25, 0.75, fract(w.y.mul(4.5))).sub(0.5).mul(is(Wall.Louvre))));
   const bulge = rf.mul(smoothstep(0.12, 0.5, rd)).mul(1.5).add(rid.xy.sub(0.5).mul(0.3)).mul(is(Wall.Stone).add(is(Wall.Rough)).add(foot)).mul(float(1).sub(opening));

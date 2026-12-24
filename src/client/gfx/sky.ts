@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import {
   abs, attribute, cameraPosition, dot, exp, float, floor, fog, fract, Fn, length, max, mix, normalize, positionLocal, positionWorld, pow, saturate, sin, smoothstep, step, texture, varying, vec2, vec3,
 } from 'three/tsl';
-import { MapId } from '../../shared/config.ts';
+import { MapId, oldTown } from '../../shared/config.ts';
 import { Rng } from '../../shared/math.ts';
 import { MAPS } from '../../shared/maps.ts';
 import { HALF } from '../../shared/world.ts';
@@ -20,7 +20,9 @@ const airLight = Fn(([dir]: [Vec3]) => {
   const glow = pow(saturate(dir.x.mul(0.8).add(dir.z.mul(0.45)).add(0.15)), 3);
   const base = env.fogColor.mul(low.mul(1.2).add(0.55)).add(vec3(0.05, 0.017, 0.004).mul(glow).mul(low));
   const toFlash = pow(saturate(dir.dot(env.flashDir).mul(0.5).add(0.5)), 4);
-  const night = base.add(env.flashColor.mul(env.flash).mul(toFlash.mul(0.16).add(0.025)));
+  // The last light after sunset, brighter near the ground.
+  const evening = env.fogColor.mul(low.mul(0.75).add(0.8));
+  const night = mix(base, evening, env.dusk).add(env.flashColor.mul(env.flash).mul(toFlash.mul(0.16).add(0.025)));
   // By day dust glows around the sun, and smoke of burning wells darkens the east.
   const toSun = saturate(dir.dot(env.sunDir));
   const smoky = pow(saturate(dir.x.mul(0.75).add(dir.z.mul(0.5)).add(0.1)), 2).mul(low);
@@ -46,7 +48,7 @@ export class Sky {
     const air = airLight(dir as Vec3);
     const toFlash = pow(saturate(dir.dot(env.flashDir)), 7);
     const lit = env.flashColor.mul(env.flash).mul(toFlash.mul(1.4).add(0.07)).mul(cloud.mul(0.85).add(0.15));
-    const cover = mix(vec3(0.004, 0.0055, 0.0085), vec3(0.02, 0.022, 0.027), cloud);
+    const cover = mix(mix(vec3(0.004, 0.0055, 0.0085), vec3(0.02, 0.022, 0.027), cloud), mix(vec3(0.05, 0.095, 0.2), vec3(0.12, 0.165, 0.255), cloud), env.dusk);
     // Pale blue above the dust, thin high cloud, and black smoke that drifts over from the wells.
     const rising = smoothstep(0, 0.6, dir.y);
     const thin = smoothstep(0.5, 0.95, a.mul(0.5).add(b.mul(0.55)));
@@ -73,7 +75,7 @@ export class Sky {
   /** Shows what lies beyond the edge of a map. */
   surround(map: MapId): void {
     this.horizon?.removeFromParent();
-    this.horizon = this.made.get(map) ?? (map === MapId.Village || map === MapId.Rothenburg ? this.hills(Math.max(1, (MAPS[map]!.half * 1.42 + 40) / 470)) : map === MapId.Desert ? this.dunes() : this.skyline());
+    this.horizon = this.made.get(map) ?? (map === MapId.Village || oldTown(map) ? this.hills(Math.max(1, (MAPS[map]!.half * 1.42 + 40) / 470)) : map === MapId.Desert ? this.dunes() : this.skyline());
     this.made.set(map, this.horizon);
     this.group.add(this.horizon);
   }

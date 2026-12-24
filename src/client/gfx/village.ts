@@ -8,6 +8,7 @@ import { BRIDGE, lineDistance, Look, lookOf, STREAM_LINE, Wood } from '../../sha
 import { ARMS, armCell, boardCell, Boards, NAMES, nameCell, PLACE, SHOPS, TRADES, tradeCell } from './boards.ts';
 import { env } from './env.ts';
 import { FaceBins } from './facade.ts';
+import { buildFine, buildRail, type Extras } from './fine.ts';
 import { Blink } from './geo.ts';
 import { buildChurch, buildHouse, buildSteeple, dress, type Front, looseWall, Mason } from './houses.ts';
 import type { Lights } from './lights.ts';
@@ -25,6 +26,7 @@ const VANS = [0xa89a78, 0x7d8a86, 0x8a7650];
 const WAGONS = [0x4e2318, 0x3b2a1e, 0x47382a];
 const DRUMS = [0x3a3d2c, 0x4a2219, 0x30363a];
 const LAMPLIGHT = 0xffa04a;
+const EVENING = 0xff961c;
 
 export class Village extends Scenery {
   readonly ground: VillageGround;
@@ -106,6 +108,12 @@ export class Village extends Scenery {
         buildSteeple(walls, world, b);
         continue;
       }
+      if (b.look) {
+        const extras = buildFine(walls, this.trim, world, b, this.blind(b) ?? [false, false, false, false]);
+        this.shine(extras.lamps, 0, b.id, entry);
+        for (const s of extras.signs) boards.hang(entry, ...s.at, s.yaw, 0.8, tradeCell(b.look % TRADES.length));
+        continue;
+      }
       const { lit, front } = buildHouse(walls, world, b, this.blind(b), this.trim);
       dress(walls, world, b);
       const r = new Rng(hashInt(b.seed, 909));
@@ -130,6 +138,17 @@ export class Village extends Scenery {
         if (name >= 0) this.board(boards, front, nameCell(name), r);
         else if (this.busy(b) && r.chance(0.85)) this.board(boards, front, boardCell(shops[next++ % shops.length]!), r);
       }
+    }
+  }
+
+  /** Lamps on a building, which go out when it falls. */
+  protected shine(lamps: Extras['lamps'], solid: number, building: number, entry: number): void {
+    if (env.day.value) return;
+    for (const { at: [x, y, z], power, range, halo } of lamps) {
+      const rnd = ((Math.abs(x * 7.3 + z * 3.1) * 10) % 10) / 10;
+      const source = this.lights.add(x, y, z, EVENING, 0, range);
+      this.lamps.push({ solid, building, source, code: Blink.Steady, rnd, power });
+      if (halo) this.halos.push({ x, y, z, size: halo, color: EVENING, power: 1, code: Blink.Steady, rnd, id: entry, cone: 0 });
     }
   }
 
@@ -337,6 +356,12 @@ export class Village extends Scenery {
           put(`hay${spare % 3}`, () => models.haystack(spare % 3), Move.Crumple, 0, s.hx, (s.y1 - y) / 2);
           break;
         case Kind.Fence:
+          if (look === Look.Posts) {
+            state.define(s.id, y, Move.Shatter);
+            const near = (dz: number): boolean => !world.solids.some((o) => o !== s && o.kind === Kind.Fence && lookOf(o) === Look.Posts && Math.hypot(o.x - (s.x + s.sin * dz), o.z - (s.z + s.cos * dz)) < o.hz + 0.6);
+            buildRail(walls, s.id, s, y, (x, z) => world.plan.height(x, z), near(-s.hz), near(s.hz));
+            break;
+          }
           this.fence(s, y, look, pieces, m, rnd);
           break;
         case Kind.Shelter:

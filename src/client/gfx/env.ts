@@ -19,6 +19,10 @@ export const env = {
   dark: uniform(0),
   /** 1 on a dry map in daylight, 0 on a wet one at night. */
   day: uniform(0),
+  /** 1 while it rains. */
+  rain: uniform(1),
+  /** 1 in the evening after rain, when everything is still wet. */
+  dusk: uniform(0),
   /** 1 where sand and pale dust lie on everything. */
   sand: uniform(0),
   /** Light that smoke and dust catch from the sky. */

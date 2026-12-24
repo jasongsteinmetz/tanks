@@ -40,8 +40,10 @@ export const Mode = { Solo: 0, Coop: 1, Versus: 2 } as const;
 export type Mode = (typeof Mode)[keyof typeof Mode];
 
 /** Maps that can be played. Their plans are listed in maps.ts. */
-export const MapId = { City: 0, Village: 1, Desert: 2, Rothenburg: 3 } as const;
+export const MapId = { City: 0, Village: 1, Desert: 2, Rothenburg: 3, RothenburgDusk: 4 } as const;
 export type MapId = (typeof MapId)[keyof typeof MapId];
+/** Rothenburg, in the morning or at dusk. */
+export const oldTown = (map: MapId | undefined): boolean => map === MapId.Rothenburg || map === MapId.RothenburgDusk;
 
 /** How hard single player is. */
 export const Level = { Easy: 0, Normal: 1, Hard: 2 } as const;
