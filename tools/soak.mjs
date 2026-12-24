@@ -1,6 +1,7 @@
 // Starts and leaves many matches in a row and watches the server's memory.
 // Usage: node tools/soak.mjs [matches] [seconds per match]
 // The maps take turns.
+import { MAPS } from '../src/shared/maps.ts';
 import { spawn } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -37,7 +38,7 @@ try {
     const send = (m) => ws.send(JSON.stringify(m));
     send({ t: 'hello', v: PROTOCOL, name: 'Soak' });
     await until(() => seen.has('welcome'), 'a welcome');
-    send({ t: 'create', mode: 2 - (i % 2), map: (i >> 1) % 2, private: false });
+    send({ t: 'create', mode: 2 - (i % 2), map: (i >> 1) % MAPS.length, private: false });
     await until(() => seen.has('lobby'), 'a lobby');
     send({ t: 'start' });
     await until(() => states > 0, 'the match');

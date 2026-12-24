@@ -1,6 +1,7 @@
 // Shapes of the village: houses with steep roofs, barns, the church and its tower. Every wall
 // and roof comes in chunks that belong to a breakable part of the match and fly off with it.
 
+import { MapId } from '../../shared/config.ts';
 import { hashInt, Rng, smoothstep } from '../../shared/math.ts';
 import { type Building, Kind, type Solid, Style, type World } from '../../shared/world.ts';
 import type { FaceBins } from './facade.ts';
@@ -48,6 +49,8 @@ const minus = (a: V3, b: V3): [number, number, number] => [a[0] - b[0], a[1] - b
 /** Puts solids given in a building's own frame into the world. */
 export class Mason {
   readonly f: FaceBins;
+  /** Builds with fewer pieces, for a town full of houses. */
+  lean = false;
   private readonly x: number;
   private readonly y: number;
   private readonly z: number;
@@ -158,18 +161,21 @@ function rowsUnder(left: number, right: number, from: number, step: number, rows
 const odd = (width: number): number => Math.max(1, Math.round((width / BAY - 1) / 2)) * 2 + 1;
 
 /** Builds one house. Returns its lit windows and its front for a sign. */
-export function buildHouse(f: FaceBins, w: World, b: Building): { lit: LitWindow[]; front: Front } {
+export function buildHouse(f: FaceBins, w: World, b: Building, blind?: readonly boolean[], trim: FaceBins = f): { lit: LitWindow[]; front: Front } {
   const r = new Rng(hashInt(b.seed, 22));
   const seed = r.int(64) / 64;
   const entry = w.solids.length + b.id;
   const m = new Mason(f, b, seed, r);
+  // Small parts of intact houses are only drawn from nearby.
+  const fine = blind && b.wear === 0 ? new Mason(trim, b, seed, r) : m;
   const lit: LitWindow[] = [];
+  m.lean = blind !== undefined && b.wear === 0;
   const wreck = b.wear === 2;
   const barn = b.style === Style.Barn;
   const soot = wreck ? r.range(0.36, 0.8) : b.wear === 1 ? r.range(0.1, 0.42) : 0;
   const storeys = b.style === Style.Hall ? 2 : barn ? 1 : Math.max(1, Math.round(b.eaves / 2.75));
   const S = b.eaves / storeys;
-  const { upper, lower } = coats(b, r, storeys);
+  const { upper, lower } = coats(b, r, storeys, w.map);
   const jut = upper === Wall.Frame && storeys > 1 && r.chance(0.72) ? 0.2 : 0;
   const reach = (level: number): number => level * jut;
   const parts = spans(w, b, entry);
@@ -183,6 +189,9 @@ export function buildHouse(f: FaceBins, w: World, b: Building): { lit: LitWindow
     const scale = barn ? 1 : (n * BAY) / wall.width;
     const gone = new Set<string>();
     const facing = side === b.front;
+    // A side against the next house is never seen while both stand.
+    const hidden = blind?.[side] === true && !b.hollow;
+    const coarse = blind !== undefined && !b.hollow && b.wear === 0;
     // Damaged walls break along crooked lines. Neighbours share their corners.
     const crook = (u: number, y: number): readonly [number, number] => {
       if (!b.wear || u < 0.05 || u > wall.width - 0.05 || y < 0.1 || y > b.eaves - 0.1) return [u, y];
@@ -191,20 +200,26 @@ export function buildHouse(f: FaceBins, w: World, b: Building): { lit: LitWindow
       return [u + ((h & 1023) / 1023 - 0.5) * 2 * most, y + (((h >>> 10) & 1023) / 1023 - 0.5) * 2 * most];
     };
     for (const p of parts[side]!) {
-      const cols = Math.max(1, Math.round((p.u1 - p.u0) / 1.5));
+      const cols = Math.max(1, Math.round((p.u1 - p.u0) / (hidden ? 6 : coarse ? 3 : blind ? 2.4 : 1.5)));
+      // In a town only the walls around a hole show how thick they are.
+      const holes = new Set<string>();
+      const chance = (top: boolean, half: number): number => (wreck ? (top ? (half ? 0.4 : 0.14) : 0.03) : b.wear === 1 ? (top && half ? 0.06 : 0.025) : 0);
+      if (blind && !b.hollow && b.wear) for (let level = 0; level < storeys; level++) for (let half = 0; half < 2; half++) for (let c = 0; c < cols; c++) if (r.chance(chance(level === storeys - 1, half))) holes.add(`${level * 2 + half},${c}`);
+      const byHole = (row: number, c: number): boolean => [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dy, dx]) => holes.has(`${row + dy!},${c + dx!}`));
       for (let level = 0; level < storeys; level++) {
         const kind = barn ? Wall.Plank : level ? upper : lower;
         const out = reach(level);
-        for (let half = 0; half < 2; half++) {
-          const y0 = level === 0 && half === 0 ? -0.6 : (level + half / 2) * S;
-          const y1 = (level + (half + 1) / 2) * S;
+        const halves = coarse || hidden ? 1 : 2;
+        for (let half = 0; half < halves; half++) {
+          const y0 = level === 0 && half === 0 ? -0.6 : (level + half / halves) * S;
+          const y1 = (level + (half + 1) / halves) * S;
           for (let c = 0; c < cols; c++) {
             const u0 = p.u0 + ((p.u1 - p.u0) * c) / cols;
             const u1 = p.u0 + ((p.u1 - p.u0) * (c + 1)) / cols;
             // Burnt-out houses have lost much of their upper walls, others a piece here and there.
             const top = level === storeys - 1;
-            const lost = wreck ? (top ? (half ? 0.4 : 0.14) : 0.03) : b.wear === 1 ? (top && half ? 0.06 : 0.025) : 0;
-            if (r.chance(lost)) {
+            const row = level * 2 + half;
+            if (blind && !b.hollow ? holes.has(`${row},${c}`) : r.chance(chance(top, half))) {
               gone.add(`${Math.floor(((u0 + u1) / 2) * scale / BAY)},${level}`);
               continue;
             }
@@ -217,12 +232,13 @@ export function buildHouse(f: FaceBins, w: World, b: Building): { lit: LitWindow
             const reachOut = [-ea, eb, eb, -ea] as const;
             const o = c4.map(([u, y], n) => wall.at(u + reachOut[n]!, out, y)) as unknown as [V3, V3, V3, V3];
             const i = c4.map(([u, y]) => wall.at(u, out - t, y)) as unknown as [V3, V3, V3, V3];
-            m.block(p.id, o, i, [kind, barn ? Wall.Plank : Wall.Inside, Wall.Inside], c4.flatMap(([u, y], n) => [(u + reachOut[n]!) * scale, (y / S) * STOREY]));
+            m.block(p.id, o, i, coarse || hidden || (blind && !b.hollow && !byHole(row, c)) ? [kind, -1, -1] : [kind, barn ? Wall.Plank : Wall.Inside, Wall.Inside], c4.flatMap(([u, y], n) => [(u + reachOut[n]!) * scale, (y / S) * STOREY]));
           }
         }
       }
     }
     f.soot = soot;
+    if (hidden && !facing) continue;
     if (barn) {
       // Posts at the corners and beside the gates.
       for (const p of parts[side]!) for (const u of [p.u0 + 0.12, p.u1 - 0.12]) m.block(p.id, corners(wall, u - 0.11, u + 0.11, 0.05, -0.5, b.eaves), corners(wall, u - 0.11, u + 0.11, -0.02, -0.5, b.eaves), [Wall.Beam, -1, Wall.Beam]);
@@ -241,7 +257,7 @@ export function buildHouse(f: FaceBins, w: World, b: Building): { lit: LitWindow
         const y = (level + WINDOW.y / STOREY) * S;
         const hy = (WINDOW.hy * S) / STOREY;
         const hx = WINDOW.hx / scale;
-        const slab = (u0: number, u1: number, y0: number, y1: number, o0: number, o1: number, k: number): void => m.block(p.id, corners(wall, u0, u1, out + o1, y0, y1), corners(wall, u0, u1, out + o0, y0, y1), [k, -1, k]);
+        const slab = (u0: number, u1: number, y0: number, y1: number, o0: number, o1: number, k: number): void => fine.block(p.id, corners(wall, u0, u1, out + o1, y0, y1), corners(wall, u0, u1, out + o0, y0, y1), [k, -1, k]);
         if (facing && level === 0 && bay === door) {
           slab(u - 0.78, u + 0.78, -0.4, 2.44, 0, 0.05, Wall.Beam);
           slab(u - 0.6, u + 0.6, 0.12, 2.24, 0.05, 0.08, Wall.Door);
@@ -261,7 +277,7 @@ export function buildHouse(f: FaceBins, w: World, b: Building): { lit: LitWindow
             const [u0, u1] = s < 0 ? [e, a] : [a, e];
             const lean = (uu: number): number => (Math.abs(uu - a) > 0.2 ? -drop : 0);
             const quad = (o: number): [V3, V3, V3, V3] => [wall.at(u0, out + o, y - hy + lean(u0)), wall.at(u1, out + o, y - hy + lean(u1)), wall.at(u1, out + o, y + hy + lean(u1)), wall.at(u0, out + o, y + hy + lean(u0))];
-            m.block(p.id, quad(0.075), quad(0.03), [Wall.Shutter, -1, Wall.Shutter]);
+            fine.block(p.id, quad(0.075), quad(0.03), [Wall.Shutter, -1, Wall.Shutter]);
           }
         }
         if (!wreck && r.chance(b.hollow ? 0.03 : 0.07)) {
@@ -276,7 +292,7 @@ export function buildHouse(f: FaceBins, w: World, b: Building): { lit: LitWindow
       if (jut && level && (facing || side % 2 === 0)) {
         for (let u = 0.3; u < wall.width; u += 1.22) {
           const p = parts[side]!.find((q) => u >= q.u0 && u < q.u1);
-          if (p) m.block(p.id, corners(wall, u - 0.09, u + 0.09, out + 0.05, level * S - 0.24, level * S - 0.02), corners(wall, u - 0.09, u + 0.09, reach(level - 1), level * S - 0.24, level * S - 0.02), [Wall.Beam, -1, Wall.Beam]);
+          if (p) fine.block(p.id, corners(wall, u - 0.09, u + 0.09, out + 0.05, level * S - 0.24, level * S - 0.02), corners(wall, u - 0.09, u + 0.09, reach(level - 1), level * S - 0.24, level * S - 0.02), [Wall.Beam, -1, Wall.Beam]);
         }
       }
     }
@@ -293,7 +309,7 @@ export function buildHouse(f: FaceBins, w: World, b: Building): { lit: LitWindow
   }
   roof(m, w, b, r, soot, reach(storeys - 1), upper, entry);
   if (b.hollow) indoors(m, b, r, storeys, S, entry);
-  else floors(m, b, storeys, S, entry);
+  else if (!blind || b.wear) floors(m, b, storeys, S, entry);
   f.soot = 0;
   return { lit, front: front ?? { building: b, x: b.x, y: b.y, z: b.z, yaw: 0, width: 0, id: entry } };
 }
@@ -302,9 +318,9 @@ export function corners(wall: ReturnType<typeof wallFrame>, u0: number, u1: numb
   return [wall.at(u0, out, y0), wall.at(u1, out, y0), wall.at(u1, out, y1), wall.at(u0, out, y1)];
 }
 
-function coats(b: Building, r: Rng, storeys: number): { upper: number; lower: number } {
+function coats(b: Building, r: Rng, storeys: number, map: MapId): { upper: number; lower: number } {
   switch (b.style) {
-    case Style.Hall: return { upper: Wall.Frame, lower: Wall.Ashlar };
+    case Style.Hall: return { upper: map === MapId.Rothenburg ? Wall.Stone : Wall.Frame, lower: Wall.Ashlar };
     case Style.Inn: return { upper: Wall.Frame, lower: Wall.Stone };
     case Style.Mill: return { upper: Wall.Frame, lower: Wall.Stone };
     case Style.Halt: return { upper: Wall.Brick, lower: Wall.Brick };
@@ -339,8 +355,8 @@ function roof(m: Mason, w: World, b: Building, r: Rng, soot: number, jut: number
   const loft = (z: number): number => (b.hollow && !wreck ? b.first + b.count - (z < 0 ? 2 : 1) : entry);
   const tiles = b.style === Style.Hall || b.style === Style.Mill ? Wall.Slate : Wall.Tiles;
   const length = Math.hypot(span + 0.5, rise);
-  const cols = Math.max(3, Math.round((end * 2 + over * 2) / 1.6));
-  const rows = b.h - b.eaves > 7 ? 4 : 3;
+  const cols = Math.max(3, Math.round((end * 2 + over * 2) / (m.lean ? 2.6 : 1.6)));
+  const rows = b.h - b.eaves > 7 && !m.lean ? 4 : 3;
   const z = (i: number): number => -end - over + ((end + over) * 2 * i) / cols;
   if (!wreck) {
     // A shell went through the roof here.
@@ -360,7 +376,7 @@ function roof(m: Mason, w: World, b: Building, r: Rng, soot: number, jut: number
           const n = [slope(b, span, side, t1, za), slope(b, span, side, t1, zb), slope(b, span, side, t0, zb), slope(b, span, side, t0, za)] as const;
           const uv = (zz: number, t: number): [number, number] => [side > 0 ? -zz : zz, (1 - t) * length];
           const rim = i === 0 || i === cols - 1 || j === rows - 1;
-          m.block(loft(mid), o, n, [tiles, Wall.Board, rim ? Wall.Beam : -1], [...uv(za, t1), ...uv(zb, t1), ...uv(zb, t0), ...uv(za, t0)]);
+          m.block(loft(mid), o, n, [tiles, m.lean && !rim ? -1 : Wall.Board, rim ? Wall.Beam : -1], [...uv(za, t1), ...uv(zb, t1), ...uv(zb, t0), ...uv(za, t0)]);
         }
       }
     }
@@ -405,7 +421,7 @@ function roof(m: Mason, w: World, b: Building, r: Rng, soot: number, jut: number
         const [l, rr, hl, hr] = g > 0 ? [x0, x1, a, c] : [x1, x0, c, a];
         const u = (x: number): number => (MIDDLE + 0.5) * BAY + g * x;
         const v = (y: number): number => y - b.eaves;
-        m.block(wreck ? entry : loft(zz), [[l, y0, zz], [rr, y0, zz], [rr, hr, zz], [l, hl, zz]], [[l, y0, back], [rr, y0, back], [rr, hr, back], [l, hl, back]], [gable, wall === Wall.Plank ? Wall.Plank : Wall.Inside, wreck ? Wall.Inside : -1],
+        m.block(wreck ? entry : loft(zz), [[l, y0, zz], [rr, y0, zz], [rr, hr, zz], [l, hl, zz]], [[l, y0, back], [rr, y0, back], [rr, hr, back], [l, hl, back]], [gable, m.lean ? -1 : wall === Wall.Plank ? Wall.Plank : Wall.Inside, wreck ? Wall.Inside : -1],
           [u(l), v(y0), u(rr), v(y0), u(rr), v(hr), u(l), v(hl)]);
       }
     }
@@ -559,6 +575,8 @@ export function buildChurch(f: FaceBins, w: World, b: Building): void {
 export function buildSteeple(f: FaceBins, w: World, b: Building): void {
   const r = new Rng(hashInt(b.seed, 25));
   const entry = w.solids.length + b.id;
+  // The slim tower of a town hall is whitewashed.
+  const skin = w.map === MapId.Rothenburg && w.buildings.some((o) => o.style === Style.Hall && Math.hypot(o.x - b.x, o.z - b.z) < 30) ? Wall.White : Wall.Ashlar;
   const m = new Mason(f, b, 0.6, r);
   const rows = 9;
   const hole = b.wear ? { side: r.int(4), y: r.range(8, 15) } : null;
@@ -572,11 +590,11 @@ export function buildSteeple(f: FaceBins, w: World, b: Building): void {
         const u0 = (wall.width * c) / 4;
         const u1 = (wall.width * (c + 1)) / 4;
         if (hole && hole.side === side && Math.hypot((u0 + u1) / 2 - wall.width * 0.6, (y0 + y1) / 2 - hole.y) < 1.7) continue;
-        m.block(entry, corners(wall, u0 - (c ? 0 : out), u1 + (c < 3 ? 0 : out), out, y0, y1), corners(wall, u0, u1, -0.9, y0, y1), [Wall.Ashlar, Wall.Inside, Wall.Ashlar]);
+        m.block(entry, corners(wall, u0 - (c ? 0 : out), u1 + (c < 3 ? 0 : out), out, y0, y1), corners(wall, u0, u1, -0.9, y0, y1), [skin, Wall.Inside, skin]);
       }
     }
     const strip = (y: number, h: number, out: number): void => {
-      for (let c = 0; c < 3; c++) m.block(entry, corners(wall, (c ? (wall.width * c) / 3 : -out), (c < 2 ? (wall.width * (c + 1)) / 3 : wall.width + out), out, y, y + h), corners(wall, (wall.width * c) / 3, (wall.width * (c + 1)) / 3, 0, y, y + h), [Wall.Ashlar, -1, Wall.Ashlar]);
+      for (let c = 0; c < 3; c++) m.block(entry, corners(wall, (c ? (wall.width * c) / 3 : -out), (c < 2 ? (wall.width * (c + 1)) / 3 : wall.width + out), out, y, y + h), corners(wall, (wall.width * c) / 3, (wall.width * (c + 1)) / 3, 0, y, y + h), [skin, -1, skin]);
     };
     strip(6.6, 0.34, 0.3);
     strip(13.4, 0.3, 0.22);

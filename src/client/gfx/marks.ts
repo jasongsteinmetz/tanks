@@ -125,7 +125,7 @@ function markMaterial(s: Surfaces): THREE.MeshStandardNodeMaterial {
   const lanes = smoothstep(1, 0.86, abs(p.x));
   const tread = lanes.mul(pads.mul(0.6).add(0.4)).mul(rough.mul(0.5).add(0.6));
   const fade = saturate(float(1).sub(age.sub(70).div(30)));
-  mat.colorNode = mix(mix(vec3(0.006), vec3(0.16, 0.15, 0.135), isHole.mul(rim)), mix(vec3(0.013, 0.011, 0.009), vec3(0.24, 0.175, 0.105), env.day), isTrack);
+  mat.colorNode = mix(mix(vec3(0.006), vec3(0.16, 0.15, 0.135), isHole.mul(rim)), mix(vec3(0.013, 0.011, 0.009), vec3(0.24, 0.175, 0.105), env.sand), isTrack);
   mat.opacityNode = mix(mix(scorch.mul(0.86), max(hole, rim.mul(0.75)), isHole), tread.mul(amount), isTrack).mul(fade);
   mat.roughnessNode = mix(float(0.95), float(0.28), isTrack.mul(float(1).sub(env.day)));
   const hot = exp(age.mul(-0.7)).mul(float(1).sub(isTrack)).mul(amount);
@@ -162,7 +162,7 @@ function chunkMaterial(): THREE.MeshStandardNodeMaterial {
     return at.add(spin(positionGeometry.mul(odd).mul(info.x).mul(left)));
   })();
   const hot = varying(info.w.mul(exp(age.mul(-1.1))));
-  mat.colorNode = mix(mix(vec3(0.09, 0.085, 0.076), vec3(0.36, 0.28, 0.185), env.day), vec3(0.03), varying(step(0.6, fract(info.y.mul(13)))));
+  mat.colorNode = mix(mix(vec3(0.09, 0.085, 0.076), vec3(0.36, 0.28, 0.185), env.sand), vec3(0.03), varying(step(0.6, fract(info.y.mul(13)))));
   mat.roughnessNode = float(0.8);
   mat.emissiveNode = vec3(2.2, 0.55, 0.08).mul(hot);
   return mat;

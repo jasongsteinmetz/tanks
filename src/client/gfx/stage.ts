@@ -9,6 +9,7 @@ import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
 import {
   convertToTexture, dot, float, floor, Fn, fract, If, int, length, metalness, min, mix, mrt, normalView, output, pass, renderOutput, packNormalToRGB, roughness, sample, saturate, select, screenUV, sin, smoothstep, step, uniform, unpackRGBToNormal, vec2, vec3, vec4, velocity,
 } from 'three/tsl';
+import type { Plan } from '../../shared/layout.ts';
 import { env } from './env.ts';
 import { setExtraTargets } from './overlay.ts';
 import { Reflections } from './reflect.ts';
@@ -32,6 +33,13 @@ export const TIERS: readonly Tier[] = [
   { scale: 1, shadow: 2048, lights: 8, ao: true, ssr: true, blur: true },
   { scale: 1.5, shadow: 4096, lights: 12, ao: true, ssr: true, blur: true },
 ];
+
+type Triple = [number, number, number];
+const LIGHTS: Record<Plan['sky'], { dir: Triple; haze: number; air: Triple; ambient: Triple; sun: number; power: number; above: number; below: number; fill: number; exposure: number }> = {
+  storm: { dir: [-0.45, 0.8, 0.35], haze: 0.0085, air: [0.012, 0.016, 0.022], ambient: [0.035, 0.042, 0.055], sun: 0x9db4d8, power: 0.35, above: 0x3c4a63, below: 0x15110d, fill: 0.42, exposure: 1.9 },
+  desert: { dir: [-0.62, 0.56, 0.38], haze: 0.0019, air: [0.6, 0.53, 0.42], ambient: [0.6, 0.55, 0.47], sun: 0xffecce, power: 5, above: 0xb9cbe2, below: 0xa07a4c, fill: 0.85, exposure: 1.1 },
+  clear: { dir: [0.52, 0.62, 0.58], haze: 0.0011, air: [0.5, 0.56, 0.64], ambient: [0.5, 0.54, 0.6], sun: 0xffe6c4, power: 5.8, above: 0xb4cbea, below: 0x6d5a45, fill: 1.25, exposure: 1.28 },
+};
 
 export class Stage {
   readonly renderer: THREE.WebGPURenderer;
@@ -254,21 +262,21 @@ export class Stage {
     this.resize(this.width, this.height);
   }
 
-  /** Sets the light for a map: hazy desert sun, or a moon behind storm clouds. */
-  setDay(day: boolean): void {
-    env.day.value = day ? 1 : 0;
-    env.sunDir.value.set(day ? -0.62 : -0.45, day ? 0.56 : 0.8, day ? 0.38 : 0.35).normalize();
-    env.fogDensity.value = day ? 0.0019 : 0.0085;
-    if (day) env.fogColor.value.setRGB(0.6, 0.53, 0.42);
-    else env.fogColor.value.setRGB(0.012, 0.016, 0.022);
-    if (day) env.ambient.value.setRGB(0.6, 0.55, 0.47);
-    else env.ambient.value.setRGB(0.035, 0.042, 0.055);
-    this.sun.color.set(day ? 0xffecce : 0x9db4d8);
-    this.sun.intensity = day ? 5 : 0.35;
-    this.hemisphere.color.set(day ? 0xb9cbe2 : 0x3c4a63);
-    this.hemisphere.groundColor.set(day ? 0xa07a4c : 0x15110d);
-    this.hemisphere.intensity = day ? 0.85 : 0.42;
-    this.renderer.toneMappingExposure = day ? 1.1 : 1.9;
+  /** Sets the light for a map: a moon behind storm clouds, hazy desert sun, or a clear morning after rain. */
+  setSky(sky: Plan['sky']): void {
+    const l = LIGHTS[sky];
+    env.day.value = sky === 'storm' ? 0 : 1;
+    env.sand.value = sky === 'desert' ? 1 : 0;
+    env.sunDir.value.set(...l.dir).normalize();
+    env.fogDensity.value = l.haze;
+    env.fogColor.value.setRGB(...l.air);
+    env.ambient.value.setRGB(...l.ambient);
+    this.sun.color.set(l.sun);
+    this.sun.intensity = l.power;
+    this.hemisphere.color.set(l.above);
+    this.hemisphere.groundColor.set(l.below);
+    this.hemisphere.intensity = l.fill;
+    this.renderer.toneMappingExposure = l.exposure;
   }
 
   /** Keeps the shadowed area around the player. */

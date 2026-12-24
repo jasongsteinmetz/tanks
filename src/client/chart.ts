@@ -6,9 +6,6 @@ import { MapId } from '../shared/config.ts';
 import { STREAM_LINE } from '../shared/village.ts';
 import { Kind, type Patch, Style, type World, type Zone } from '../shared/world.ts';
 
-/** Pixels for each metre, and half the side of the map in metres. */
-const SCALE = 3;
-const HALF = 300;
 /** Metres between two points of the relief, and between two contour lines. */
 const STEP = 3;
 const RISE = 1.5;
@@ -22,7 +19,7 @@ const GREEN: readonly Zone[] = ['H', 'P', 'p'];
 const STORES: ReadonlySet<Kind> = new Set<Kind>([Kind.Freight, Kind.Container, Kind.Tanker]);
 
 /** One endless dash, for streets that end straight at the river. */
-const SQUARE = [HALF * 4];
+const SQUARE = [1200];
 
 type Line = readonly (readonly [number, number])[];
 
@@ -38,16 +35,20 @@ export class Chart {
   readonly canvas = document.createElement('canvas');
   private readonly c: CanvasRenderingContext2D;
   private readonly w: World;
+  /** Half the side of what is drawn, in metres. */
+  readonly half: number;
   /** State of each building as it is drawn. */
   private readonly drawn: Uint8Array;
 
   constructor(w: World) {
     this.w = w;
     this.drawn = new Uint8Array(w.buildings.length);
-    this.canvas.width = this.canvas.height = HALF * 2 * SCALE;
+    this.half = w.half + 8;
+    const scale = Math.min(3, 1800 / (this.half * 2));
+    this.canvas.width = this.canvas.height = Math.round(this.half * 2 * scale);
     this.c = this.canvas.getContext('2d')!;
-    this.c.scale(SCALE, SCALE);
-    this.c.translate(HALF, HALF);
+    this.c.scale(scale, scale);
+    this.c.translate(this.half, this.half);
     this.c.lineJoin = 'round';
     this.land();
     this.relief();
@@ -81,8 +82,8 @@ export class Chart {
 
   private land(): void {
     const { c, w } = this;
-    c.fillStyle = w.map === MapId.Village ? '#a9a983' : w.map === MapId.Desert ? '#cdb588' : '#b0a78f';
-    c.fillRect(-HALF, -HALF, HALF * 2, HALF * 2);
+    c.fillStyle = w.map === MapId.Village || w.map === MapId.Rothenburg ? '#a9a983' : w.map === MapId.Desert ? '#cdb588' : '#b0a78f';
+    c.fillRect(-this.half, -this.half, this.half * 2, this.half * 2);
     for (const b of w.blocks) {
       c.fillStyle = GREEN.includes(b.zone) ? '#98a274' : '#b8ad95';
       c.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
@@ -110,8 +111,8 @@ export class Chart {
     });
     if (w.map === MapId.City) {
       c.fillStyle = '#5f8a9c';
-      c.fillRect(-HALF, RIVER.z0, HALF * 2, RIVER.z1 - RIVER.z0);
-      for (const z of [RIVER.z0, RIVER.z1]) this.line([[-HALF, z], [HALF, z]], '#2f5566', 1);
+      c.fillRect(-this.half, RIVER.z0, this.half * 2, RIVER.z1 - RIVER.z0);
+      for (const z of [RIVER.z0, RIVER.z1]) this.line([[-this.half, z], [this.half, z]], '#2f5566', 1);
     } else if (w.map === MapId.Village) {
       this.line(STREAM_LINE, '#2f5566', 12);
       this.line(STREAM_LINE, '#5f8a9c', 10);
@@ -121,9 +122,9 @@ export class Chart {
   /** Slopes are light towards the north-west and dark on the other side. Brown lines join equal heights. */
   private relief(): void {
     const { c, w } = this;
-    const n = (HALF * 2) / STEP + 1;
+    const n = Math.floor((this.half * 2) / STEP) + 1;
     const h = new Float32Array(n * n);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = w.terrain(i * STEP - HALF, j * STEP - HALF);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = w.terrain(i * STEP - this.half, j * STEP - this.half);
     const shade = document.createElement('canvas');
     shade.width = shade.height = n;
     const s = shade.getContext('2d')!;
@@ -135,17 +136,17 @@ export class Chart {
       img.data[o + 3] = Math.min(105, Math.abs(slope) * 420);
     }
     s.putImageData(img, 0, 0);
-    c.drawImage(shade, -HALF - STEP / 2, -HALF - STEP / 2, n * STEP, n * STEP);
+    c.drawImage(shade, -this.half - STEP / 2, -this.half - STEP / 2, n * STEP, n * STEP);
 
     c.strokeStyle = 'rgba(116,74,36,.6)';
     c.lineWidth = 0.55;
     c.beginPath();
     const wet = (z: number): boolean => w.map === MapId.City && z > RIVER.z0 - 6 && z < RIVER.z1 + 3;
     for (let j = 0; j < n - 1; j++) {
-      const z = j * STEP - HALF;
+      const z = j * STEP - this.half;
       if (wet(z)) continue;
       for (let i = 0; i < n - 1; i++) {
-        const x = i * STEP - HALF;
+        const x = i * STEP - this.half;
         const q = [h[j * n + i]!, h[j * n + i + 1]!, h[(j + 1) * n + i + 1]!, h[(j + 1) * n + i]!] as const;
         const top = Math.max(...q);
         for (let l = Math.floor(Math.min(...q) / RISE) + 1; l * RISE <= top; l++) {
@@ -222,9 +223,9 @@ export class Chart {
   }
 
   private grid(): void {
-    for (let a = -200; a <= 200; a += 100) {
-      this.line([[a, -HALF], [a, HALF]], 'rgba(40,52,72,.42)', 0.6);
-      this.line([[-HALF, a], [HALF, a]], 'rgba(40,52,72,.42)', 0.6);
+    for (let a = -400; a <= 400; a += 100) {
+      this.line([[a, -this.half], [a, this.half]], 'rgba(40,52,72,.42)', 0.6);
+      this.line([[-this.half, a], [this.half, a]], 'rgba(40,52,72,.42)', 0.6);
     }
   }
 
@@ -237,7 +238,7 @@ export class Chart {
     for (const b of w.buildings) turned(c, b, () => {
       const holy = b.style === Style.Church || b.style === Style.Steeple;
       // Burnt-out houses are only walls.
-      c.fillStyle = b.wear === 2 ? '#a58f78' : b.hollow ? '#8a6a4c' : holy ? '#33302c' : w.map === MapId.Village ? '#93493a' : '#6d5f56';
+      c.fillStyle = b.wear === 2 ? '#a58f78' : b.hollow ? '#8a6a4c' : holy ? '#33302c' : w.map === MapId.Village || w.map === MapId.Rothenburg ? '#93493a' : '#6d5f56';
       c.fillRect(-b.hx, -b.hz, b.hx * 2, b.hz * 2);
       c.strokeStyle = INK;
       c.lineWidth = 0.8;

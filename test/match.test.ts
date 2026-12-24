@@ -196,7 +196,7 @@ for (const { id: map, name } of MAPS) test(`computer drivers fight whole matches
       for (const t of m.tanks) {
         const b = t.body;
         assert.ok(Number.isFinite(b.x + b.y + b.z + b.yaw + b.turret + b.gun), `${SPECS[b.cls]!.name} has a broken position`);
-        assert.ok(Math.abs(b.x) < 300 && Math.abs(b.z) < 300 && b.y > -5, `${SPECS[b.cls]!.name} left the map at ${b.x},${b.y},${b.z}`);
+        assert.ok(Math.abs(b.x) < m.world.half + 8 && Math.abs(b.z) < m.world.half + 8 && b.y > Math.min(0, m.world.terrain(b.x, b.z)) - 5, `${SPECS[b.cls]!.name} left the map at ${b.x},${b.y},${b.z}`);
         if (Math.abs(b.v) > 0.5) moved.set(t.id, (moved.get(t.id) ?? 0) + 1);
       }
     }

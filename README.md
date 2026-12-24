@@ -1,6 +1,7 @@
 # Tanks
 
-Tank combat in a dark, burning city or a ruined German village, or in the desert by day, played in the browser. Drive
+Tank combat in a dark, burning city, a ruined German village, the desert by day or the old town of
+Rothenburg, played in the browser. Drive
 alone against the machines, together with up to three friends, or in two teams of four.
 
 ## Play on this computer
@@ -22,7 +23,7 @@ tested in Chrome only.
 | **Co-op** | 2 to 4 players destroy all five command tanks within 12 minutes. |
 | **Versus** | Two teams of up to four. The team that did the most damage gets the command tank. First to three wins. Computer drivers fill empty places and hand over when someone joins. |
 
-Three maps, each different for every match and playable in all modes:
+Four maps, each different for every match and playable in all modes:
 
 - **City**: a grid of streets with a river, a highway on pillars, shops, offices and parks.
 - **German village**: Krähenfurt, a made-up place in 1945. Half-timbered houses along winding
@@ -31,6 +32,11 @@ Three maps, each different for every match and playable in all modes:
 - **Desert Storm**: Wadi al-Rimal, a made-up oil field in February 1991, by daylight. Dunes with
   trenches, burning wells under black smoke, a mud-brick village, an airfield with jets and
   shelters, and a highway full of wrecks. Towers and oil tanks fall, and there is no rain.
+
+- **Rothenburg**: the old town of Rothenburg ob der Tauber on a morning in 1945, at true size and on a
+  larger map of 806 m. Streets, about 1,000 houses, the town wall and its towers stand where they stand
+  in OpenStreetMap. The slopes are made up, because that data has no heights, and the Spital quarter in
+  the south is left out. The wall can be shot down.
 
 Pick the map on the start screen for single player. In a lobby the host picks it, until the
 match starts.
@@ -95,7 +101,7 @@ Lobbies and matches live in memory only. There is no database and there are no a
 | `npm run typecheck` | Types |
 | `node tools/match.mjs --players=8 --mode=versus` | A real match and rematch in eight browser pages, then compares what each one saw. Also `--map=village`, `--late`, `--drop`, `--win` and `"--query=delay=75&jitter=10&loss=1"` |
 | `node tools/ticks.mjs versus 8` | How long each step of a match takes, and the data each player gets. Also `--map=village` |
-| `node tools/soak.mjs` | Many matches in a row on both maps, to see that the server's memory stays level |
+| `node tools/soak.mjs` | Many matches in a row on all maps, to see that the server's memory stays level |
 | `node tools/balance.mjs solo 20 1` | Lets the computer play many matches, to compare difficulty. Also `--map=village` |
 | `node tools/map.mjs` | Draws the plan of a map. Its first lines list the options |
 | `node tools/solo.mjs` | Single player from start to victory, defeat and restart, without a server |

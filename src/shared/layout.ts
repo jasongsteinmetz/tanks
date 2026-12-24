@@ -28,6 +28,12 @@ export interface Plan {
   /** Line on the start screen. */
   story: string;
   views: Views;
+  /** Where the plan of a real place comes from. */
+  source?: { text: string; url: string };
+  /** Storm at night, sun over the desert, or a clear morning. */
+  sky: 'storm' | 'desert' | 'clear';
+  /** Half the side of the square that can be played on, in metres. */
+  half: number;
   /** Ground without decks or fallen buildings. */
   height(x: number, z: number): number;
   /** True when a tank at this height would drown. */

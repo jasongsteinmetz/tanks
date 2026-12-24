@@ -85,7 +85,7 @@ export class Panes {
   add(g: THREE.BufferGeometry): void {
     const wall = g.getAttribute('wall').array;
     const quads: number[] = [];
-    for (let i = 0; i < wall.length; i += 24) if (wall[i + 2]! >= KINDS) quads.push(i / 4);
+    for (let i = 0; i < wall.length; i += 16) if (wall[i + 2]! >= KINDS) quads.push(i / 4);
     if (quads.length) this.walls.push({ sphere: g.boundingSphere!, position: g.getAttribute('position').array, normal: g.getAttribute('normal').array, wall, quads: new Uint32Array(quads) });
   }
 
@@ -115,9 +115,9 @@ export class Panes {
         const nz = n[q * 4 + 2]! / 127;
         const off = dx * nx + dy * ny + dz * nz;
         if (off < -0.6 || off > near) continue;
-        // Corners are stored as 0 1 2, 0 2 3. Two edges tell how wall coordinates run.
+        // Corners are stored in a circle. Two edges tell how wall coordinates run.
         const b = a + 3;
-        const d = a + 15;
+        const d = a + 9;
         const [ax, ay, az] = [p[b]! - p[a]!, p[b + 1]! - p[a + 1]!, p[b + 2]! - p[a + 2]!];
         const [bx, by, bz] = [p[d]! - p[a]!, p[d + 1]! - p[a + 1]!, p[d + 2]! - p[a + 2]!];
         const [aa, ab, bb] = [ax * ax + ay * ay + az * az, ax * bx + ay * by + az * bz, bx * bx + by * by + bz * bz];
@@ -125,7 +125,7 @@ export class Panes {
         if (det < 1e-9) continue;
         const o = q * 4;
         const [u0, v0] = [wall[o]!, wall[o + 1]!];
-        const [ua, va, ub, vb] = [wall[o + 4]! - u0, wall[o + 5]! - v0, wall[o + 20]! - u0, wall[o + 21]! - v0];
+        const [ua, va, ub, vb] = [wall[o + 4]! - u0, wall[o + 5]! - v0, wall[o + 12]! - u0, wall[o + 13]! - v0];
         const turn = ua * vb - ub * va;
         if (Math.abs(turn) < 1e-9) continue;
         const [da, db] = [dx * ax + dy * ay + dz * az, dx * bx + dy * by + dz * bz];

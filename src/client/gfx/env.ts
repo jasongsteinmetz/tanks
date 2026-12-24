@@ -19,6 +19,8 @@ export const env = {
   dark: uniform(0),
   /** 1 on a dry map in daylight, 0 on a wet one at night. */
   day: uniform(0),
+  /** 1 where sand and pale dust lie on everything. */
+  sand: uniform(0),
   /** Light that smoke and dust catch from the sky. */
   ambient: uniform(new THREE.Color(0.035, 0.042, 0.055)),
   sunDir: uniform(new THREE.Vector3(-0.45, 0.8, 0.35).normalize()),

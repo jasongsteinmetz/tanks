@@ -5,6 +5,7 @@ import * as THREE from 'three/webgpu';
 import {
   abs, attribute, cameraPosition, cameraViewMatrix, dot, float, floor, fract, fwidth, int, length, max, min, mix, normalWorld, positionWorld, sign, sin, smoothstep, step, texture, uniformArray, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { bytes, floats, signed } from './grow.ts';
 import { env } from './env.ts';
 import { movingPieces, type StateStore } from './pieces.ts';
 import { KINDS, lattice, type Layout, type Panes, shards } from './panes.ts';
@@ -161,13 +162,8 @@ export function facadeMaterial(s: Surfaces, store: StateStore | null, panes: Pan
   return mat;
 }
 
-interface FaceBinData {
-  position: number[];
-  normal: number[];
-  wall: number[];
-  surf: number[];
-  piv: number[];
-}
+const emptyBin = () => ({ position: floats(), normal: signed(), wall: floats(), surf: bytes(), piv: floats() });
+type FaceBinData = ReturnType<typeof emptyBin>;
 
 const CHUNK = 100;
 
@@ -198,7 +194,7 @@ export class FaceBins {
   at(x: number, z: number, id = 0): this {
     const key = `${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
     let bin = this.bins.get(key);
-    if (!bin) this.bins.set(key, (bin = { position: [], normal: [], wall: [], surf: [], piv: [] }));
+    if (!bin) this.bins.set(key, (bin = emptyBin()));
     this.bin = bin;
     this.x = x;
     this.z = z;
@@ -217,13 +213,13 @@ export class FaceBins {
     const b = this.bin;
     const turned = Math.round(seed * SEEDS) / SEEDS;
     const code = kind + this.panes.number(kind, this.x, this.z, n, turned) * KINDS;
-    for (const i of [0, 1, 2, 0, 2, 3]) {
+    for (let i = 0; i < 4; i++) {
       b.position.push(p[i * 3]!, p[i * 3 + 1]!, p[i * 3 + 2]!);
       b.normal.push(n[0] * 127, n[1] * 127, n[2] * 127, 0);
       b.wall.push(uv[i * 2]!, uv[i * 2 + 1]!, code, turned);
       if (this.pieces) {
         b.surf.push(this.soot * 255, 0, 0, this.rnd * 255);
-        b.piv.push(...this.pivot, this.id);
+        b.piv.push(this.pivot[0], this.pivot[1], this.pivot[2], this.id);
       }
     }
   }
@@ -250,13 +246,18 @@ export class FaceBins {
     const out: THREE.Mesh[] = [];
     for (const b of this.bins.values()) {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(b.position), 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(b.normal), 4, true));
-      g.setAttribute('wall', new THREE.BufferAttribute(new Float32Array(b.wall), 4));
+      g.setAttribute('position', new THREE.BufferAttribute(b.position.done(), 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(b.normal.done(), 4, true));
+      g.setAttribute('wall', new THREE.BufferAttribute(b.wall.done(), 4));
       if (this.pieces) {
-        g.setAttribute('surf', new THREE.BufferAttribute(new Uint8Array(b.surf), 4, true));
-        g.setAttribute('piv', new THREE.BufferAttribute(new Float32Array(b.piv), 4));
+        g.setAttribute('surf', new THREE.BufferAttribute(b.surf.done(), 4, true));
+        g.setAttribute('piv', new THREE.BufferAttribute(b.piv.done(), 4));
       }
+      // Two triangles for every four corners.
+      const n = b.position.length / 12;
+      const index = n * 4 > 65535 ? new Uint32Array(n * 6) : new Uint16Array(n * 6);
+      for (let i = 0; i < n; i++) index.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+      g.setIndex(new THREE.BufferAttribute(index, 1));
       g.computeBoundingSphere();
       g.boundingSphere!.radius += this.pieces ? 12 : 0;
       this.panes.add(g);

@@ -34,3 +34,10 @@ when the page opens (`src/client/synth.ts`).
 [three.js](https://threejs.org) (MIT) draws the game, [ws](https://github.com/websockets/ws)
 (MIT) carries the online messages. Vite, esbuild, TypeScript and Playwright are used only
 while building and testing.
+
+## Map data
+
+The plan of the Rothenburg map is made from data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright),
+available under the [Open Database License](https://opendatacommons.org/licenses/odbl/1-0/) (ODbL).
+`src/shared/rothenburgdata.ts` is a derived database and is available under the same license.
+`tools/osm.mjs` made it from an extract of the area 49.3725 to 49.3825 north, 10.1720 to 10.1865 east.

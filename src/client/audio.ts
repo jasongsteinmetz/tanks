@@ -3,6 +3,7 @@
 import type * as THREE from 'three/webgpu';
 import { Outcome } from '../shared/ballistics.ts';
 import { MapId, Part, Shell, SPECS, TankClass, Team } from '../shared/config.ts';
+import { MAPS } from '../shared/maps.ts';
 import { clamp, lerp, saturate } from '../shared/math.ts';
 import { Flag } from '../shared/protocol.ts';
 import { Kind } from '../shared/world.ts';
@@ -317,6 +318,11 @@ export class Sound {
       this.play('ricochet', x, y, z, 0.2, 0.7, 0.05);
       return;
     }
+    if (this.map === MapId.Rothenburg && kind === Kind.Container) {
+      // The town wall comes down as loose stone.
+      this.play('brick', x, y, z, 1.2, 0.8);
+      return;
+    }
     if (this.map !== MapId.City && !(desert && (kind === Kind.Barrier || kind === Kind.Sign)) && this.brokeRural(kind, x, y, z)) return;
     const name = kind === Kind.Glass || kind === Kind.Shelter ? 'glass'
       : kind === Kind.Brick || kind === Kind.Column || kind === Kind.Barrier ? 'brick'
@@ -438,10 +444,10 @@ export class Sound {
     this.world.gain.setTargetAtTime(lerp(1, 0.62, deep), now, 0.05);
 
     const open = g.view.rain.open.value;
-    const dry = this.map === MapId.Desert;
+    const dry = MAPS[this.map]!.sky !== 'storm';
     this.hold('rain', 'rain', this.world, dry ? 0 : 0.42 * (0.35 + 0.65 * open));
     this.hold('patter', 'rain', this.inside, own && !dry ? 0.35 * deep : 0, 0.7, 1300);
-    this.hold('wind', 'wind', this.world, (0.06 + 0.08 * open) * (dry ? 1.9 : 1));
+    this.hold('wind', 'wind', this.world, (0.06 + 0.08 * open) * (this.map === MapId.Desert ? 1.9 : 1));
     const sirenAt = now * 0.05;
     this.hold('siren', 'siren', this.world, this.map !== MapId.City ? 0 : 0.05 + 0.05 * Math.sin(now * 0.21), 1, 700, [this.x + Math.sin(sirenAt) * 50, this.y + 8, this.z + Math.cos(sirenAt) * 50]);
     const fire = g.view.effects.nearestFire(this.x, this.y, this.z);
@@ -481,7 +487,7 @@ export class Sound {
     this.listen(camera);
     this.hull.frequency.setTargetAtTime(20000, c.currentTime, 0.1);
     this.world.gain.setTargetAtTime(0.75, c.currentTime, 0.1);
-    this.hold('rain', 'rain', this.world, map === MapId.Desert ? 0 : 0.42);
+    this.hold('rain', 'rain', this.world, MAPS[map]!.sky !== 'storm' ? 0 : 0.42);
     this.hold('wind', 'wind', this.world, map === MapId.Desert ? 0.22 : 0.12);
     this.hold('siren', 'siren', this.world, map !== MapId.City ? 0 : 0.05, 1, 700, [this.x + 40, this.y, this.z + 30]);
     this.music(0.12);

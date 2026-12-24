@@ -279,9 +279,11 @@ export class Menu {
   }
 
   private pickMap(now: MapId, pick: (id: MapId) => void, off = false): HTMLElement {
-    return h('div', { class: 'choice maps', role: 'group', 'aria-label': 'Map' }, ...MAPS.map((m) => this.button(m.name, () => {
+    const { source } = MAPS[now]!;
+    return h('div', { class: 'pick' }, h('div', { class: 'choice maps', role: 'group', 'aria-label': 'Map' }, ...MAPS.map((m) => this.button(m.name, () => {
       if (m.id !== now) pick(m.id);
-    }, m.id === now ? 'on' : '', off)));
+    }, m.id === now ? 'on' : '', off))),
+      source && h('a', { class: 'source', href: source.url, target: '_blank', rel: 'noopener' }, source.text));
   }
 
   /** Map of the next single-player match. */

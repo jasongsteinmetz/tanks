@@ -605,7 +605,7 @@ export class Match {
         if (p.type === Shell.He) this.blast(ex, ey, ez, p, null);
         return false;
       }
-      if (!wall) return p.age < 8 * TICK_RATE && Math.abs(p.x) < 420 && Math.abs(p.z) < 420;
+      if (!wall) return p.age < 8 * TICK_RATE && Math.abs(p.x) < this.world.half + 128 && Math.abs(p.z) < this.world.half + 128;
       const met = wall.id >= 0 ? Met.Solid : this.world.plan.wet(ex, ey, ez) ? Met.Water : Met.Ground;
       const solid = wall.id >= 0 ? this.world.solids[wall.id]! : null;
       const kind = solid ? solid.kind : 0;
