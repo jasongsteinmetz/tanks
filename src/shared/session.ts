@@ -214,7 +214,19 @@ export const MAX_MATES = 3;
 
 /** Adds computer-controlled team mates to a single-player match. */
 export function addMates(m: Match, count: number): void {
-  for (let i = 0; i < Math.min(count, MAX_MATES); i++) m.addSeat(i + 2, `${NAMES[i]!} (AI)`, Team.A, false);
+  const lead = m.lead!.tank!.body;
+  for (let i = 0; i < Math.min(count, MAX_MATES); i++) {
+    const { tank } = m.addSeat(i + 2, `${NAMES[i]!} (AI)`, Team.A, false);
+    // They start beside or behind the player, never on the road ahead.
+    for (const [turn, far] of [[2.4, 15], [-2.4, 15], [Math.PI, 17], [1.6, 13], [-1.6, 13], [Math.PI, 30], [2.4, 28], [-2.4, 28]] as const) {
+      const x = lead.x + Math.sin(lead.yaw + turn) * far;
+      const z = lead.z + Math.cos(lead.yaw + turn) * far;
+      const p = m.nav.snap(x, z);
+      if (Math.hypot(p.x - x, p.z - z) > 4 || m.tanks.some((o) => o !== tank && Math.hypot(o.body.x - p.x, o.body.z - p.z) < 9)) continue;
+      Object.assign(tank!.body, { x: p.x, z: p.z, y: m.world.terrain(p.x, p.z), yaw: lead.yaw });
+      break;
+    }
+  }
 }
 
 /** Fills the empty places in a versus match with computer-controlled tanks. */
