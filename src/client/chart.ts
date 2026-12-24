@@ -21,6 +21,9 @@ const GREEN: readonly Zone[] = ['H', 'P', 'p'];
 /** Large things that stand about and would be on a good map. */
 const STORES: ReadonlySet<Kind> = new Set<Kind>([Kind.Freight, Kind.Container, Kind.Tanker]);
 
+/** One endless dash, for streets that end straight at the river. */
+const SQUARE = [HALF * 4];
+
 type Line = readonly (readonly [number, number])[];
 
 /** Draws in the frame of something that stands at an angle. */
@@ -177,9 +180,9 @@ export class Chart {
       points: r.vertical ? [[r.at, r.from], [r.at, r.to]] : [[r.from, r.at], [r.to, r.at]], half: r.half,
     }));
     for (const p of paved) this.line(p.points, 'rgba(58,46,32,.85)', p.half * 2 + 1.4, p.surface === 'dirt' ? [5, 2] : []);
-    for (const s of streets) this.line(s.points, 'rgba(58,46,32,.85)', s.half * 2 + 1.4);
+    for (const s of streets) this.line(s.points, 'rgba(58,46,32,.85)', s.half * 2 + 1.4, SQUARE);
     for (const p of paved) this.line(p.points, p.surface === 'cobble' ? '#e2d5b0' : '#cbb88c', p.half * 2);
-    for (const s of streets) this.line(s.points, '#e2d5b0', s.half * 2);
+    for (const s of streets) this.line(s.points, '#e2d5b0', s.half * 2, SQUARE);
     for (const p of w.paths) if (p.surface === 'rail') {
       this.line(p.points, INK, 3);
       this.line(p.points, '#e6dcc0', 1.8, [4, 4]);
