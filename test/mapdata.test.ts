@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { type Area, bounds, clipLine, clipRing, cut, decode, encode, heightAt, placeAt, type Point, projector } from '../src/mapdata/area.ts';
 import cities from '../src/mapdata/cities.json' with { type: 'json' };
-import { assemble, buildingTags, pieces, type Row, spotsOf } from '../src/mapdata/overture.ts';
+import { assemble, buildingTags, pieces, type Row, retry, spotsOf } from '../src/mapdata/overture.ts';
 import { cityFor, loadArea, type Manifest } from '../src/mapdata/store.ts';
 import { sheetName } from '../src/mapdata/terrain.ts';
 
@@ -125,6 +125,18 @@ test('a place inside a saved city never goes to the network', async () => {
   } finally {
     await rm(dir, { recursive: true });
   }
+});
+
+test('a dropped connection is tried again, but not for ever', async () => {
+  let calls = 0;
+  const drop = (times: number) => async (): Promise<string> => {
+    if (calls++ < times) throw new TypeError('fetch failed');
+    return 'data';
+  };
+  assert.equal(await retry('Heights', drop(3), 1), 'data');
+  calls = 0;
+  await assert.rejects(retry('Heights', drop(9), 1), /Heights: fetch failed/);
+  assert.equal(calls, 4);
 });
 
 test('the list has 100 different places in the United States', () => {
