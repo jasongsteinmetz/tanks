@@ -62,10 +62,15 @@ export interface Tank {
   dead: boolean;
 }
 
+/** Team mates hit harder and last longer than machines in the same small tank. */
+const ALLY = { damage: 0.7, pen: 0.95, taken: 0.45 };
+
 export interface Seat {
   id: number;
   name: string;
   team: Team;
+  /** The tank it drives. */
+  cls: TankClass;
   human: boolean;
   connected: boolean;
   /** Seconds since the connection was lost. */
@@ -164,9 +169,9 @@ export class Match {
     return this.seats[0];
   }
 
-  addSeat(id: number, name: string, team: Team, human: boolean): Seat {
+  addSeat(id: number, name: string, team: Team, human: boolean, cls: TankClass = TankClass.Player): Seat {
     const seat: Seat = {
-      id, name, team, human, connected: human, away: 0, tank: null, respawn: 0, queue: [], credit: 4, lastSeq: 0, seen: 0, starve: 0,
+      id, name, team, cls, human, connected: human, away: 0, tank: null, respawn: 0, queue: [], credit: 4, lastSeq: 0, seen: 0, starve: 0,
       kills: 0, deaths: 0, shots: 0, hits: 0, command: 0,
     };
     this.seats.push(seat);
@@ -338,7 +343,7 @@ export class Match {
         best = s;
       }
     }
-    const t = this.addTank(TankClass.Player, seat.team, best.x, best.z, best.yaw);
+    const t = this.addTank(seat.cls, seat.team, best.x, best.z, best.yaw);
     t.seat = seat;
     t.protect = PROTECT_SECONDS;
     seat.tank = t;
@@ -511,7 +516,7 @@ export class Match {
     const p: Projectile = {
       id: this.nextId++, type: t.arms.type, x: g.x - g.dx * back, y: g.y - g.dy * back, z: g.z - g.dz * back,
       vx: g.dx * spec.speed, vy: g.dy * spec.speed, vz: g.dz * spec.speed, owner: t.id, team: t.team,
-      damage: spec.damage * own.damageMul, pen: spec.pen * own.penMul,
+      damage: spec.damage * (small(t) ? ALLY.damage : own.damageMul), pen: spec.pen * (small(t) ? ALLY.pen : own.penMul),
       rewind: t.seat?.human && t.seat.connected ? clamp(this.tick - t.seat.seen, 0, MAX_REWIND_TICKS) : 0, age: 0,
     };
     this.shells.push(p);
@@ -644,6 +649,7 @@ export class Match {
 
   hurt(t: Tank, damage: number, by: Tank | null, team: Team, rack: boolean): void {
     if (t.dead || t.protect > 0) return;
+    if (small(t)) damage *= ALLY.taken;
     if (t.dormant) this.wake(t);
     if (t.brain) {
       t.brain.hurtBy = by?.id ?? -1;
@@ -941,6 +947,11 @@ export class Match {
       kills: s.kills, deaths: s.deaths, shots: s.shots, hits: s.hits, command: Math.round(s.command),
     }));
   }
+}
+
+/** True for team mates in single player, which drive a small tank. */
+function small(t: Tank): boolean {
+  return t.seat !== null && t.seat.cls !== TankClass.Player;
 }
 
 export function recoilOf(cls: TankClass): number {

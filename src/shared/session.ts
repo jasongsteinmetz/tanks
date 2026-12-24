@@ -1,7 +1,7 @@
 // Runs a match and decides what each player is told about it. The server and the
 // single-player worker both use this, so a browser cannot tell them apart.
 
-import { Btn, SNAPSHOT_EVERY, SPECS, Team, TICK_RATE } from './config.ts';
+import { Btn, SNAPSHOT_EVERY, SPECS, TankClass, Team, TICK_RATE } from './config.ts';
 import { type GameEvent, SAY_LINES } from './events.ts';
 import { type InputFrame, Match, type MatchOptions, type Seat, type Tank } from './match.ts';
 import { clamp } from './math.ts';
@@ -216,7 +216,7 @@ export const MAX_MATES = 3;
 export function addMates(m: Match, count: number): void {
   const lead = m.lead!.tank!.body;
   for (let i = 0; i < Math.min(count, MAX_MATES); i++) {
-    const { tank } = m.addSeat(i + 2, `${NAMES[i]!} (AI)`, Team.A, false);
+    const { tank } = m.addSeat(i + 2, `${NAMES[i]!} (AI)`, Team.A, false, TankClass.Hound);
     // They start beside or behind the player, never on the road ahead.
     for (const [turn, far] of [[2.4, 15], [-2.4, 15], [Math.PI, 17], [1.6, 13], [-1.6, 13], [Math.PI, 30], [2.4, 28], [-2.4, 28]] as const) {
       const x = lead.x + Math.sin(lead.yaw + turn) * far;

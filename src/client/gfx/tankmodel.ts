@@ -98,7 +98,8 @@ function build(cls: TankClass, team: Team): TankParts {
   const rubber = { color: 0x101010, rough: 0.92, metal: 0 };
   const glass = { color: 0x0a1418, rough: 0.08, metal: 0.3 };
   const canvas = { color: 0x3a3527, rough: 0.96, metal: 0 };
-  const paint = { color: look.body, rough: 0.68, metal: 0.25 };
+  // Friends wear the same paint as the player, whatever they drive.
+  const paint = { color: machine ? look.body : LOOKS[TankClass.Player]!.body, rough: 0.68, metal: 0.25 };
   const m = new ModelBuilder();
   m.style = { ...paint, glow: 0, blink: 0 };
 
