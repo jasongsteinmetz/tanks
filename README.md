@@ -1,7 +1,7 @@
 # Tanks
 
-Tank combat in a dark, burning city, played in the browser. Drive alone against the
-machines, together with up to three friends, or in two teams of four.
+Tank combat in a dark, burning city or a ruined German village, played in the browser. Drive
+alone against the machines, together with up to three friends, or in two teams of four.
 
 ## Play on this computer
 
@@ -21,6 +21,16 @@ tested in Chrome only.
 | **Single player** | Starts at once, can be paused, and runs without the match server. Destroy all five command tanks with a single life, on easy, normal or hard. |
 | **Co-op** | 2 to 4 players destroy all five command tanks within 12 minutes. |
 | **Versus** | Two teams of up to four. The team that did the most damage gets the command tank. First to three wins. Computer drivers fill empty places and hand over when someone joins. |
+
+Two maps, each different for every match and playable in all modes:
+
+- **City**: a grid of streets with a river, a highway on pillars, shops, offices and parks.
+- **German village**: Krähenfurt, a made-up place in 1945. Half-timbered houses along winding
+  lanes, a market square, a church whose tower can be brought down, a stream with a bridge and
+  fords, farms, fields and a small railway halt.
+
+Pick the map on the start screen for single player. In a lobby the host picks it, until the
+match starts.
 
 To join friends, choose **Join a lobby**, enter a name, and pick a lobby, type its code or
 open the link that the host copied. A lost connection can be resumed for 30 seconds.
@@ -75,18 +85,24 @@ Lobbies and matches live in memory only. There is no database and there are no a
 | --- | --- |
 | `npm test` | Rules, movement, armour, network and shader names |
 | `npm run typecheck` | Types |
-| `node tools/match.mjs --players=8 --mode=versus` | A real match and rematch in eight browser pages, then compares what each one saw. Also `--late`, `--drop`, `--win` and `"--query=delay=75&jitter=10&loss=1"` |
-| `node tools/ticks.mjs versus 8` | How long each step of a match takes, and the data each player gets |
-| `node tools/soak.mjs` | Many matches in a row, to see that the server's memory stays level |
-| `node tools/balance.mjs solo 20 1` | Lets the computer play many matches, to compare difficulty |
+| `node tools/match.mjs --players=8 --mode=versus` | A real match and rematch in eight browser pages, then compares what each one saw. Also `--map=village`, `--late`, `--drop`, `--win` and `"--query=delay=75&jitter=10&loss=1"` |
+| `node tools/ticks.mjs versus 8` | How long each step of a match takes, and the data each player gets. Also `--map=village` |
+| `node tools/soak.mjs` | Many matches in a row on both maps, to see that the server's memory stays level |
+| `node tools/balance.mjs solo 20 1` | Lets the computer play many matches, to compare difficulty. Also `--map=village` |
+| `node tools/map.mjs` | Draws the plan of a map. Its first lines list the options |
 | `node tools/solo.mjs` | Single player from start to victory, defeat and restart, without a server |
-| `node tools/play.mjs name "gl&q=1" "solo; scene firefight; frames 2; shot a"` | Plays steps and saves pictures in `shots/` |
+| `node tools/play.mjs name "gl&q=1" "solo; scene firefight; frames 2; shot a"` | Plays steps and saves pictures in `shots/`. `map=village` in the query picks the map |
 
 Open the page with `?debug` for a panel that jumps to scenes, starts events, shows frame
-times and imitates a bad connection. `q=0` to `q=3` sets the graphics, `gl` forces WebGL 2.
+times and imitates a bad connection. `q=0` to `q=3` sets the graphics, `gl` forces WebGL 2,
+`map=city` or `map=village` picks the map and `seed=7` its variant.
 
 `src/shared` holds the rules that the server, the solo game and the browser's prediction all
 run. `src/server` holds lobbies and connections, `src/client` everything on screen.
+
+To add a map, write its plan (`src/shared/village.ts` is an example), put it on the list in
+`src/shared/maps.ts`, and give it a scene in `src/client/view.ts`. The tests in
+`test/world.test.ts` then check its spawns, routes and size.
 
 ## Measured
 
@@ -97,6 +113,8 @@ On an ordinary desktop processor:
 | Co-op, 4 players | 0.23 ms | 0.9 % of a core | 3.9 KB/s |
 | Versus, 8 players | 0.34 ms | 1.4 % of a core | 4.1 KB/s |
 
+- The village costs the server about as much as the city: 0.20 ms (co-op) and 0.28 ms (versus)
+  against 0.14 and 0.26 ms, measured one after the other, with 5.4 KB/s for each player.
 - On the real server (1 processor, 1 GB), a versus match with eight connected players who did
   not touch the controls took 1.1 ms per step, 6 % of the processor, 89 MB of memory and
   2.6 to 4.5 KB/s for each player. No step came late.
@@ -114,6 +132,8 @@ On an ordinary desktop processor:
   to be checked. `?debug` shows the frame time. The game lowers its resolution by itself when
   frames take too long, and quality can be changed in the settings.
 - Guns, blasts, engine, tracks and weather come from CC0 recordings listed in `CREDITS.md`; music, radio and signals are computed.
+- The village uses the sounds of the city, so carts, haystacks and the falling church tower
+  have no sounds of their own yet.
 - There is no touch or gamepad control.
 - Lobbies and matches end when the server restarts.
 
