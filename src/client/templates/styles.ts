@@ -101,6 +101,7 @@ export const STYLES = {
   'postmodern-office': block('office', 'postmodern-office', [8, 22], ['granite', 'sandstone', 'concrete-precast', 'marble']),
   brutalist: block('office', 'brutalist', [4, 12], ['concrete-board', 'concrete-precast']),
   'hotel-tower': block('office', 'hotel-tower', [6, 14], ['eifs', 'stucco-sand', 'concrete-precast'], WHITE),
+  'moorish-hotel': block('office', 'moorish-hotel', [3, 5], ['brick-red', 'brick-old']),
   // Work and storage
   'brick-warehouse': block('works', 'brick-warehouse', [2, 5], ['brick-old', 'brick-red', 'brick-brown']),
   'tilt-up': block('works', 'tilt-up', [1, 1], ['concrete-tilt', 'concrete-tilt', 'metal-ribbed'], WHITE),

@@ -146,7 +146,7 @@ the maps yet. See it with `npm run dev` at `/templates.html?view=downtown`, `hom
 `materials` or `europe`, with `&region=northeast`, `midwest`, `south`, `southwest` or `west`, and
 `&light=night` for the dark.
 
-- `svg/` has 129 pictures: 56 facades, 43 wall materials, 16 roof coverings and 14 gables. Each
+- `svg/` has 130 pictures: 57 facades, 43 wall materials, 16 roof coverings and 14 gables. Each
   facade shows a small building in centimetres: a cornice, storeys that repeat, and the ground
   floor. The `data-` numbers at its top say where these begin, and `data-door` which bay belongs on
   the street. Class names tell the game what parts are made of: `glass` or `metal`, `deep`, `in`,

@@ -47,6 +47,15 @@ export interface BridgeData {
   y: Flat;
 }
 
+/** Where the model of a landmark stands, and its raised floors: middle, half sizes and height, all in decimetres. */
+export interface MarkData {
+  key: string;
+  at: Flat;
+  /** Turn in 1/1024. */
+  yaw: number;
+  decks: readonly Flat[];
+}
+
 export interface PlaceData {
   key: string;
   name: string;
@@ -62,6 +71,7 @@ export interface PlaceData {
   /** Level of the water in centimetres. */
   water: number;
   houses: readonly HouseData[];
+  marks?: readonly MarkData[];
   streets: readonly StreetData[];
   bridges: readonly BridgeData[];
   waters: readonly Flat[];
@@ -316,6 +326,9 @@ class PlaceLayout extends LotLayout {
   /** Railings along the water and on both sides of every bridge. */
   private waterside(): void {
     const { data } = this.land;
+    for (const mark of data.marks ?? []) for (const [x, z, hx, hz, h] of mark.decks) {
+      if (this.inside(x! / 10, z! / 10, 0)) this.add(Kind.Parapet, x! / 10, z! / 10, hx! / 10, hz! / 10, h! / 10, { yaw: mark.yaw / 1024 });
+    }
     for (const [x, z, l, yaw] of data.rails) this.add(Kind.Parapet, x! / 10, z! / 10, 0.2, l! / 10, 1.1, { yaw: yaw! / 1024 });
     for (const b of data.bridges) {
       const line = points(b.at);

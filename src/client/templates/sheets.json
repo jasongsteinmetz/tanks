@@ -48,6 +48,7 @@
   "mobile-home": {"width":14.4,"height":5.3,"bays":4,"cap":0.2,"floors":1,"floor":2.4,"ground":2.7,"pier":1.4,"door":1,"paint":null},
   "modern-apartment": {"width":10.8,"height":10.5,"bays":3,"cap":0.6,"floors":2,"floor":3,"ground":3.9,"pier":0.4,"door":null,"paint":"#c9c6be"},
   "modern-farmhouse": {"width":12.8,"height":6.4,"bays":4,"cap":0.3,"floors":1,"floor":2.9,"ground":3.2,"pier":1.3,"door":1,"paint":null},
+  "moorish-hotel": {"width":9.9,"height":9.8,"bays":3,"cap":1.4,"floors":1,"floor":3.8,"ground":4.6,"pier":0.9,"door":1,"paint":null},
   "motel": {"width":11.4,"height":6.3,"bays":3,"cap":0.4,"floors":1,"floor":2.9,"ground":3,"pier":0.6,"door":null,"paint":null},
   "new-traditional": {"width":13.6,"height":6.7,"bays":4,"cap":0.4,"floors":1,"floor":3,"ground":3.3,"pier":1.1,"door":1,"paint":null},
   "old-town": {"width":11.2,"height":10.2,"bays":4,"cap":0.6,"floors":2,"floor":3,"ground":3.6,"pier":1.5,"door":null,"paint":"#d9c79f"},

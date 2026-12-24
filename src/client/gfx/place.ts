@@ -12,6 +12,7 @@ import type { Region, StyleName } from '../templates/styles.ts';
 import { City } from './city.ts';
 import { Face, type FaceBins } from './facade.ts';
 import type { Ground } from './ground.ts';
+import { landmark } from './landmarks.ts';
 import type { Lights } from './lights.ts';
 import { matrixOf } from './buildings.ts';
 import { type Broken, Panes } from './panes.ts';
@@ -46,7 +47,7 @@ export class Place extends City {
     return new PlaceGround(world, s);
   }
 
-  protected override raise(still: FaceBins): void {
+  protected override raise(still: FaceBins, _falling: FaceBins, pieces: PieceBins): void {
     const { world, surfaces: s } = this;
     const { data, lines } = landOf(world);
     const land = landOf(world);
@@ -88,6 +89,12 @@ export class Place extends City {
     const { noise } = s;
     this.show(firm.build(templateMaterial(art.facades, art.walls, noise, this.walls), templateMaterial(art.roofs, art.walls, noise)), 1300);
     this.show(loose.build(templateMaterial(art.facades, art.walls, noise, this.walls, this.state), templateMaterial(art.roofs, art.walls, noise, null, this.state)), 700);
+    for (const mark of data.marks ?? []) {
+      const model = landmark(mark.key);
+      if (!model) continue;
+      const [x, z] = [mark.at[0]! / 10, mark.at[1]! / 10];
+      pieces.place(model, new THREE.Matrix4().makeRotationY(mark.yaw / 1024).setPosition(x, land.heightAt(x, z), z), this.rubbleEntry, 0, 0.5);
+    }
     this.shore(still, land);
     this.bridges(still, land);
   }

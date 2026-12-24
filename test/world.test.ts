@@ -4,6 +4,7 @@ import { HIGHWAY } from '../src/shared/city.ts';
 import { MapId } from '../src/shared/config.ts';
 import { mapOf, MAPS } from '../src/shared/maps.ts';
 import { Nav, type Point } from '../src/shared/nav.ts';
+import { isPlace } from '../src/shared/place.ts';
 import { BRIDGE, FORDS, STREAM } from '../src/shared/village.ts';
 import { Kind, World } from '../src/shared/world.ts';
 
@@ -118,3 +119,16 @@ test('rays stop at walls and at the ground', () => {
   assert.equal(w.raycast(0, 100, 0, 0, 1, 0, 50), null);
 });
 
+
+test('Tampa: Plant Hall stands where OpenStreetMap has it, and its porches stop tanks', () => {
+  const plan = MAPS[MapId.Tampa]!;
+  assert.ok(isPlace(plan));
+  const mark = plan.land().data.marks!.find((m) => m.key === 'plant-hall')!;
+  assert.ok(Math.hypot(mark.at[0]! / 10 + 379, mark.at[1]! / 10 - 249) < 2);
+  const w = new World(1, plan);
+  for (const [x, z] of mark.decks) {
+    let found = false;
+    w.near(x! / 10, z! / 10, 1, (s) => void (found ||= s.kind === Kind.Parapet && Math.abs(s.x - x! / 10) < 0.01));
+    assert.ok(found, `${x},${z}`);
+  }
+});

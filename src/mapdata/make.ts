@@ -6,7 +6,8 @@ import { pickStyle, regionAt, STYLES, type StyleName, known, metres } from '../c
 import { MapId } from '../shared/config.ts';
 import { hashInt } from '../shared/math.ts';
 import { Nav } from '../shared/nav.ts';
-import { type BridgeData, fillRing, type HouseData, Land, type P, type PlaceData, placePlan, points, QUAY, type StreetData } from '../shared/place.ts';
+import { type Landmark, LANDMARKS } from '../shared/landmarks.ts';
+import { type BridgeData, fillRing, type HouseData, Land, type MarkData, type P, type PlaceData, placePlan, points, QUAY, type StreetData } from '../shared/place.ts';
 import { Kind, type Spot, Style, World } from '../shared/world.ts';
 import type { Area, Way } from './area.ts';
 
@@ -240,11 +241,11 @@ const USES: Record<string, Style> = { home: Style.House, flats: Style.Apartment,
 const FACADES = 12;
 const FLOOR = 3.5;
 
-function houses(data: Area, streets: readonly Line[], notes: string[]): HouseData[] {
+function houses(data: Area, streets: readonly Line[], notes: string[], marks: MarkData[]): HouseData[] {
   const region = regionAt(data.lat, data.lon);
   const { half } = data;
   const limit = half - MARGIN;
-  interface Raw { o: P[]; tags: Record<string, string>; size: number; seed: number; look: StyleName; tall: number }
+  interface Raw { mark?: Landmark | undefined; o: P[]; tags: Record<string, string>; size: number; seed: number; look: StyleName; tall: number }
   const raw: Raw[] = [];
   data.buildings.forEach((b, i) => {
     if (/^(roof|carport|shelter|canopy)$/.test(b.tags.building ?? '')) return;
@@ -258,7 +259,7 @@ function houses(data: Area, streets: readonly Line[], notes: string[]): HouseDat
     let tall = height ?? (storeys ?? least + (hashInt(seed, 33) % (most - least + 1))) * FLOOR + 0.8;
     // Sheds and halls are taller than one ordinary storey.
     if (!height && !storeys && size > 1500) tall = Math.max(tall, 7.5);
-    raw.push({ o, tags: b.tags, size, seed, look, tall: Math.max(3, tall) });
+    raw.push({ mark: LANDMARKS[b.osm ?? ''], o, tags: b.tags, size, seed, look, tall: Math.max(3, tall) });
   });
   // Rare looks give way to the most common one with the same use.
   const count = new Map<StyleName, number>();
@@ -277,7 +278,7 @@ function houses(data: Area, streets: readonly Line[], notes: string[]): HouseDat
     // Parts drawn inside another building only matter if they rise above it.
     if (placed.some((q) => q.size > r.size && q.tall >= r.tall - 2 && inside(q.o, ...mid))) continue;
     placed.push(r);
-    const look = kept.includes(r.look) ? r.look : (kept.find((n) => STYLES[n].use === STYLES[r.look].use) ?? kept[0]!);
+    const look = r.mark ? (r.mark.look as StyleName) : kept.includes(r.look) ? r.look : (kept.find((n) => STYLES[n].use === STYLES[r.look].use) ?? kept[0]!);
     const yaw = squareOn(r.o);
     let parts = boxes(r.o, yaw);
     if (!parts.length) continue;
@@ -301,6 +302,13 @@ function houses(data: Area, streets: readonly Line[], notes: string[]): HouseDat
     const weak = r.tall < 17 && r.size < 1500 && use !== 'civic';
     const tags: Record<string, string> = {};
     for (const k of ['building:colour', 'building:material', 'roof:shape', 'roof:material', 'start_date']) if (r.tags[k]) tags[k] = r.tags[k]!;
+    if (r.mark) {
+      const [xs, zs] = [r.o.map((p) => p[0]), r.o.map((p) => p[1])];
+      const [x, z] = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2];
+      const turn = yaw / 1024 + (r.mark.turn * Math.PI) / 2;
+      const [s, c] = [Math.sin(turn), Math.cos(turn)];
+      marks.push({ key: r.mark.key, at: [dm(x), dm(z)], yaw: Math.round(turn * 1024), decks: r.mark.decks.map(([a, b, hx, hz, h]) => [x + a * c + b * s, z - a * s + b * c, hx, hz, h].map(dm)) });
+    }
     // Boxes far outside would lie beyond the grid that finds them.
     const near = parts.filter(([x, z]) => Math.max(Math.abs(x!), Math.abs(z!)) < limit + 5);
     out.push({
@@ -505,7 +513,9 @@ export async function makePlace(data: Area, ask: Request): Promise<Made> {
   }
   lap('streets, river and bridges');
 
-  draft.houses = houses(data, lines, notes);
+  const marks: MarkData[] = [];
+  draft.houses = houses(data, lines, notes, marks);
+  if (marks.length) draft.marks = marks;
   const names = new Map<string, P[]>();
   for (const l of lines) if (l.rank > 0 && l.name) {
     const on = l.points.filter((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) < half);
