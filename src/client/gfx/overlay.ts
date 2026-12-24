@@ -4,7 +4,8 @@
 import type * as THREE from 'three/webgpu';
 import { mrt, vec4 } from 'three/tsl';
 
-const overlays = new Set<THREE.NodeMaterial>();
+/** Held weakly: a map that is thrown away takes its materials along. */
+const overlays = new Set<WeakRef<THREE.NodeMaterial>>();
 let extra = false;
 
 const apply = (m: THREE.NodeMaterial): void => {
@@ -13,9 +14,8 @@ const apply = (m: THREE.NodeMaterial): void => {
 };
 
 export function overlay<M extends THREE.NodeMaterial>(m: M): M {
-  overlays.add(m);
+  overlays.add(new WeakRef(m));
   apply(m);
-  m.addEventListener('dispose', () => overlays.delete(m));
   return m;
 }
 
@@ -23,5 +23,9 @@ export function overlay<M extends THREE.NodeMaterial>(m: M): M {
 export function setExtraTargets(on: boolean): void {
   if (on === extra) return;
   extra = on;
-  for (const m of overlays) apply(m);
+  for (const ref of overlays) {
+    const m = ref.deref();
+    if (m) apply(m);
+    else overlays.delete(ref);
+  }
 }

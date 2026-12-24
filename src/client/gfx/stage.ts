@@ -153,7 +153,9 @@ export class Stage {
         const view = normal.sample(screenUV).z;
         const fresnel = float(0.04).add(float(0.96).mul(saturate(float(1).sub(view)).pow(5)));
         const wet = smoothstep(0.55, 0.05, info.r);
-        color = vec4(color.rgb.add(sane(this.mirror.node().rgb).mul(fresnel).mul(wet).mul(1.5)), 1);
+        // The air between the eye and the surface swallows reflections like everything else.
+        const clear = scenePass.getViewZNode().mul(env.fogDensity).exp();
+        color = vec4(color.rgb.add(sane(this.mirror.node().rgb).mul(fresnel).mul(wet).mul(clear).mul(1.5)), 1);
       }
       if (t.blur) {
         // Kept short, so that nothing smears when the picture is slow.

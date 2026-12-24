@@ -311,9 +311,14 @@ export abstract class Scenery {
   /** Frees the graphics memory. */
   dispose(): void {
     this.group.removeFromParent();
-    for (const o of [this.ground.group, ...this.tiles.map((t) => t.mesh)]) o.traverse((m) => {
-      if (m instanceof THREE.Mesh) m.geometry.dispose();
+    // Shapes shared with the next map, such as crates, are simply sent to the graphics card again.
+    for (const o of [this.group, ...this.tiles.map((t) => t.mesh)]) o.traverse((m) => {
+      if (!(m instanceof THREE.Mesh)) return;
+      // The renderer keeps everything it has drawn until the object itself says it is gone.
+      m.dispatchEvent({ type: 'dispose' } as never);
+      m.geometry.dispose();
     });
+    this.ground.dispose();
     this.state.tex.dispose();
     this.panes.tex.dispose();
   }

@@ -28,6 +28,7 @@ const ripples = Fn(([p, seed]: [Vec2, THREE.Node<'float'>]) => {
 export const rainRipples = (p: Vec2): Vec2 => ripples(p.mul(1.7), float(0)).add(ripples(p.mul(2.6).add(17.3), float(9))).add(ripples(p.mul(4.1).add(5.1), float(23)).mul(0.6)) as Vec2;
 
 export abstract class Ground {
+  private readonly pictures: THREE.DataTexture[] = [];
   readonly group = new THREE.Group();
   protected world: World;
   /** Side of this ground, and of its picture in pixels. */
@@ -136,7 +137,12 @@ export abstract class Ground {
     t.minFilter = THREE.LinearMipmapLinearFilter;
     t.generateMipmaps = true;
     t.needsUpdate = true;
+    this.pictures.push(t);
     return t;
+  }
+
+  dispose(): void {
+    for (const t of this.pictures) t.dispose();
   }
 }
 
