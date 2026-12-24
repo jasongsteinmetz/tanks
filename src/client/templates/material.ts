@@ -77,7 +77,12 @@ export function templateMaterial(pages: Pages, walls: Pages | null, noise: THREE
     const h = fract(sin(vec2(dot(vec3(bay, storey, seed.mul(97)), vec3(12.99, 78.23, 37.7)), dot(vec3(bay, storey, seed.mul(61)), vec3(39.35, 11.13, 83.1)))).mul(43758.5));
     const lit = step(h.x, 0.24).mul(step(-0.5, storey)).mul(env.day.oneMinus()).mul(mix(float(1), float(0.15), env.dark));
     const warm = mix(vec3(1, 0.5, 0.18), vec3(1, 0.72, 0.42), h.y);
-    mat.emissiveNode = warm.mul(glass).mul(lit).mul(luminance(picture.rgb).mul(0.9).add(0.1));
+    const plain = warm.mul(lit).mul(luminance(picture.rgb).mul(0.9).add(0.1));
+    // Stained glass has light behind all of it.
+    const stained = uniformArray<'float'>(pages.stained, 'float').element(layer);
+    const own = picture.rgb.div(luminance(picture.rgb).add(0.004)).pow(vec3(1.9)).mul(vec3(1, 0.85, 0.7)).mul(broad.mul(0.1).add(0.04));
+    const night = own.mul(env.day.oneMinus()).mul(mix(float(1), float(0.15), env.dark));
+    mat.emissiveNode = mix(plain, night, stained).mul(glass);
   }
   snowed(mat, N.y, fine);
   return mat;

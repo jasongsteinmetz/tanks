@@ -287,7 +287,9 @@ function houses(data: Area, streets: readonly Line[], notes: string[], marks: Ma
   const limit = half - MARGIN;
   interface Raw { mark?: Landmark | undefined; o: P[]; tags: Record<string, string>; size: number; seed: number; look: StyleName; tall: number }
   const raw: Raw[] = [];
+  const covered = new Set(data.buildings.flatMap((b) => LANDMARKS[b.osm ?? '']?.own?.parts ?? []));
   data.buildings.forEach((b, i) => {
+    if (covered.has(b.osm ?? '')) return;
     if (/^(roof|carport|shelter|canopy)$/.test(b.tags.building ?? '')) return;
     const o = simpleRing(b.outline, 0.45);
     const size = area(o);
@@ -323,6 +325,18 @@ function houses(data: Area, streets: readonly Line[], notes: string[], marks: Ma
     // The walls of a landmark have to stop shells exactly where they are drawn.
     let parts = r.mark ? boxes(r.o, yaw, 60, 0.001, 0.3) : boxes(r.o, yaw);
     if (!parts.length) continue;
+    if (r.mark?.own) {
+      const { own } = r.mark;
+      const [xs, zs] = [r.o.map((p) => p[0]), r.o.map((p) => p[1])];
+      const turn = yaw / 1024 + (r.mark.turn * Math.PI) / 2;
+      const [s, c] = [Math.sin(turn), Math.cos(turn)];
+      const [x, z] = [(Math.min(...xs) + Math.max(...xs)) / 2 - own.mid[0] * c - own.mid[1] * s, (Math.min(...zs) + Math.max(...zs)) / 2 + own.mid[0] * s - own.mid[1] * c];
+      const at = (a: number, b: number): P => [x + a * c + b * s, z - a * s + b * c];
+      const angle = Math.round(turn * 1024);
+      marks.push({ key: r.mark.key, at: [dm(x), dm(z)], yaw: angle, decks: r.mark.decks.map(([a, b, hx, hz, h]) => [...at(a, b), hx, hz, h].map(dm)), ...(r.mark.clear && { clear: [...at(r.mark.clear[0], r.mark.clear[1]), r.mark.clear[2]].map(dm) }) });
+      out.push({ look, style: Style.Office, tall: dm(Math.max(...own.solids.map((b) => b[4]))), yaw: angle, outline: flat(own.outline.map(([a, b]) => at(a, b))), boxes: own.solids.map(([a, b, hx, hz, h]) => [...at(a, b), hx, hz, h].map(dm)), own: 1 });
+      continue;
+    }
     const reach = Math.max(...r.o.map((p) => dist(p, mid)));
     // A street through a building is a way for tanks, so the part above it goes.
     const [sin, cos] = [Math.sin(yaw / 1024), Math.cos(yaw / 1024)];

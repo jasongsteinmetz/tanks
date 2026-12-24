@@ -21,11 +21,13 @@ export interface HouseData {
   /** Height of the walls in decimetres. */
   tall: number;
   outline: Flat;
-  /** Boxes that stop tanks and shells: middle, half sizes, in decimetres. All turned by `yaw`, in 1/1024. */
+  /** Boxes that stop tanks and shells: middle, half sizes, in decimetres, and the height if it is not that of the walls. All turned by `yaw`, in 1/1024. */
   boxes: readonly Flat[];
   yaw: number;
   /** Comes down under fire. Everything else stands for good. */
   weak?: 1;
+  /** A landmark that lays its own walls. */
+  own?: 1;
   /** Stands beyond the limit of the map, where it is only seen. */
   far?: 1;
   tags?: Readonly<Record<string, string>>;
@@ -54,6 +56,8 @@ export interface MarkData {
   /** Turn in 1/1024. */
   yaw: number;
   decks: readonly Flat[];
+  /** Place without trees: middle and radius in decimetres. */
+  clear?: Flat;
 }
 
 export interface PlaceData {
@@ -352,7 +356,7 @@ class PlaceLayout extends LotLayout {
     const yaw = h.yaw / 1024;
     const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
     const seed = hashInt(index, 55);
-    const boxes = h.boxes.map(([x, z, hx, hz]) => ({ x: x! / 10, z: z! / 10, hx: hx! / 10, hz: hz! / 10 }));
+    const boxes = h.boxes.map(([x, z, hx, hz, high]) => ({ x: x! / 10, z: z! / 10, hx: hx! / 10, hz: hz! / 10, high: (high ?? h.tall) / 10 }));
     // The whole house as one box in its own frame.
     let [a0, a1, c0, c1] = [Infinity, -Infinity, Infinity, -Infinity];
     let y = Infinity;
@@ -378,7 +382,7 @@ class PlaceLayout extends LotLayout {
     };
     w.buildings.push(b);
     for (const s of boxes) {
-      this.add(h.weak ? Kind.Collapse : Kind.Mass, s.x, s.z, s.hx, s.hz, tall + 1, { yaw, y0: y - 1, building: b.id });
+      this.add(h.weak ? Kind.Collapse : Kind.Mass, s.x, s.z, s.hx, s.hz, s.high + 1, { yaw, y0: y - 1, building: b.id });
       if (h.weak) w.mounds.push({ x: s.x, z: s.z, hx: s.hx + 1.5, hz: s.hz + 1.5, sin, cos, h: clamp(tall * 0.13, 0.8, 2.4), building: b.id });
     }
   }
@@ -451,6 +455,7 @@ class PlaceLayout extends LotLayout {
   private tree(x: number, z: number, room: number): void {
     const r = this.rng;
     if (!this.free(x, z, room)) return;
+    for (const { clear: c } of this.land.data.marks ?? []) if (c && Math.hypot(x - c[0]! / 10, z - c[1]! / 10) < c[2]! / 10) return;
     const palm = this.land.data.palms && r.chance(0.55);
     const s = this.loose(Kind.Tree, x, z, 0.3, 0.3, palm ? r.range(7, 11) : r.range(6, 10), r.range(0, 6.2));
     s.variant = (s.variant & 4095) | ((palm ? CityTree.Palm : CityTree.Oak) << 12);

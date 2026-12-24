@@ -240,6 +240,7 @@ export class ShellBuilder {
   private readonly glazed: { position: number[]; normal: number[]; wall: number[] } = { position: [], normal: [], wall: [] };
   private key = '';
   private seed = 0;
+  private facade = '';
   /** What the next faces are part of when the building falls. */
   private piece: [number, number, number, number, number] | null = null;
 
@@ -378,6 +379,46 @@ export class ShellBuilder {
     }
     if (p.shape !== 'flat') this.roof(p, y, cut);
     this.piece = null;
+  }
+
+  /** Starts a building that is laid face by face. `facade` is the picture with its windows. The last cell of that picture is plain wall. */
+  begin(at: P3, name: string, facade: string): void {
+    this.key = `${Math.floor(at[0] / CHUNK)},${Math.floor(at[2] / CHUNK)}`;
+    this.seed = (hashInt([...name].reduce((s, c) => s * 31 + c.charCodeAt(0), 7) & 0xffff, 34) & 1023) / 1024;
+    this.facade = facade;
+  }
+
+  /** Flat piece of a wall material or a roof, with corners counter-clockwise as seen from its front. */
+  laid(p: readonly P3[], what: string): void {
+    if (what.startsWith('roof')) {
+      const sheet = this.sheet(what);
+      const [a, b, r] = [p[0]!, p[1]!, p[p.length - 1]!];
+      const n = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).cross(new THREE.Vector3(r[0] - a[0], r[1] - a[1], r[2] - a[2])).normalize();
+      // The picture runs straight up the slope.
+      const side = Math.hypot(n.x, n.z) < 0.02 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(n.z, 0, -n.x).normalize();
+      const up = n.clone().cross(side);
+      this.face('roof', p, p.map((q): UV => [(q[0] * side.x + q[2] * side.z) / sheet.width, -(q[0] * up.x + q[1] * up.y + q[2] * up.z) / sheet.height]), this.layer(what), [1, 1, 1]);
+      return;
+    }
+    const seed = this.seed;
+    this.seed += this.layer(what) + 1;
+    this.face('wall', p, p.map((): UV => [1 - 0.5 / this.sheet(this.facade).bays, 0.75]), this.layer(this.facade), [1, 1, 1]);
+    this.seed = seed;
+  }
+
+  /** One window of the picture, with its corners as in `laid`, from the lower left. */
+  pane(p: readonly [P3, P3, P3, P3], what: string, bay: number, storey: number): void {
+    const { bays } = this.sheet(this.facade);
+    const layer = this.layer(this.facade);
+    const number = this.panes?.another() ?? 0;
+    const [u0, u1, v0, v1] = [(bay + 0.004) / bays, (bay + 0.996) / bays, storey ? 0.499 : 0.999, storey ? 0.001 : 0.501];
+    const seed = this.seed;
+    this.seed += this.layer(what) + 1;
+    this.face('wall', p, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], layer, [1, 1, 1], number * ROWS + storey);
+    this.seed = seed;
+    const [a, b] = [p[0], p[1]];
+    const len = Math.hypot(b[0] - a[0], b[2] - a[2]);
+    if (number) this.windows(p, [-(b[2] - a[2]) / len, (b[0] - a[0]) / len], number, layer * BACK, bay, bay + 1, storey);
   }
 
   private start(site: Site, p: Plan): void {

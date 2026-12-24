@@ -4,6 +4,12 @@ import { test } from 'node:test';
 import { across, bands, doorShift, readSheet, type Sheet, wallHeight } from '../src/client/templates/sheet.ts';
 import { area, boxSite, inset, plan, planAll, type Point, ShellBuilder, type Site, tidy } from '../src/client/templates/shell.ts';
 import { MATERIALS, metres, pickStyle, pickWall, type Region, regionAt, type Style, STYLES, type StyleName, type Tags } from '../src/client/templates/styles.ts';
+import { sacredHeart } from '../src/client/gfx/church.ts';
+import { LANDMARKS } from '../src/shared/landmarks.ts';
+import { MapId } from '../src/shared/config.ts';
+import { MAPS } from '../src/shared/maps.ts';
+import { isPlace } from '../src/shared/place.ts';
+import { World } from '../src/shared/world.ts';
 
 const dir = 'src/client/templates/svg/';
 const svg = (name: string): string => readFileSync(`${dir}${name}.svg`, 'utf8');
@@ -12,7 +18,8 @@ const layer = (): number => 0;
 const rect = (w: number, d: number): Point[] => [[0, 0], [w, 0], [w, d], [0, d]];
 
 test('every template picture exists, is used, and its measurements add up', () => {
-  const used = new Set([...MATERIALS, ...Object.values(STYLES).flatMap((s: Style) => [s.facade, s.gable, ...s.roofs])]);
+  const own = Object.values(LANDMARKS).flatMap((l) => (l.own ? Object.values(l.own.pictures).flat() : []));
+  const used = new Set([...own, ...MATERIALS, ...Object.values(STYLES).flatMap((s: Style) => [s.facade, s.gable, ...s.roofs])]);
   for (const name of used) assert.ok(readdirSync(dir).includes(`${name}.svg`), name);
   // Only pictures that a tag on the map asks for may be missing from the styles.
   const spare = readdirSync(dir).map((f) => f.replace('.svg', '')).filter((n) => !used.has(n));
@@ -205,4 +212,34 @@ test('the saved measurements of the pictures are up to date', () => {
   const names = readdirSync('src/client/templates/svg').map((f) => f.replace('.svg', ''));
   assert.deepEqual(Object.keys(saved).sort(), names.sort());
   for (const n of names) assert.deepEqual(saved[n], sheet(n), `${n}: run node tools/sheets.mjs`);
+});
+
+test('Sacred Heart uses only its own pictures, has windows on every side, and stops shells at its walls', () => {
+  const { pictures } = LANDMARKS.w105949830!.own!;
+  const known = new Set([...pictures.walls, ...pictures.roofs]);
+  const sides = new Set<string>();
+  let panes = 0;
+  const b = {
+    begin: (_: unknown, __: string, facade: string) => assert.ok(pictures.facades.includes(facade)),
+    laid: (p: readonly unknown[], what: string) => assert.ok(known.has(what) && p.length > 2, what),
+    pane: (p: readonly (readonly number[])[], what: string) => {
+      assert.ok(known.has(what));
+      panes++;
+      const [dx, dz] = [p[1]![0]! - p[0]![0]!, p[1]![2]! - p[0]![2]!];
+      sides.add(Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 'south' : 'north') : dz > 0 ? 'west' : 'east');
+    },
+  };
+  sacredHeart(b as unknown as ShellBuilder, (p) => p);
+  assert.ok(panes > 60, String(panes));
+  assert.equal(sides.size, 4);
+  const map = MAPS[MapId.Tampa]!;
+  assert.ok(isPlace(map));
+  const land = map.land();
+  const mark = land.data.marks!.find((m) => m.key === 'sacred-heart')!;
+  const [x, z, yaw] = [mark.at[0]! / 10, mark.at[1]! / 10, mark.yaw / 1024];
+  const world = new World(1, map);
+  // From the front, at the height of the rose window. The glass is about a metre behind the gable.
+  const [u, y] = [-10, land.heightAt(x, z) + 14.7];
+  const hit = world.raycast(x + u * Math.cos(yaw), y, z - u * Math.sin(yaw), Math.cos(yaw), 0, -Math.sin(yaw), 40);
+  assert.ok(hit && Math.abs(hit.t - 10) < 1.2, String(hit?.t));
 });

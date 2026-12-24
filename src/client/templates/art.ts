@@ -133,6 +133,8 @@ export interface Pages {
   surface: THREE.DataArrayTexture;
   /** Windows across each picture. */
   bays: number[];
+  /** 1 for pictures with stained glass, which shines in its own colours at night. */
+  stained: number[];
   /** Size of each picture in metres. */
   sizes: [number, number][];
   /** Glass of each facade, once it is drawn. */
@@ -152,8 +154,16 @@ export interface TemplateArt {
   dispose: () => void;
 }
 
+/** Pictures of buildings that are laid by hand. */
+export interface Pictures {
+  /** With stained glass. */
+  facades: readonly string[];
+  walls: readonly string[];
+  roofs: readonly string[];
+}
+
 /** Loads only the pictures these buildings need. On the graphics card a facade takes about 11 MB, and any other picture 3 MB. */
-export function startArt(plans: Iterable<Plan>): TemplateArt {
+export function startArt(plans: Iterable<Plan>, more: Pictures = { facades: [], walls: [], roofs: [] }): TemplateArt {
   const used = [...plans];
   const layers = new Map<string, number>();
   const jobs: Promise<void>[] = [];
@@ -196,12 +206,12 @@ export function startArt(plans: Iterable<Plan>): TemplateArt {
       if (gone) return;
       colour.needsUpdate = slopes.needsUpdate = true;
     }));
-    return { colour, surface: slopes, bays: names.map((n) => sheetOf(n).bays), sizes: names.map((n) => [sheetOf(n).width, sheetOf(n).height]), glass };
+    return { colour, surface: slopes, bays: names.map((n) => sheetOf(n).bays), stained: names.map((n) => (more.facades.includes(n) ? 1 : 0)), sizes: names.map((n) => [sheetOf(n).width, sheetOf(n).height]), glass };
   };
-  const some = (pick: (p: Plan) => (string | null)[]): string[] => [...new Set(used.flatMap(pick))].filter((n) => n !== null);
-  const materials = some((p) => [p.wall]);
-  const facades = load(some((p) => [p.style.facade]), WALL, true);
-  const roofs = load(some((p) => (p.shape === 'gable' ? [p.roof, p.gable] : [p.roof])), ROOF);
+  const some = (pick: (p: Plan) => (string | null)[], extra: readonly string[]): string[] => [...new Set([...used.flatMap(pick), ...extra])].filter((n) => n !== null);
+  const materials = some((p) => [p.wall], more.walls);
+  const facades = load(some((p) => [p.style.facade], more.facades), WALL, true);
+  const roofs = load(some((p) => (p.shape === 'gable' ? [p.roof, p.gable] : [p.roof]), more.roofs), ROOF);
   const walls = materials.length ? load(materials, ROOF) : null;
   const layer = (name: string): number => {
     const v = layers.get(name);

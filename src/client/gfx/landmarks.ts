@@ -3,6 +3,8 @@
 
 import * as THREE from 'three/webgpu';
 import { ModelBuilder, type PartStyle } from './geo.ts';
+import type { ShellBuilder } from '../templates/shell.ts';
+import { sacredHeart } from './church.ts';
 import type { Template } from './pieces.ts';
 
 const SILVER: PartStyle = { color: 0xaab2b8, rough: 0.34, metal: 0.85 };
@@ -180,9 +182,14 @@ function fletcherLounge(): ModelBuilder {
   return m;
 }
 
+/** Buildings that lay their own walls. `to` leads from the axes of the model to the map. */
+type Lay = (b: ShellBuilder | null, to: (p: readonly [number, number, number]) => readonly [number, number, number]) => ModelBuilder;
+const OWN: Readonly<Record<string, Lay>> = { 'sacred-heart': sacredHeart };
+
 const MODELS: Readonly<Record<string, () => ModelBuilder>> = { 'plant-hall': plantHall, 'fletcher-lounge': fletcherLounge };
 
-export const landmark = (key: string): Template | null => {
-  const make = MODELS[key];
+export const landmark = (key: string, ...lay: Parameters<Lay>): Template | null => {
+  const own = OWN[key];
+  const make = own ? () => own(...lay) : MODELS[key];
   return make ? { geometry: make().build(), loose: false } : null;
 };
