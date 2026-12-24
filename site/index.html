@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>Play Your Map</title>
-<meta name="claude:search" content="Landing page for Play Your Map, a browser tank game that turns real cities into battlefields. Drag a divider between a printed map and the game street it shows, read how city maps are made, and see the four maps that can be played now, the real town of Rothenburg among them. Sand paper, river blue and signal red, with game screenshots.">
+<meta name="claude:search" content="Landing page for Play Your Map, a browser tank game that turns real cities into battlefields. Drag a divider between a printed map and the game street it shows, read how city maps are made, and see the four maps that can be played now, the real places Rothenburg and downtown Tampa among them. Sand paper, river blue and signal red, with game screenshots.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Tank battles in your browser, on maps of real cities. Rothenburg is the first, and you can play it now, alone or with friends.">
+<meta name="description" content="Tank battles in your browser, on maps of real cities. Rothenburg and downtown Tampa are ready to play now, alone or with friends.">
 <meta property="og:title" content="Play Your Map">
-<meta property="og:description" content="Tank battles in your browser, on maps of real cities. The first is ready to play.">
+<meta property="og:description" content="Tank battles in your browser, on maps of real cities. The first two are ready to play.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://www.playyourmap.com/">
 <meta property="og:image" content="https://www.playyourmap.com/img/share.jpg">
@@ -33,16 +33,16 @@
 <section class="hero">
   <div class="stage" id="stage">
     <div class="sheet">
-      <img src="img/city-map.webp" alt="Printed map of the game's city, with a grid of streets and a river">
-      <svg class="pin" viewBox="0 0 40 56" role="img" aria-label="The tank's position"><path d="M20 55 5 31a18 18 0 1 1 30 0z" fill="#c9301c" stroke="#fff" stroke-width="2.500"/><path d="M12 15h16v14H12zM18.500 7h3v12h-3z" fill="#fff"/></svg>
+      <img src="img/town-map.webp" alt="Printed map of the south of Rothenburg, with red roofs, lanes and the town wall">
+      <svg class="pin" viewBox="0 0 40 56" role="img" aria-label="The place in the picture"><path d="M20 55 5 31a18 18 0 1 1 30 0z" fill="#c9301c" stroke="#fff" stroke-width="2.500"/><path d="M12 15h16v14H12zM18.500 7h3v12h-3z" fill="#fff"/></svg>
     </div>
-    <img class="street" src="img/city-street.webp" alt="A tank with its headlights on, on a wet city street at night, at the place marked on the map">
+    <img class="street" src="img/town-street.webp" alt="The Plönlein in Rothenburg in the game at dusk: a cobbled fork with a yellow timbered house and a lit gate tower, at the place marked on the map">
     <i class="cut"></i>
     <input id="cut" type="range" min="0" max="100" value="44" aria-label="Slide between the map and the street">
   </div>
   <div class="legend">
     <h1>Name a city. Battle through it in tanks.</h1>
-    <p>Play Your Map turns real cities into tank battlefields for you and your friends, right in the browser. The first is Rothenburg in Germany, and you can play it now. You can't ask for your own city yet, but that's the plan.</p>
+    <p>Play Your Map turns real cities into tank battlefields for you and your friends, right in the browser. You can play Rothenburg in Germany and downtown Tampa now. You can't ask for your own city yet, but that's the plan.</p>
     <p class="acts"><a class="go big" href="https://go.playyourmap.com">Play the game</a><a href="#how">How cities will work</a></p>
   </div>
 </section>
@@ -61,14 +61,14 @@
         <h3>Add the landmarks</h3>
         <p>A few famous places get models of their own, so you know where you are when you come around the corner.</p></li>
     </ol>
-    <p class="now"><b>The first one is ready: Rothenburg, Germany.</b> <a href="#maps">See the town</a></p>
+    <p class="now"><b>Two are ready: Rothenburg in Germany, and downtown Tampa.</b> <a href="#maps">See them</a></p>
   </div>
 </section>
 
 <section class="maps" id="maps">
   <div class="wrap">
     <h2>Four maps you can play today</h2>
-    <p class="lead">One is a real town. The other three are made up, and change a little with every match.</p>
+    <p class="lead">Two are real places. The other two are made up. The war leaves different damage on each of them every match.</p>
   </div>
   <article>
     <img class="plan" src="img/rothenburg-wall.webp" alt="A stone town wall with a shot-down gap beside a clock tower" loading="lazy">
@@ -76,24 +76,24 @@
     <div><h3>Rothenburg</h3><p>A real walled town. Its streets, town wall and about 1,000 houses stand where they do in Germany. Shoot a gap in the wall and drive through.</p></div>
   </article>
   <article class="flip">
+    <img class="plan" src="img/tampa-map.webp" alt="Map of Tampa with Plant Hall and the Hillsborough River" loading="lazy">
+    <img class="view" src="img/tampa.webp" alt="A tank in front of Plant Hall in Tampa, a long brick building with silver minarets" loading="lazy">
+    <div><h3>Downtown Tampa</h3><p>The real streets on both sides of the Hillsborough River. Fight past Plant Hall and Sacred Heart Church, and hold the bridges.</p></div>
+  </article>
+  <article>
     <img class="plan" src="img/village-map.webp" alt="Map of the village, with a stream and winding lanes" loading="lazy">
     <img class="view" src="img/village.webp" alt="A timbered watermill with lit windows in the rain" loading="lazy">
     <div><h3>German village</h3><p>Winding lanes, a market square and a stream with fords, in 1945. The church tower can come down.</p></div>
   </article>
-  <article>
+  <article class="flip">
     <img class="plan" src="img/desert-map.webp" alt="Map of the oil field, with dunes and desert roads" loading="lazy">
     <img class="view" src="img/desert.webp" alt="A tank on a desert highway, with black smoke from burning oil wells" loading="lazy">
     <div><h3>Desert Storm</h3><p>An oil field in daylight. Burning wells, an airfield and a highway full of wrecks, with long views and little cover.</p></div>
   </article>
-  <article class="flip">
-    <img class="plan" src="img/city-map-close.webp" alt="Map of the city, with blocks, parks and a river" loading="lazy">
-    <img class="view" src="img/city.webp" alt="Neon signs reflected on a wet street at night" loading="lazy">
-    <div><h3>City</h3><p>Night, rain and neon. Shops, offices and parks on a grid of streets, with a highway on pillars above them.</p></div>
-  </article>
 </section>
 
 <section class="fight">
-  <img src="img/collapse.webp" alt="In the game: a building collapses across the street in front of the player's tank" loading="lazy">
+  <img src="img/battle.webp" alt="In the game: shells hit the houses around the player's tank in the village at dusk" loading="lazy">
   <div class="wrap">
     <h2>Bring friends, or take them all on yourself</h2>
     <dl>
@@ -109,7 +109,7 @@
   <div class="wrap">
     <h2>Questions</h2>
     <div class="qs">
-      <div><h3>Can I get my own city yet?</h3><p>Not yet. Rothenburg is the first real town. We'll try more city maps with a small group before anyone else can ask for one.</p></div>
+      <div><h3>Can I get my own city yet?</h3><p>Not yet. Rothenburg and Tampa are the first two. We'll try more city maps with a small group before anyone else can ask for one.</p></div>
       <div><h3>What will a city map cost?</h3><p>We haven't decided. The four maps in the game are free to play today.</p></div>
       <div><h3>What do I need to play?</h3><p>A computer with a keyboard and mouse. We've tested the game in Chrome. It doesn't work on phones.</p></div>
       <div><h3>Do I need an account?</h3><p>No. Type any name when you join a lobby. A nickname is best.</p></div>
@@ -124,7 +124,7 @@
   <div class="wrap">
     <p class="last">The tanks are fueled up.</p>
     <a class="go big" href="https://go.playyourmap.com">Play the game</a>
-    <p class="fine">Rothenburg map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. All pictures on this page come from the game, except the three drawings of how cities are made.</p>
+    <p class="fine">Rothenburg map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Tampa map data © OpenStreetMap contributors and Overture Maps Foundation. All pictures on this page come from the game, except the three drawings of how cities are made.</p>
   </div>
 </footer>
 <script src="page.js"></script>
