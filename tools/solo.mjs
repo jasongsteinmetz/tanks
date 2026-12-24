@@ -64,6 +64,20 @@ check(Date.now() - t < 3000, `in ${Date.now() - t} ms`);
 const broken = await page.evaluate(() => window.tanks.game.net.world.state.reduce((n, v) => n + (v ? 1 : 0), 0));
 check(broken < 40, `the city is whole again (${broken} things broken)`);
 
+// The other map, chosen on the end screen, plays at once and is remembered.
+const map = () => page.evaluate(() => [window.tanks.game.net.world.map, window.tanks.game.view.city.map]);
+check((await map()).join() === '0,0', 'the first matches were in the city');
+await scene('win');
+await until(() => window.tanks.menu.showing === 'end', 'the match ends');
+await button('German village').click();
+t = Date.now();
+await button('Play again').click();
+await until(() => window.tanks.game?.net.own && window.tanks.game.net.world.map === 1, 'the next match is in the village');
+check((await map()).join() === '1,1', `and the village is on screen after ${Date.now() - t} ms`);
+await scene('steeple');
+await until(() => window.tanks.game.net.world.buildings.some((b) => b.style === 14 && window.tanks.game.net.world.buildingState[b.id] === 3), 'the church tower falls');
+await page.waitForTimeout(500);
+
 // Settings survive a reload.
 await page.evaluate(() => window.tanks.game.onMenu());
 await button('Settings').click();
@@ -72,7 +86,8 @@ await page.keyboard.press('Escape');
 await until(() => document.querySelector('.menu h2')?.textContent === 'Paused', 'Escape leaves the settings, not the pause');
 await button('Leave').click();
 await until(() => window.tanks.menu.showing === 'start', 'leaving returns to the start screen');
-check(await page.evaluate(() => JSON.parse(localStorage.getItem('tanks.settings') ?? '{}').calmFlashes === true), 'settings are stored');
+const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('tanks.settings') ?? '{}'));
+check(stored.calmFlashes === true && stored.map === 1, 'settings and map are stored');
 
 // The lobby screen waits for the server.
 await button('Join a lobby').click();

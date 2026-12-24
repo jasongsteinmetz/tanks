@@ -8,7 +8,7 @@ html, body { margin: 0; height: 100%; background: #05070a; overflow: hidden; }
 [hidden] { display: none !important; }
 
 /* Menus */
-.menu { position: absolute; inset: 0; display: grid; align-items: center; justify-items: center; pointer-events: auto; padding: 3vmin; box-sizing: border-box; }
+.menu { position: absolute; inset: 0; display: grid; align-items: safe center; justify-items: center; overflow: auto; pointer-events: auto; padding: 3vmin; box-sizing: border-box; }
 .menu.none { display: none; }
 .menu.pause, .menu.end { background: rgba(4, 6, 8, .62); }
 .menu.start:not(.sub) { justify-items: start; padding-left: 8vw; background: linear-gradient(90deg, rgba(4, 6, 8, .72), rgba(4, 6, 8, 0) 62%); }
@@ -207,6 +207,14 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .hud.insight .look { display: none; }
 .hud.insight .feed, .hud.insight .says { opacity: .75; }
 
+/* Low windows: the whole start screen should fit. */
+@media (max-height: 600px) {
+  .title h1 { font-size: 52px; }
+  .title p { font-size: 17px; margin: 10px 0 16px; }
+  .title .stack { gap: 7px; }
+  .title button.big { font-size: 19px; padding: 9px 18px; }
+  .row.small { margin-top: 10px; }
+}
 @media (max-width: 1000px), (max-height: 640px) {
   .hud .map { width: 160px; height: 160px; }
   .hud .tank { width: 84px; height: 84px; }
