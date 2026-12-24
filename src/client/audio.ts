@@ -2,7 +2,7 @@
 
 import type * as THREE from 'three/webgpu';
 import { Outcome } from '../shared/ballistics.ts';
-import { Part, Shell, SPECS, TankClass, Team } from '../shared/config.ts';
+import { MapId, Part, Shell, SPECS, TankClass, Team } from '../shared/config.ts';
 import { clamp, lerp, saturate } from '../shared/math.ts';
 import { Flag } from '../shared/protocol.ts';
 import { Kind } from '../shared/world.ts';
@@ -61,6 +61,8 @@ export class Sound {
   private nextWarn = 0;
   private nextCreak = 0;
   private readonly alarms: { loop: Loop; until: number }[] = [];
+  /** The village has no police cars, alarms or sirens. */
+  rural = false;
   private x = 0;
   private y = 0;
   private z = 0;
@@ -308,6 +310,7 @@ export class Sound {
   }
 
   broke(kind: number, x: number, y: number, z: number): void {
+    if (this.rural && this.brokeRural(kind, x, y, z)) return;
     const name = kind === Kind.Glass || kind === Kind.Shelter ? 'glass'
       : kind === Kind.Brick || kind === Kind.Column || kind === Kind.Barrier ? 'brick'
       : kind === Kind.Tree || kind === Kind.Fence ? 'wood'
@@ -317,6 +320,56 @@ export class Sound {
       const loop = this.startLoop('alarm', this.world, [x, y, z]);
       if (loop) this.alarms.push({ loop, until: this.ctx.currentTime + 5 + Math.random() * 5 });
     }
+  }
+
+  /** Things of the village are made of wood, straw and sand. Returns false for all others. */
+  private brokeRural(kind: number, x: number, y: number, z: number): boolean {
+    const v = 0.93 + Math.random() * 0.14;
+    switch (kind) {
+      case Kind.Plank:
+        this.play('wood', x, y, z, 1, 0.85 * v);
+        this.play('creak', x, y, z, 0.35, 1.3 * v);
+        return true;
+      case Kind.Cart:
+        this.play('wood', x, y, z, 0.9, 1.1 * v);
+        this.play('clatter', x, y, z, 0.35, 0.9 * v, 0.12);
+        return true;
+      case Kind.Shelter:
+      case Kind.Barrier:
+      case Kind.Fence:
+        this.play('wood', x, y, z, 0.8, 1.2 * v);
+        return true;
+      case Kind.Signal:
+        // A telegraph pole snaps, and its wires whip away.
+        this.play('wood', x, y, z, 1, 0.75 * v);
+        this.play('ricochet', x, y + 5, z, 0.25, 0.6 * v, 0.1);
+        return true;
+      case Kind.Hay:
+        this.play('smoke', x, y, z, 0.4, 0.8 * v);
+        return true;
+      case Kind.Sandbag:
+        this.play('impact', x, y, z, 0.7, 0.7 * v);
+        return true;
+      case Kind.Hedgehog:
+        this.play('clang', x, y, z, 1, 0.8 * v);
+        return true;
+      case Kind.Pump:
+        this.play('metal', x, y, z, 0.8, 1.3 * v);
+        this.play('clang', x, y, z, 0.4, 1.4 * v, 0.15);
+        return true;
+      case Kind.Car:
+      case Kind.Van:
+        this.play('car', x, y, z, 0.9, 0.85 * v);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** The tower comes down, and its bells ring for the last time. */
+  steeple(x: number, y: number, z: number): void {
+    for (const [wait, rate, gain] of [[0.1, 1, 2], [0.6, 1.33, 1.5], [1, 0.8, 2], [1.9, 1.12, 1.8], [3.4, 0.74, 2.6], [3.7, 1.4, 2]] as const) this.play('bell', x, y, z, gain, rate, wait);
+    this.play('collapse', x, y * 0.4, z, 1.6, 0.85, 3.3);
   }
 
   // ---- far away ----
@@ -341,6 +394,7 @@ export class Sound {
   // ---- every frame ----
 
   frame(dt: number, camera: THREE.PerspectiveCamera, g: Game, own: Actor | null): void {
+    this.rural = g.net.world.map === MapId.Village;
     const c = this.ctx;
     ({ x: this.x, y: this.y, z: this.z } = camera.position);
     if (!c || c.state !== 'running') return;
@@ -356,7 +410,7 @@ export class Sound {
     this.hold('patter', 'rain', this.inside, own ? 0.35 * deep : 0, 0.7, 1300);
     this.hold('wind', 'wind', this.world, 0.06 + 0.08 * open);
     const sirenAt = now * 0.05;
-    this.hold('siren', 'siren', this.world, 0.05 + 0.05 * Math.sin(now * 0.21), 1, 700, [this.x + Math.sin(sirenAt) * 50, this.y + 8, this.z + Math.cos(sirenAt) * 50]);
+    this.hold('siren', 'siren', this.world, this.rural ? 0 : 0.05 + 0.05 * Math.sin(now * 0.21), 1, 700, [this.x + Math.sin(sirenAt) * 50, this.y + 8, this.z + Math.cos(sirenAt) * 50]);
     const fire = g.view.effects.nearestFire(this.x, this.y, this.z);
     this.hold('fire', 'fire', this.world, fire ? 0.75 / (1 + (fire.d / 9) ** 1.5) : 0, 1, 9000, fire ? [fire.x, fire.y, fire.z] : [0, 0, 0]);
 
@@ -386,7 +440,8 @@ export class Sound {
   }
 
   /** Quiet city and slow chords behind the menus. */
-  menu(camera: THREE.PerspectiveCamera): void {
+  menu(camera: THREE.PerspectiveCamera, rural: boolean): void {
+    this.rural = rural;
     const c = this.ctx;
     ({ x: this.x, y: this.y, z: this.z } = camera.position);
     if (!c || c.state !== 'running') return;
@@ -395,7 +450,7 @@ export class Sound {
     this.world.gain.setTargetAtTime(0.75, c.currentTime, 0.1);
     this.hold('rain', 'rain', this.world, 0.42);
     this.hold('wind', 'wind', this.world, 0.12);
-    this.hold('siren', 'siren', this.world, 0.05, 1, 700, [this.x + 40, this.y, this.z + 30]);
+    this.hold('siren', 'siren', this.world, this.rural ? 0 : 0.05, 1, 700, [this.x + 40, this.y, this.z + 30]);
     this.music(0.12);
   }
 

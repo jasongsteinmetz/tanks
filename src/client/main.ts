@@ -1,7 +1,7 @@
 // Starts the page and moves between the start screen, lobbies and matches.
 
 import * as THREE from 'three/webgpu';
-import { type MapId, Mode, TankClass, Team } from '../shared/config.ts';
+import { MapId, Mode, TankClass, Team } from '../shared/config.ts';
 import { mapOf, MAPS } from '../shared/maps.ts';
 import { clamp } from '../shared/math.ts';
 import type { MatchStart, ServerMessage } from '../shared/protocol.ts';
@@ -293,7 +293,7 @@ async function start(): Promise<void> {
     env.tank.value.set(x, y, z);
     director?.update(drift, dt, camera, 0);
     view.effects.update(dt, camera, () => false);
-    sound.menu(camera);
+    sound.menu(camera, world.map === MapId.Village);
     view.update(dt);
     view.render();
   }

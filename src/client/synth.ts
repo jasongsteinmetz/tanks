@@ -181,6 +181,27 @@ function siren(): Wave {
   return level(filter(w, 'low', 900), 0.5);
 }
 
+/** A cast church bell: the hum, the strike note, the minor third above it and the rest. */
+function bell(): Wave {
+  const w = ring(5, 233, [1, 0.5, 1.2, 1.5, 2, 2.52, 3.01, 4.1, 5.4], 1.5, 0.12);
+  return level(echo(w, [[0.13, 0.25, 1400], [0.31, 0.16, 800]]), 0.8);
+}
+
+/** Many heavy bombers high above the clouds: engines that are never quite in step. */
+function bombers(): Wave {
+  const w = make(9);
+  for (let n = 0; n < 9; n++) {
+    const f = pick(46, 61);
+    const beat = pick(0.3, 1.1);
+    const ph = pick(0, 6.28);
+    const t = tone(9, f, f, 'saw');
+    for (let i = 0; i < t.length; i++) t[i]! *= 0.65 + 0.35 * Math.sin((i / RATE) * beat * 6.283 + ph);
+    mix(w, t, 0.2);
+  }
+  mix(w, filter(noise(9), 'low', 160), 0.5);
+  return level(loop(filter(w, 'low', 260), 1), 0.6);
+}
+
 function alarm(): Wave {
   const w = make(1.2);
   for (let i = 0; i < w.length; i++) {
@@ -296,6 +317,7 @@ export const RECIPES: Record<string, () => Wave> = {
   wind: () => wind(),
   siren: () => siren(),
   alarm: () => alarm(),
+  bell, bombers,
   heartbeat,
   warn: () => beep(880, 0.13, 3),
   tick: () => beep(660, 0.07),

@@ -204,6 +204,7 @@ export class Director {
         if (i % 4 === 0) this.wait(2.6, () => this.rig?.shake(0.16));
       });
     }
+    this.sound.distant('bombers', angle, 0.55, 0);
     // The town burns on for a while.
     this.wait(5, () => {
       const [x, z] = this.place(angle, FAR + 40);

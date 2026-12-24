@@ -7,7 +7,7 @@ import { Cause, type GameEvent, Met, SAY_LINES } from '../shared/events.ts';
 import { clamp, hashInt, lerp } from '../shared/math.ts';
 import { Flag, type MatchStart, type ServerMessage } from '../shared/protocol.ts';
 import { type Body, gunRay, type GunRay, newBody } from '../shared/tank.ts';
-import { Kind, RULES } from '../shared/world.ts';
+import { Kind, RULES, Style } from '../shared/world.ts';
 import { Actor, Wreck } from './actors.ts';
 import type { Sound } from './audio.ts';
 import { Director } from './director.ts';
@@ -237,6 +237,7 @@ export class Game {
         effects.collapse(b, e.state);
         this.signsDown(view.signs?.fall(e.id));
         sound.play(e.state === 3 ? 'collapse' : 'crumble', b.x, b.y + b.h * 0.4, b.z, e.state === 3 ? 1.6 : 0.8);
+        if (e.state === 3 && b.style === Style.Steeple) sound.steeple(b.x, b.y + b.h * 0.8, b.z);
         const d = this.dist(b.x, b.y, b.z);
         rig.shake((e.state === 3 ? 1.1 : 0.4) / (1 + d / 30));
         return;
