@@ -1,17 +1,35 @@
 # Credits
 
-Everything in this game is made by its own code: the city, the tanks, all textures, all
-sounds and the music. The repository contains no recorded sounds, scanned textures or
-models from other people.
-
-Where the plan preferred recorded material, code stands in for it:
+The city, the tanks, all textures and the music are made by the game's own code. The
+repository contains no scanned textures or models from other people.
 
 | Wanted | What the game uses |
 | --- | --- |
-| Recorded guns, engines, rain and thunder | Sounds computed when the page opens (`src/client/synth.ts`) |
 | Photographed asphalt, brick, metal and mud | Textures computed when the page opens (`src/client/gfx/textures.ts`) |
 | Tank models | Shapes built from parts in code (`src/client/gfx/tankmodel.ts`) |
 
-Libraries: [three.js](https://threejs.org) (MIT) draws the game, [ws](https://github.com/websockets/ws)
+## Recorded sounds
+
+The clips in `src/client/sounds` are cut, layered and shaped from recordings that their
+makers released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/) on
+OpenGameArt. `tools/sounds.mjs` holds the recipe of every clip and builds them again from
+the unpacked recordings. Thank you to the people who shared them:
+
+| Recording | Used for |
+| --- | --- |
+| [Battle at Sea](https://opengameart.org/content/battle-at-sea) | Guns, hits, explosions, falling buildings |
+| [Chunky Explosion](https://opengameart.org/content/chunky-explosion), [Dull Explosion](https://opengameart.org/content/dull-explosion), [Muffled Distant Explosion](https://opengameart.org/content/muffled-distant-explosion) | Explosions, guns far away, thumps of the engine |
+| [25 CC0 bang / firework SFX](https://opengameart.org/content/25-cc0-bang-firework-sfx) | Guns, machine gun, shells |
+| [33 metal clang sounds](https://opengameart.org/content/33-metal-clang-sounds-cast-iron-pans), [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx), [Chain & winch sounds](https://opengameart.org/content/chain-winch-sounds) | Armour hits, loading, tracks, repairs, wood |
+| [75 CC0 breaking / falling / hit SFX](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx) | Glass, brick, wood, metal |
+| [Engine sounds](https://opengameart.org/content/engine-sounds2), [30 CC0 SFX loops](https://opengameart.org/content/30-cc0-sfx-loops) | Engine, turret drive |
+| [Rain loop](https://opengameart.org/content/amb-rain-loop-1), [Rain, long thunder](https://opengameart.org/content/rain-long-thunder), [Fire crackling](https://opengameart.org/content/fire-crackling) | Weather and fires |
+
+The music and the few sounds without a recording (radio, sirens, signals) are computed
+when the page opens (`src/client/synth.ts`).
+
+## Libraries
+
+[three.js](https://threejs.org) (MIT) draws the game, [ws](https://github.com/websockets/ws)
 (MIT) carries the online messages. Vite, esbuild, TypeScript and Playwright are used only
 while building and testing.

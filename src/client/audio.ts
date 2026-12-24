@@ -11,6 +11,12 @@ import type { Game } from './game.ts';
 import { onChange, settings } from './settings.ts';
 import { RATE, type Wave } from './synth.ts';
 
+/** Clips made from recordings by tools/sounds.mjs. A number at the end marks another take of the same sound. */
+const CLIPS = import.meta.glob<string>('./sounds/*.mp3', { eager: true, query: '?url', import: 'default' });
+/** Engine speeds, in turns per minute, at which the two engine clips were built. */
+const IDLE = 620;
+const HIGH = 1500;
+
 const MAX_VOICES = 44;
 const SPEED_OF_SOUND = 340;
 
@@ -33,6 +39,10 @@ export class Sound {
   private ctx: AudioContext | null = null;
   private readonly waves = new Map<string, Wave>();
   private readonly buffers = new Map<string, AudioBuffer>();
+  private readonly takes = new Map<string, AudioBuffer[]>();
+  private readonly last = new Map<string, number>();
+  /** Recorded clips that are not ready yet, for automated checks. */
+  waiting = Object.keys(CLIPS).length;
   private master!: GainNode;
   /** The last step before the speakers. */
   out!: AudioNode;
@@ -83,8 +93,8 @@ export class Sound {
     }
     const c = this.ctx;
     const press = c.createDynamicsCompressor();
-    press.threshold.value = -16;
-    press.ratio.value = 5;
+    press.threshold.value = -9;
+    press.ratio.value = 3;
     press.attack.value = 0.002;
     press.release.value = 0.22;
     this.master = c.createGain();
@@ -112,6 +122,18 @@ export class Sound {
     this.master.connect(press).connect(half).connect(ceiling).connect(c.destination);
     this.out = ceiling;
     this.volumes();
+    for (const [path, url] of Object.entries(CLIPS)) void this.load(/(\w+?)\d*\.mp3$/.exec(path)![1]!, url);
+  }
+
+  private async load(name: string, url: string): Promise<void> {
+    try {
+      const file = await (await fetch(url)).arrayBuffer();
+      const b = await this.ctx!.decodeAudioData(file);
+      this.takes.set(name, [...(this.takes.get(name) ?? []), b]);
+      this.waiting--;
+    } catch (e) {
+      console.warn(`Sound ${name} did not load`, e);
+    }
   }
 
   private volumes(): void {
@@ -121,6 +143,14 @@ export class Sound {
   }
 
   private buffer(name: string): AudioBuffer | null {
+    const takes = this.takes.get(name);
+    if (takes) {
+      // Never the same take twice in a row.
+      let i = Math.floor(Math.random() * takes.length);
+      if (i === this.last.get(name)) i = (i + 1) % takes.length;
+      this.last.set(name, i);
+      return takes[i]!;
+    }
     let b = this.buffers.get(name);
     if (b) return b;
     const w = this.waves.get(name);
@@ -322,9 +352,9 @@ export class Sound {
     this.world.gain.setTargetAtTime(lerp(1, 0.62, deep), now, 0.05);
 
     const open = g.view.rain.open.value;
-    this.hold('rain', 'rain', this.world, 0.26 * (0.35 + 0.65 * open));
-    this.hold('patter', 'patter', this.inside, own ? 0.05 + 0.16 * deep : 0, 0.85, lerp(6000, 1500, deep));
-    this.hold('wind', 'wind', this.world, 0.2 + 0.2 * open);
+    this.hold('rain', 'rain', this.world, 0.42 * (0.35 + 0.65 * open));
+    this.hold('patter', 'rain', this.inside, own ? 0.35 * deep : 0, 0.7, 1300);
+    this.hold('wind', 'wind', this.world, 0.06 + 0.08 * open);
     const sirenAt = now * 0.05;
     this.hold('siren', 'siren', this.world, 0.05 + 0.05 * Math.sin(now * 0.21), 1, 700, [this.x + Math.sin(sirenAt) * 50, this.y + 8, this.z + Math.cos(sirenAt) * 50]);
     const fire = g.view.effects.nearestFire(this.x, this.y, this.z);
@@ -363,8 +393,8 @@ export class Sound {
     this.listen(camera);
     this.hull.frequency.setTargetAtTime(20000, c.currentTime, 0.1);
     this.world.gain.setTargetAtTime(0.75, c.currentTime, 0.1);
-    this.hold('rain', 'rain', this.world, 0.24);
-    this.hold('wind', 'wind', this.world, 0.32);
+    this.hold('rain', 'rain', this.world, 0.42);
+    this.hold('wind', 'wind', this.world, 0.12);
     this.hold('siren', 'siren', this.world, 0.05, 1, 700, [this.x + 40, this.y, this.z + 30]);
     this.music(0.12);
   }
@@ -397,17 +427,20 @@ export class Sound {
     const load = own?.load ?? 0;
     const sick = o && o.body.parts & Part.Engine ? 0.8 + 0.12 * Math.sin(now * 17) : 1;
     const hot = o?.body.hot ? 0.9 : 1;
-    this.hold('engine', 'engine', this.inside, on * lerp(0.26, 0.5, load) * lerp(1, 0.75, deep), (0.6 + 0.1 * load + saturate(v / 14) * 0.62 + w * 0.12) * sick * hot, lerp(700 + load * 2300, 420, deep));
-    this.hold('turbo', 'whine', this.inside, on * (0.012 + load * 0.05) * lerp(1, 0.4, deep), 2.2 + load * 1.7 + v * 0.06, 6000);
+    // The two engine clips share one speed, so one can take over from the other without a step.
+    const work = saturate(0.1 * load + saturate(v / 14) * 0.75 + w * 0.15 + load * 0.15);
+    const rpm = lerp(IDLE, 2000, work) * sick * hot;
+    const high = saturate((rpm - 800) / 700);
+    const loud = on * lerp(0.36, 0.62, load) * lerp(1, 0.75, deep);
+    const dull = lerp(900 + load * 3200, 480, deep);
+    this.hold('engine', 'engine', this.inside, loud * Math.sqrt(1 - high), rpm / IDLE, dull);
+    this.hold('enginehigh', 'enginehigh', this.inside, loud * 0.85 * Math.sqrt(high), rpm / HIGH, dull);
     const run = saturate((v + w * 1.8) / 9);
     const soft = own ? g.view.city?.ground.softness(g.drawn.x, g.drawn.z) ?? 0 : 0;
     const rubble = own ? g.view.city?.ground.rubble(g.drawn.x, g.drawn.z) ?? 0 : 0;
-    this.hold('tracks', 'clatter', this.inside, on * run ** 0.7 * (0.3 + rubble * 0.2) * lerp(1, 0.6, deep), 0.45 + run * 1.1, lerp(lerp(6500, 1100, soft), 600, deep));
-    // Steel squeals while the tank pivots on hard ground.
-    this.hold('squeal', 'squeal', this.inside, on * saturate(w * 1.4 - 0.35) * (1 - soft) * 0.16 * (0.6 + 0.4 * Math.sin(now * 9)), 0.8 + w * 0.3, 7000);
+    this.hold('tracks', 'clatter', this.inside, on * run ** 0.7 * (0.42 + rubble * 0.3) * lerp(1, 0.6, deep), 0.45 + run * 0.75, lerp(lerp(5200, 1000, soft), 600, deep));
     const turn = Math.abs(o?.body.turretV ?? 0);
-    this.hold('traverse', 'traverse', this.inside, on * saturate(turn * 2.6) * lerp(0.07, 0.17, deep), 0.72 + turn * 0.85, 5000);
-    this.hold('breathing', 'breathing', this.inside, on * deep * 0.22, o && o.hp < 300 ? 1.3 : 1, 5000);
+    this.hold('traverse', 'traverse', this.inside, on * saturate(turn * 2.6) * lerp(0.16, 0.4, deep), 0.72 + turn * 0.6, 2600);
     if (deep > 0.5 && now > this.nextCreak) {
       this.nextCreak = now + 3 + Math.random() * 6;
       this.ui('creak', 0.12, 0, 0.7 + Math.random() * 0.6);
@@ -447,13 +480,13 @@ export class Sound {
       const load = a?.load ?? 0;
       const cut = clamp(9000 / (1 + d / 24), 260, 9000);
       const soft = t.cls === TankClass.Stalker && t.cloak > 0.5 ? 0.45 : 1;
-      this.tune(v.engine, quiet * fall * (0.55 + load * 0.5) * soft, (0.62 + saturate(Math.abs(t.v) / 14) * 0.6 + load * 0.1) * size, Math.min(cut, 900 + load * 2600), at);
+      this.tune(v.engine, quiet * fall * (1 + load * 0.8) * soft, (0.95 + saturate(Math.abs(t.v) / 14) * 0.9 + load * 0.2) * size, Math.min(cut, 900 + load * 2600), at);
       const run = saturate((Math.abs(t.v) + Math.abs(a?.w ?? 0) * 1.6) / 9);
-      this.tune(v.tracks, fall * run ** 0.7 * 0.75 * soft, 0.45 + run * 1.1, cut, at);
+      this.tune(v.tracks, fall * run ** 0.7 * 1.3 * soft, 0.45 + run * 0.75, cut, at);
       const turn = Math.abs(a?.turretV ?? 0);
       if (d < 75 && turn > 0.06) {
         v.whine ??= this.startLoop('traverse', this.world, at);
-        if (v.whine) this.tune(v.whine, fall * saturate(turn * 3) * 0.42, 0.8 + turn * 0.7, cut, at);
+        if (v.whine) this.tune(v.whine, fall * saturate(turn * 3) * 0.8, 0.8 + turn * 0.6, cut, at);
       } else if (v.whine) this.tune(v.whine, 0, 0.8, cut, at);
       if (t.team === Team.Machines && now > v.nextTalk) {
         v.nextTalk = now + 7 + Math.random() * 12;

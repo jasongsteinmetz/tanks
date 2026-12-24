@@ -113,7 +113,7 @@ On an ordinary desktop processor:
   goals of 60 frames per second on a mid-range card and 30 on built-in graphics still have
   to be checked. `?debug` shows the frame time. The game lowers its resolution by itself when
   frames take too long, and quality can be changed in the settings.
-- All sounds are computed, not recorded. `CREDITS.md` lists the substitutions.
+- Guns, blasts, engine, tracks and weather come from CC0 recordings listed in `CREDITS.md`; music, radio and signals are computed.
 - There is no touch or gamepad control.
 - Lobbies and matches end when the server restarts.
 

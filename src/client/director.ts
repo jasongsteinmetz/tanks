@@ -154,7 +154,7 @@ export class Director {
       this.view.spectacle.showGiant(gx, gz, a + Math.PI + r.range(-0.7, 0.7), 1.2);
     }
     const near = far < 900;
-    this.sound.distant(`thunder${(near ? 1 : 3) + r.int(2)}`, angle, lerp(1.15, 0.45, far / 2300), Math.min(far / 340, 6), r.range(0.85, 1.1));
+    this.sound.distant(near ? 'thunder' : 'thunderfar', angle, lerp(1.15, 0.45, far / 2300), Math.min(far / 340, 6), r.range(0.85, 1.1));
     if (near && this.rig) this.wait(far / 340, () => this.rig!.shake(0.18));
   }
 
