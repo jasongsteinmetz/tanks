@@ -293,7 +293,7 @@ async function start(): Promise<void> {
     env.tank.value.set(x, y, z);
     director?.update(drift, dt, camera, 0);
     view.effects.update(dt, camera, () => false);
-    sound.menu(camera, world.map === MapId.Village);
+    sound.menu(camera, world.map);
     view.update(dt);
     view.render();
   }

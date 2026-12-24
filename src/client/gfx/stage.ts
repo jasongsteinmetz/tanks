@@ -173,7 +173,7 @@ export class Stage {
       const shift = vec2(0).toVar();
       const wide = vec2(aspect, 1);
       const p = screenUV.sub(0.5).mul(wide).toVar();
-      If(sight.greaterThan(0.01), () => {
+      If(sight.greaterThan(0.01).and(env.day.lessThan(0.5)), () => {
         const layer = (count: number, seed: number, rate: number): void => {
           const g = p.mul(count).add(seed).toVar();
           const cell = floor(g).toVar();
@@ -210,11 +210,11 @@ export class Stage {
       const c = input.rgb.toVar();
       const l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c.assign(mix(vec3(l), c, 1.12));
-      c.mulAssign(mix(vec3(0.9, 1.0, 1.1), vec3(1.07, 1.0, 0.91), smoothstep(0.05, 0.6, l)));
+      c.mulAssign(mix(mix(vec3(0.9, 1.0, 1.1), vec3(1.07, 1.0, 0.91), smoothstep(0.05, 0.6, l)), vec3(1.02, 1.0, 0.96), env.day));
       c.assign(mix(c, c.mul(c).mul(float(3).sub(c.mul(2))), 0.32));
       const p = screenUV.sub(0.5);
       const edge = dot(p, p);
-      c.mulAssign(smoothstep(0.86, 0.12, edge.mul(mix(float(1.05), float(1.5), sight))));
+      c.mulAssign(smoothstep(0.86, 0.12, edge.mul(mix(env.day.mul(-0.5).add(1.05), float(1.5), sight))));
       c.assign(mix(c, vec3(l.mul(0.8).add(0.12), l.mul(0.18), l.mul(0.12)), hurt.mul(smoothstep(0.1, 0.5, edge)).mul(0.75)));
       const seed = dot(screenUV.add(fract(env.time.mul(7.13))), vec2(12.9898, 78.233));
       const noise = fract(sin(seed).mul(43758.5453)).sub(0.5);
@@ -252,6 +252,23 @@ export class Stage {
     this.auto = next;
     this.hold = 70;
     this.resize(this.width, this.height);
+  }
+
+  /** Sets the light for a map: hazy desert sun, or a moon behind storm clouds. */
+  setDay(day: boolean): void {
+    env.day.value = day ? 1 : 0;
+    env.sunDir.value.set(day ? -0.62 : -0.45, day ? 0.56 : 0.8, day ? 0.38 : 0.35).normalize();
+    env.fogDensity.value = day ? 0.0019 : 0.0085;
+    if (day) env.fogColor.value.setRGB(0.6, 0.53, 0.42);
+    else env.fogColor.value.setRGB(0.012, 0.016, 0.022);
+    if (day) env.ambient.value.setRGB(0.6, 0.55, 0.47);
+    else env.ambient.value.setRGB(0.035, 0.042, 0.055);
+    this.sun.color.set(day ? 0xffecce : 0x9db4d8);
+    this.sun.intensity = day ? 5 : 0.35;
+    this.hemisphere.color.set(day ? 0xb9cbe2 : 0x3c4a63);
+    this.hemisphere.groundColor.set(day ? 0xa07a4c : 0x15110d);
+    this.hemisphere.intensity = day ? 0.85 : 0.42;
+    this.renderer.toneMappingExposure = day ? 1.1 : 1.9;
   }
 
   /** Keeps the shadowed area around the player. */

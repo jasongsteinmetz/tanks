@@ -7,7 +7,7 @@ import {
 } from 'three/tsl';
 import type { MapId } from '../../shared/config.ts';
 import type { Rng } from '../../shared/math.ts';
-import { type Solid, Style, within, type World } from '../../shared/world.ts';
+import { Kind, type Solid, topples, within, type World } from '../../shared/world.ts';
 import { blinkNode, blinkValue } from './blink.ts';
 import { env } from './env.ts';
 import { Blink, Skin } from './geo.ts';
@@ -96,6 +96,31 @@ export abstract class Scenery {
     const source = this.lights.add(x, y - 0.25, z, color, 0, range);
     this.lamps.push({ solid: s.id, building: -1, source, code, rnd, power });
     if (halo > 0) this.halos.push({ x, y, z, size: halo, color, power: 1, code, rnd, id: s.id, cone });
+  }
+
+  /** Where the next poles of a line stand, seen from each pole. */
+  protected wires(): Map<number, [number, number, number][]> {
+    const poles = this.world.solids.filter((s) => s.kind === Kind.Signal);
+    const out = new Map<number, [number, number, number][]>();
+    for (const p of poles) {
+      const list: [number, number, number][] = [];
+      for (const s of [1, -1]) {
+        let best: Solid | null = null;
+        let far = 42;
+        for (const o of poles) {
+          const [dx, dz] = [o.x - p.x, o.z - p.z];
+          const d = Math.hypot(dx, dz);
+          if (o === p || d > far || (dx * p.sin + dz * p.cos) * s < d * 0.8) continue;
+          best = o;
+          far = d;
+        }
+        if (!best) continue;
+        const [dx, dz] = [best.x - p.x, best.z - p.z];
+        list.push([dx * p.cos - dz * p.sin, this.world.plan.height(best.x, best.z) - this.world.plan.height(p.x, p.z), dx * p.sin + dz * p.cos]);
+      }
+      out.set(p.id, list);
+    }
+    return out;
   }
 
   /** Soft discs around lamps, visible from far away. */
@@ -229,7 +254,7 @@ export abstract class Scenery {
       positionLocal.z.mul(root.w).add(root.z).add(env.wind.y.mul(0.2).mul(bend)),
     );
     const tone = varying(texture(s.noise, root.xz.mul(0.07), int(0) as never).g);
-    mat.colorNode = mix(vec3(0.012, 0.018, 0.007), vec3(0.042, 0.036, 0.016), tone).mul(varying(positionLocal.y).mul(0.9).add(0.35));
+    mat.colorNode = mix(mix(vec3(0.012, 0.018, 0.007), vec3(0.042, 0.036, 0.016), tone), mix(vec3(0.3, 0.25, 0.12), vec3(0.46, 0.36, 0.19), tone), env.day).mul(varying(positionLocal.y).mul(0.9).add(0.35));
     mat.roughnessNode = float(0.55);
 
     const tiles = new Map<string, number[]>();
@@ -320,7 +345,7 @@ export abstract class Scenery {
     const entry = this.world.solids.length + id;
     if (stage >= 3) {
       // Towers fall the way that the map gives them.
-      if (b.style === Style.Steeple) this.state.break(entry, at, b.sin, b.cos, b.x * b.sin + b.z * b.cos);
+      if (topples(b.style)) this.state.break(entry, at, b.sin, b.cos, b.x * b.sin + b.z * b.cos);
       else this.state.break(entry, at, dx, dz, 1.5);
       if (b.hollow) for (let i = b.first; i < b.first + b.count; i++) this.state.break(i, at, dx, dz, 1.5);
       this.settle(id);
@@ -382,9 +407,10 @@ export function propMaterial(s: Surfaces, store: StateStore): THREE.MeshStandard
   color = mix(color, vec3(0.1, 0.045, 0.02), rust) as Vec3;
   color = color.mul(tone.r.mul(0.45).add(0.68)).mul(float(1).sub(runs.mul(0.25).mul(float(1).sub(n0.y)))).mul(mix(float(1), fine.g.mul(0.7).add(0.55), wood.add(concrete))) as Vec3;
   color = mix(color, vec3(0.012, 0.011, 0.01).add(fine.g.mul(0.018)), burn) as Vec3;
-  mat.colorNode = color;
   const top = smoothstep(0.6, 0.95, normalWorld.y);
-  const wet = max(top.mul(0.55), smoothstep(0.5, 0.75, runs).mul(0.35));
+  // Sand settles on everything in the desert.
+  mat.colorNode = mix(color, vec3(0.42, 0.32, 0.2), env.day.mul(top.mul(0.4).add(0.12)).mul(float(1).sub(burn)).mul(tone.g));
+  const wet = max(top.mul(0.55), smoothstep(0.5, 0.75, runs).mul(0.35)).mul(float(1).sub(env.day));
   mat.roughnessNode = mix(varying(surf.x).add(rust.mul(0.35)), float(0.13), wet.mul(float(1).sub(burn.mul(0.7)))).add(fine.a.sub(0.5).mul(0.08)).clamp(0.04, 1);
   mat.metalnessNode = varying(surf.y).mul(float(1).sub(rust)).mul(float(1).sub(burn.mul(0.8)));
   const shine = varying(glow.mul(blinkNode(code as Float, surf.w as Float)));

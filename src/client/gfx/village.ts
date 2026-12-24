@@ -352,31 +352,6 @@ export class Village extends Scenery {
     }
   }
 
-  /** Where the next telegraph poles stand, seen from each pole. */
-  private wires(): Map<number, [number, number, number][]> {
-    const poles = this.world.solids.filter((s) => s.kind === Kind.Signal);
-    const out = new Map<number, [number, number, number][]>();
-    for (const p of poles) {
-      const list: [number, number, number][] = [];
-      for (const s of [1, -1]) {
-        let best: Solid | null = null;
-        let far = 42;
-        for (const o of poles) {
-          const [dx, dz] = [o.x - p.x, o.z - p.z];
-          const d = Math.hypot(dx, dz);
-          if (o === p || d > far || (dx * p.sin + dz * p.cos) * s < d * 0.8) continue;
-          best = o;
-          far = d;
-        }
-        if (!best) continue;
-        const [dx, dz] = [best.x - p.x, best.z - p.z];
-        list.push([dx * p.cos - dz * p.sin, this.world.plan.height(best.x, best.z) - this.world.plan.height(p.x, p.z), dx * p.sin + dz * p.cos]);
-      }
-      out.set(p.id, list);
-    }
-    return out;
-  }
-
   // ---- forest and meadow ----
 
   /** Wooded slope that closes the map. The stream leaves through a gap in it. */

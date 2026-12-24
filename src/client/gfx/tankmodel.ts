@@ -424,8 +424,11 @@ function armourMaterial(s: Surfaces, cloaked: boolean): THREE.MeshStandardNodeMa
   const heat = perTank('heat');
   const burnt = perTank('burnt');
   if (cloaked) camouflage(mat);
-  const base = attribute<'vec3'>('color', 'vec3');
   const surf = attribute<'vec3'>('surf', 'vec3');
+  // In the desert the same tanks wear sand paint. Lamps and team colours keep theirs.
+  const own = attribute<'vec3'>('color', 'vec3');
+  const pale = own.dot(vec3(0.3, 0.5, 0.2)).mul(vec3(4.3, 3.3, 2.1));
+  const base = mix(own, pale, env.day.mul(step(surf.z, 0.05)).mul(0.88));
   const p = varying(positionLocal);
   const n = varying(normalLocal);
   // Pick the flattest projection, which avoids stretched texture on any side.
@@ -440,7 +443,7 @@ function armourMaterial(s: Surfaces, cloaked: boolean): THREE.MeshStandardNodeMa
   const mud = smoothstep(1.15, 0.15, p.y.add(tone.r.mul(0.7)).sub(0.2)).mul(0.8);
   const upright = float(1).sub(abs(n.y));
   const streak = texture(s.noise, vec2(flat.x.mul(2.3), p.y.mul(0.22).add(env.time.mul(0.16)))).g;
-  const wet = smoothstep(0.5, 0.72, streak).mul(upright).mul(0.8);
+  const wet = smoothstep(0.5, 0.72, streak).mul(upright).mul(0.8).mul(float(1).sub(env.day));
   // Rust and soot run down from bolts and edges.
   const runs = smoothstep(0.52, 0.8, texture(s.noise, vec2(flat.x.mul(1.3), p.y.mul(0.1))).b).mul(upright);
   const blotch = smoothstep(0.35, 0.75, texture(s.noise, flat.mul(0.11)).g);
@@ -448,7 +451,7 @@ function armourMaterial(s: Surfaces, cloaked: boolean): THREE.MeshStandardNodeMa
   const painted = base.mul(grime).mul(mix(1, 0.72, wet));
   const stained = mix(painted, vec3(0.05, 0.028, 0.016), runs.mul(surf.y.greaterThan(0.2).select(0.45, 0.1)));
   const chipped = mix(stained, vec3(0.2, 0.19, 0.18), chips.mul(surf.y.greaterThan(0.2).select(0.55, 0.1)));
-  const soiled = mix(chipped, vec3(0.055, 0.043, 0.03), mud);
+  const soiled = mix(chipped, mix(vec3(0.055, 0.043, 0.03), vec3(0.4, 0.305, 0.19), env.day), mud);
   const char = mix(soiled, vec3(0.012, 0.011, 0.01).add(tone.g.mul(0.02)), burnt);
   mat.colorNode = char;
   mat.roughnessNode = mix(mix(surf.x.mul(0.74).add(fine.a.mul(0.18)), 0.32, chips.mul(0.5)), 0.12, wet.mul(0.75)).add(mud.mul(0.18)).clamp(0.05, 1);

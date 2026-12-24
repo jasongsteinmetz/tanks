@@ -6,7 +6,7 @@ import { Outcome } from '../../shared/ballistics.ts';
 import { GRAVITY, MapId, Shell, SHELLS, type TankClass, Team } from '../../shared/config.ts';
 import { Met, type SmokeInfo } from '../../shared/events.ts';
 import type { GunRay } from '../../shared/tank.ts';
-import { type Building, Kind, Style, type World } from '../../shared/world.ts';
+import { type Building, Kind, topples, type World } from '../../shared/world.ts';
 import { env } from './env.ts';
 import type { Lights, LightSource } from './lights.ts';
 import { Mark, Marks } from './marks.ts';
@@ -58,6 +58,8 @@ interface Fire {
 /** Things that break into splinters, everywhere or only in the village. */
 const WOODEN = new Set<number>([Kind.Plank, Kind.Hay, Kind.Cart]);
 const VILLAGE_WOOD = new Set<number>([Kind.Fence, Kind.Tree, Kind.Shelter, Kind.Barrier, Kind.Signal, Kind.Sign]);
+
+const DESERT_WOOD = new Set<number>([Kind.Tree, Kind.Shelter, Kind.Signal]);
 
 export class Effects {
   readonly group = new THREE.Group();
@@ -309,9 +311,9 @@ export class Effects {
     const d = this.far(x, y, z);
     if (d > 160) return;
     const ground = this.world?.terrain(x, z) ?? 0;
-    const village = this.world?.map === MapId.Village;
-    const wooden = WOODEN.has(kind) || (village && VILLAGE_WOOD.has(kind));
-    const wall = kind === Kind.Brick || kind === Kind.Column || kind === Kind.Sandbag || (kind === Kind.Barrier && !village);
+    const map = this.world?.map;
+    const wooden = WOODEN.has(kind) || (map === MapId.Village && VILLAGE_WOOD.has(kind)) || (map === MapId.Desert && DESERT_WOOD.has(kind));
+    const wall = kind === Kind.Brick || kind === Kind.Column || kind === Kind.Sandbag || (kind === Kind.Barrier && map !== MapId.Village);
     if (wooden) {
       // Splinters, chaff and a little dust.
       const hay = kind === Kind.Hay;
@@ -334,7 +336,7 @@ export class Effects {
   collapse(b: Building, stage: number): void {
     const p = this.particles;
     const area = (b.hx + b.hz) / 2;
-    const tower = b.style === Style.Steeple && stage >= 3;
+    const tower = topples(b.style) && stage >= 3;
     const n = stage >= 3 ? 70 : 16;
     const over = stage >= 3 ? 3.2 : 0.8;
     const d = this.far(b.x, b.y, b.z);
@@ -453,8 +455,12 @@ export class Effects {
       const dying = f.until === Infinity ? 1 : Math.min(1, (f.until - now) / 8);
       const s = f.size * dying;
       const t = now * 9 + f.phase;
-      f.light.power = 150 * s * (1 + 0.22 * Math.sin(t) + 0.16 * Math.sin(t * 2.7) + 0.1 * Math.sin(t * 6.1));
+      f.light.power = (env.day.value ? 45 : 150) * s * (1 + 0.22 * Math.sin(t) + 0.16 * Math.sin(t * 2.7) + 0.1 * Math.sin(t * 6.1));
       const d = this.far(f.x, f.y, f.z);
+      if (f.size > 3) {
+        this.jet(f, dt, d);
+        continue;
+      }
       if (d > 210) continue;
       f.owed += dt * (d > 90 ? 10 : 24) * this.amount;
       for (; f.owed > 1; f.owed--) {
@@ -464,6 +470,16 @@ export class Effects {
         if (Math.random() < 0.3) p.add({ x, y: f.y + 1.3 * s, z, vx: spread(0.5), vy: rand(1.6, 3), vz: spread(0.5), fall: -0.16, drag: 0.3, life: rand(4, 7.5), size: 0.5 * s, grow: rand(2.6, 4.4) * s, look: Look.Smoke, color: DARK_SMOKE, alpha: 0.5, glow: 0.8 });
         if (Math.random() < 0.28) p.add({ x, y: f.y + 0.5, z, vx: spread(0.9), vy: rand(1.4, 4), vz: spread(0.9), drag: 0.35, fall: -0.2, life: rand(1.4, 3.6), size: 0.022, grow: 0.018, look: Look.Ember, color: [4.5, 1.5, 0.35] });
       }
+    }
+  }
+
+  /** A burning well: a roaring torch. Its smoke is part of the map. */
+  private jet(f: { x: number; y: number; z: number; owed: number }, dt: number, d: number): void {
+    if (d > 520) return;
+    f.owed += dt * (d > 150 ? 12 : 34) * this.amount;
+    for (; f.owed > 1; f.owed--) {
+      this.particles.add({ x: f.x + spread(0.35), y: f.y + 1.2, z: f.z + spread(0.35), vx: spread(0.9), vy: rand(11, 17), vz: spread(0.9), fall: 3, drag: 0.55, life: rand(0.6, 1.15), size: 0.6, grow: rand(1.9, 3), look: Look.Fire, color: [1.35, 1, 0.85] });
+      if (Math.random() < 0.12) this.particles.add({ x: f.x, y: f.y + 3, z: f.z, vx: spread(3), vy: rand(6, 14), vz: spread(3), drag: 0.35, fall: 1.5, life: rand(1.4, 3), size: 0.03, grow: 0.02, look: Look.Ember, color: [4.5, 1.5, 0.35] });
     }
   }
 
@@ -488,7 +504,7 @@ export class Effects {
   /** Water, mud or dust thrown up behind a track. */
   spray(x: number, y: number, z: number, vx: number, vz: number, wet: number, speed: number): void {
     const water = wet > 0.5;
-    this.particles.add({ x: x + spread(0.3), y: y + 0.12, z: z + spread(0.3), vx: vx * 0.3 + spread(1.2), vy: rand(0.6, 1.4 + speed * 0.16), vz: vz * 0.3 + spread(1.2), fall: water ? 7 : 1, drag: 0.8, life: water ? rand(0.4, 0.8) : rand(0.8, 1.9), size: 0.16, grow: water ? 0.7 : rand(1, 2), look: water ? Look.Water : Look.Dust, color: water ? [1.15, 1.2, 1.3] : [0.35, 0.29, 0.22], alpha: water ? 0.5 : 0.35, floor: y - 0.2 });
+    this.particles.add({ x: x + spread(0.3), y: y + 0.12, z: z + spread(0.3), vx: vx * 0.3 + spread(1.2), vy: rand(0.6, 1.4 + speed * 0.16), vz: vz * 0.3 + spread(1.2), fall: water ? 7 : 1, drag: 0.8, life: water ? rand(0.4, 0.8) : rand(0.8, 1.9), size: 0.16, grow: water ? 0.7 : rand(1, 2), look: water ? Look.Water : Look.Dust, color: water ? [1.15, 1.2, 1.3] : env.day.value ? [0.95, 0.76, 0.52] : [0.35, 0.29, 0.22], alpha: water ? 0.5 : 0.35, floor: y - 0.2 });
   }
 
   /** Drops that burst on the ground and on armour near the camera. */

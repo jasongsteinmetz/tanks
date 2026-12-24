@@ -15,7 +15,7 @@ export const ARMS = ['Mühle', 'Bahnhof', 'Kirche', 'Lindach', 'Markt', 'Furt'] 
 
 const SIZE = 2048;
 type Cell = readonly [number, number, number, number];
-const cell = (x: number, y: number, w: number, h: number): Cell => [x / SIZE, 1 - (y + h) / SIZE, w / SIZE, h / SIZE];
+export const cell = (x: number, y: number, w: number, h: number): Cell => [x / SIZE, 1 - (y + h) / SIZE, w / SIZE, h / SIZE];
 export const boardCell = (i: number): Cell => cell((i % 4) * 512, Math.floor(i / 4) * 128, 512, 128);
 export const nameCell = (i: number): Cell => boardCell(SHOPS.length + i);
 export const tradeCell = (i: number): Cell => cell(i * 256, 1024, 256, 256);
@@ -237,27 +237,27 @@ export class Boards {
     }
   }
 
-  build(s: Surfaces, store: StateStore): THREE.Mesh {
+  /** One mesh with all boards. Their pictures come from `paint`, or from the boards of the village. */
+  build(s: Surfaces, store: StateStore, paint?: THREE.Texture): THREE.Mesh {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.position), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(this.normal), 4, true));
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.uv), 2));
     g.setAttribute('piv', new THREE.BufferAttribute(new Float32Array(this.piv), 4));
     g.setAttribute('surf', new THREE.BufferAttribute(new Uint8Array(this.surf), 4, true));
-    const mesh = new THREE.Mesh(g, material(s, store));
+    const mesh = new THREE.Mesh(g, material(s, store, paint ?? (atlas ??= paintings())));
     mesh.frustumCulled = false;
     mesh.castShadow = mesh.receiveShadow = true;
     return mesh;
   }
 }
 
-function material(s: Surfaces, store: StateStore): THREE.MeshStandardNodeMaterial {
-  atlas ??= paintings();
+function material(s: Surfaces, store: StateStore, pictures: THREE.Texture): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial();
   const moved = movingPieces(store);
   mat.positionNode = moved.position;
   const uv = varying(attribute<'vec2'>('uv', 'vec2'));
-  const paint = texture(atlas, uv).rgb;
+  const paint = texture(pictures, uv).rgb;
   const wp = positionWorld;
   const worn = texture(s.noise, vec3(wp.x.add(wp.z), wp.y, 0).xy.mul(0.9));
   const big = texture(s.noise, vec3(wp.x.add(wp.z), wp.y, 0).xy.mul(0.21));

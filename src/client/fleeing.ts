@@ -12,6 +12,7 @@ import { blinkNode } from './gfx/blink.ts';
 import { env } from './gfx/env.ts';
 import { Blink, ModelBuilder } from './gfx/geo.ts';
 import type { BeamSource } from './gfx/lights.ts';
+import { truck } from './gfx/desertmodels.ts';
 import { lorry, oldCar } from './gfx/rural.ts';
 import { car } from './gfx/templates.ts';
 import type { View } from './view.ts';
@@ -63,9 +64,9 @@ function bike(): THREE.BufferGeometry {
   return m.build();
 }
 
-export type Runner = 'car' | 'police' | 'oldcar' | 'lorry';
+export type Runner = 'car' | 'police' | 'oldcar' | 'lorry' | 'truck';
 
-const MODELS: Record<Runner, () => THREE.BufferGeometry> = { police: bike, car: () => car(1, true).geometry, oldcar: () => oldCar(0).geometry, lorry: () => lorry(0).geometry };
+const MODELS: Record<Runner, () => THREE.BufferGeometry> = { police: bike, car: () => car(1, true).geometry, oldcar: () => oldCar(0).geometry, lorry: () => lorry(0).geometry, truck: () => truck(1).geometry };
 
 /** A way through the map without obstacles. */
 interface Run {
@@ -178,7 +179,7 @@ export class Fleeing {
     this.sound = sound;
     this.world = world;
     this.police = kind === 'police';
-    this.speed = kind === 'oldcar' || kind === 'lorry' ? r.range(12, 16) : r.range(17, 23);
+    this.speed = kind === 'oldcar' || kind === 'lorry' || kind === 'truck' ? r.range(12, 16) : r.range(17, 23);
     this.run = 'points' in way ? alongPath(world, way, r, near) : alongRoad(world, way, r, near);
     this.dead = !this.run;
     let g = shapes.get(kind);
@@ -193,6 +194,7 @@ export class Fleeing {
   }
 
   private move(): void {
+    if (env.day.value) this.beam.power = 0;
     const [x, z, yaw] = this.run!.at(this.went);
     const y = this.world.ground(x, z, this.mesh.position.y + 1.5);
     this.mesh.position.set(x, y, z);

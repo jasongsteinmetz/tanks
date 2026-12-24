@@ -1,6 +1,6 @@
 # Tanks
 
-Tank combat in a dark, burning city or a ruined German village, played in the browser. Drive
+Tank combat in a dark, burning city or a ruined German village, or in the desert by day, played in the browser. Drive
 alone against the machines, together with up to three friends, or in two teams of four.
 
 ## Play on this computer
@@ -28,6 +28,9 @@ Two maps, each different for every match and playable in all modes:
 - **German village**: Krähenfurt, a made-up place in 1945. Half-timbered houses along winding
   lanes, a market square, a church whose tower can be brought down, a stream with a bridge and
   fords, farms, fields and a small railway halt.
+- **Desert Storm**: Wadi al-Rimal, a made-up oil field in February 1991, by daylight. Dunes with
+  trenches, burning wells under black smoke, a mud-brick village, an airfield with jets and
+  shelters, and a highway full of wrecks. Towers and oil tanks fall, and there is no rain.
 
 Pick the map on the start screen for single player. In a lobby the host picks it, until the
 match starts.
@@ -95,7 +98,7 @@ Lobbies and matches live in memory only. There is no database and there are no a
 
 Open the page with `?debug` for a panel that jumps to scenes, starts events, shows frame
 times and imitates a bad connection. `q=0` to `q=3` sets the graphics, `gl` forces WebGL 2,
-`map=city` or `map=village` picks the map and `seed=7` its variant.
+`map=city`, `map=village` or `map=desert` picks the map and `seed=7` its variant.
 
 `src/shared` holds the rules that the server, the solo game and the browser's prediction all
 run. `src/server` holds lobbies and connections, `src/client` everything on screen.

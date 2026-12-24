@@ -602,7 +602,7 @@ export class Game {
     const down = -0.06 + Math.sin(b.pitch);
     const x = b.x + s * (hz + 0.5);
     const z = b.z + c * (hz + 0.5);
-    this.view.lights.aimLead(x, b.y + hullH * 0.8 + Math.sin(b.pitch) * hz, z, s, down, c, this.own!.lights ? 950 : 0);
+    this.view.lights.aimLead(x, b.y + hullH * 0.8 + Math.sin(b.pitch) * hz, z, s, down, c, this.own!.lights && !env.day.value ? 950 : 0);
   }
 
   private syncActors(dt: number): void {
@@ -696,7 +696,7 @@ export class Game {
     const c = view.stage.camera.position;
     this.roof = lerp(this.roof, sheltered(net.world, c.x, c.y, c.z) ? 1 : 0, Math.min(1, dt * 5));
     view.rain.open.value = 1 - this.roof;
-    if (this.roof > 0.5) return;
+    if (this.roof > 0.5 || env.day.value) return;
     this.dropsOwed += dt * 70;
     for (; this.dropsOwed > 1; this.dropsOwed--) {
       const x = c.x + (Math.random() - 0.5) * 26;

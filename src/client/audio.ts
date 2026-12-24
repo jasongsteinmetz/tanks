@@ -61,8 +61,8 @@ export class Sound {
   private nextWarn = 0;
   private nextCreak = 0;
   private readonly alarms: { loop: Loop; until: number }[] = [];
-  /** The village has no police cars, alarms or sirens. */
-  rural = false;
+  /** Only the city has police cars, alarms and sirens. */
+  private map: MapId = MapId.City;
   private x = 0;
   private y = 0;
   private z = 0;
@@ -310,13 +310,20 @@ export class Sound {
   }
 
   broke(kind: number, x: number, y: number, z: number): void {
-    if (this.rural && this.brokeRural(kind, x, y, z)) return;
+    const desert = this.map === MapId.Desert;
+    if (desert && kind === Kind.Fence) {
+      // Barbed wire snaps and rattles.
+      this.play('clatter', x, y, z, 0.5, 1.5);
+      this.play('ricochet', x, y, z, 0.2, 0.7, 0.05);
+      return;
+    }
+    if (this.map !== MapId.City && !(desert && (kind === Kind.Barrier || kind === Kind.Sign)) && this.brokeRural(kind, x, y, z)) return;
     const name = kind === Kind.Glass || kind === Kind.Shelter ? 'glass'
       : kind === Kind.Brick || kind === Kind.Column || kind === Kind.Barrier ? 'brick'
       : kind === Kind.Tree || kind === Kind.Fence ? 'wood'
       : kind === Kind.Car || kind === Kind.Van || kind === Kind.Police || kind === Kind.Bus ? 'car' : 'metal';
     this.play(name, x, y, z, 0.9);
-    if ((kind === Kind.Car || kind === Kind.Van) && Math.random() < 0.3 && this.alarms.length < 3 && this.ctx) {
+    if ((kind === Kind.Car || kind === Kind.Van) && !desert && Math.random() < 0.3 && this.alarms.length < 3 && this.ctx) {
       const loop = this.startLoop('alarm', this.world, [x, y, z]);
       if (loop) this.alarms.push({ loop, until: this.ctx.currentTime + 5 + Math.random() * 5 });
     }
@@ -394,7 +401,7 @@ export class Sound {
   // ---- every frame ----
 
   frame(dt: number, camera: THREE.PerspectiveCamera, g: Game, own: Actor | null): void {
-    this.rural = g.net.world.map === MapId.Village;
+    this.map = g.net.world.map;
     const c = this.ctx;
     ({ x: this.x, y: this.y, z: this.z } = camera.position);
     if (!c || c.state !== 'running') return;
@@ -406,11 +413,12 @@ export class Sound {
     this.world.gain.setTargetAtTime(lerp(1, 0.62, deep), now, 0.05);
 
     const open = g.view.rain.open.value;
-    this.hold('rain', 'rain', this.world, 0.42 * (0.35 + 0.65 * open));
-    this.hold('patter', 'rain', this.inside, own ? 0.35 * deep : 0, 0.7, 1300);
-    this.hold('wind', 'wind', this.world, 0.06 + 0.08 * open);
+    const dry = this.map === MapId.Desert;
+    this.hold('rain', 'rain', this.world, dry ? 0 : 0.42 * (0.35 + 0.65 * open));
+    this.hold('patter', 'rain', this.inside, own && !dry ? 0.35 * deep : 0, 0.7, 1300);
+    this.hold('wind', 'wind', this.world, (0.06 + 0.08 * open) * (dry ? 1.9 : 1));
     const sirenAt = now * 0.05;
-    this.hold('siren', 'siren', this.world, this.rural ? 0 : 0.05 + 0.05 * Math.sin(now * 0.21), 1, 700, [this.x + Math.sin(sirenAt) * 50, this.y + 8, this.z + Math.cos(sirenAt) * 50]);
+    this.hold('siren', 'siren', this.world, this.map !== MapId.City ? 0 : 0.05 + 0.05 * Math.sin(now * 0.21), 1, 700, [this.x + Math.sin(sirenAt) * 50, this.y + 8, this.z + Math.cos(sirenAt) * 50]);
     const fire = g.view.effects.nearestFire(this.x, this.y, this.z);
     this.hold('fire', 'fire', this.world, fire ? 0.75 / (1 + (fire.d / 9) ** 1.5) : 0, 1, 9000, fire ? [fire.x, fire.y, fire.z] : [0, 0, 0]);
 
@@ -440,17 +448,17 @@ export class Sound {
   }
 
   /** Quiet city and slow chords behind the menus. */
-  menu(camera: THREE.PerspectiveCamera, rural: boolean): void {
-    this.rural = rural;
+  menu(camera: THREE.PerspectiveCamera, map: MapId): void {
+    this.map = map;
     const c = this.ctx;
     ({ x: this.x, y: this.y, z: this.z } = camera.position);
     if (!c || c.state !== 'running') return;
     this.listen(camera);
     this.hull.frequency.setTargetAtTime(20000, c.currentTime, 0.1);
     this.world.gain.setTargetAtTime(0.75, c.currentTime, 0.1);
-    this.hold('rain', 'rain', this.world, 0.42);
-    this.hold('wind', 'wind', this.world, 0.12);
-    this.hold('siren', 'siren', this.world, this.rural ? 0 : 0.05, 1, 700, [this.x + 40, this.y, this.z + 30]);
+    this.hold('rain', 'rain', this.world, map === MapId.Desert ? 0 : 0.42);
+    this.hold('wind', 'wind', this.world, map === MapId.Desert ? 0.22 : 0.12);
+    this.hold('siren', 'siren', this.world, map !== MapId.City ? 0 : 0.05, 1, 700, [this.x + 40, this.y, this.z + 30]);
     this.music(0.12);
   }
 

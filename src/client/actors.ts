@@ -121,7 +121,7 @@ export class Actor {
   }
 
   private light(b: Posed, cloak: number): void {
-    const on = this.lights && cloak < 0.4;
+    const on = this.lights && cloak < 0.4 && !env.day.value;
     for (const c of this.cones) c.visible = on;
     const s = this.beam;
     if (!s) return;

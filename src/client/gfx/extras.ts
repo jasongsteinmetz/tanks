@@ -33,7 +33,7 @@ export class Beams {
     mat.colorNode = vec3(1, 0.88, 0.7).mul(float(1).sub(warm)).add(vec3(1, 0.5, 0.2).mul(warm))
       .mul(pow(face, 2.4)).mul(pow(saturate(float(1).sub(along)), 1.8))
       .mul(mist.mul(0.7).add(0.3)).mul(streaks.mul(0.4).add(0.7))
-      .mul(own('power')).mul(0.2)
+      .mul(own('power')).mul(0.2).mul(float(1).sub(env.day))
       .mul(dist.mul(env.fogDensity).mul(-0.8).exp()).mul(smoothstep(1, 5, dist));
     this.material = mat;
   }

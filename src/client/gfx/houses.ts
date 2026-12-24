@@ -6,7 +6,7 @@ import { type Building, Kind, type Solid, Style, type World } from '../../shared
 import type { FaceBins } from './facade.ts';
 import { BAY, MIDDLE, NAVE, STOREY, Wall, WINDOW } from './timber.ts';
 
-type V3 = readonly [number, number, number];
+export type V3 = readonly [number, number, number];
 /** Surface of the outer side, the inner side, and the edges. -1 leaves one out. */
 type Coat = readonly [number, number, number];
 
@@ -113,7 +113,7 @@ export class Mason {
 }
 
 /** Seen from outside, u runs along each wall from its left end. */
-function wallFrame(hx: number, hz: number, side: number): { width: number; at: (u: number, out: number, y: number) => V3; right: V3 } {
+export function wallFrame(hx: number, hz: number, side: number): { width: number; at: (u: number, out: number, y: number) => V3; right: V3 } {
   switch (side) {
     case 0: return { width: hx * 2, at: (u, out, y) => [u - hx, y, hz + out], right: [1, 0, 0] };
     case 1: return { width: hz * 2, at: (u, out, y) => [hx + out, y, hz - u], right: [0, 0, -1] };
@@ -123,7 +123,7 @@ function wallFrame(hx: number, hz: number, side: number): { width: number; at: (
 }
 
 /** Parts of the match that make up each wall. */
-function spans(w: World, b: Building, entry: number): Span[][] {
+export function spans(w: World, b: Building, entry: number): Span[][] {
   const out: Span[][] = [[], [], [], []];
   if (!b.hollow) return out.map((_, side) => [{ u0: 0, u1: (side % 2 ? b.hz : b.hx) * 2, id: entry, solid: -1 }]);
   for (let i = b.first; i < b.first + b.count; i++) {
@@ -298,7 +298,7 @@ export function buildHouse(f: FaceBins, w: World, b: Building): { lit: LitWindow
   return { lit, front: front ?? { building: b, x: b.x, y: b.y, z: b.z, yaw: 0, width: 0, id: entry } };
 }
 
-function corners(wall: ReturnType<typeof wallFrame>, u0: number, u1: number, out: number, y0: number, y1: number): [V3, V3, V3, V3] {
+export function corners(wall: ReturnType<typeof wallFrame>, u0: number, u1: number, out: number, y0: number, y1: number): [V3, V3, V3, V3] {
   return [wall.at(u0, out, y0), wall.at(u1, out, y0), wall.at(u1, out, y1), wall.at(u0, out, y1)];
 }
 

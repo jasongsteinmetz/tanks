@@ -8,11 +8,11 @@ import { Layout, type Plan } from './layout.ts';
 import { clamp, hashInt, lerp, noise2, Rng, saturate, smoothstep } from './math.ts';
 import { apart, type Building, type Hole, Kind, type Patch, type Path, type Solid, type Spot, Style, within } from './things.ts';
 
-type P = readonly [number, number];
-const flip = (p: P): P => [-p[0], -p[1]];
+export type P = readonly [number, number];
+export const flip = (p: P): P => [-p[0], -p[1]];
 /** Positions and angles are rounded, so that every browser builds exactly the same village. */
-const snap = (v: number): number => Math.round(v * 64) / 64;
-const heading = (dx: number, dz: number): number => Math.round(Math.atan2(dx, dz) * 1024) / 1024;
+export const snap = (v: number): number => Math.round(v * 64) / 64;
+export const heading = (dx: number, dz: number): number => Math.round(Math.atan2(dx, dz) * 1024) / 1024;
 
 export const STREAM = {
   /** Water level. The bed lies half a metre lower, so tanks can wade through anywhere. */
@@ -32,7 +32,7 @@ export const Look = { GardenWall: 0, StoneWall: 1, Ruin: 2, Rails: 0, Pickets: 1
 export const lookOf = (s: Solid): number => s.variant >> 12;
 
 /** Smooth curve through points, with a point every `step` metres. */
-function curve(points: readonly P[], step = 3): P[] {
+export function curve(points: readonly P[], step = 3): P[] {
   const fine: P[] = [];
   for (let i = 0; i < points.length - 1; i++) {
     const a = points[Math.max(0, i - 1)]!;

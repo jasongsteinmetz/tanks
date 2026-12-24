@@ -15,7 +15,7 @@ const RISE = 1.5;
 
 const INK = '#2a241b';
 const COVER: Record<Patch['cover'], string> = {
-  square: '#b9ae97', yard: '#ab9d80', plough: '#a08d6b', stubble: '#b3a26f', orchard: '#93a072', wood: '#74895a', grave: '#a3a78c',
+  square: '#b9ae97', yard: '#ab9d80', plough: '#a08d6b', stubble: '#b3a26f', orchard: '#93a072', wood: '#74895a', grave: '#a3a78c', runway: '#cfc8b6', pad: '#c2b9a4', oil: '#3b332b', salt: '#d9d2bf',
 };
 const GREEN: readonly Zone[] = ['H', 'P', 'p'];
 /** Large things that stand about and would be on a good map. */
@@ -81,13 +81,20 @@ export class Chart {
 
   private land(): void {
     const { c, w } = this;
-    c.fillStyle = w.map === MapId.Village ? '#a9a983' : '#b0a78f';
+    c.fillStyle = w.map === MapId.Village ? '#a9a983' : w.map === MapId.Desert ? '#cdb588' : '#b0a78f';
     c.fillRect(-HALF, -HALF, HALF * 2, HALF * 2);
     for (const b of w.blocks) {
       c.fillStyle = GREEN.includes(b.zone) ? '#98a274' : '#b8ad95';
       c.fillRect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
     }
     for (const p of w.patches) turned(c, p, () => {
+      if (p.cover === 'oil' || p.cover === 'salt') {
+        c.fillStyle = COVER[p.cover];
+        c.beginPath();
+        c.ellipse(0, 0, p.hx, p.hz, 0, 0, 7);
+        c.fill();
+        return;
+      }
       c.fillStyle = COVER[p.cover];
       c.fillRect(-p.hx, -p.hz, p.hx * 2, p.hz * 2);
       if (p.cover !== 'plough') return;
@@ -105,7 +112,7 @@ export class Chart {
       c.fillStyle = '#5f8a9c';
       c.fillRect(-HALF, RIVER.z0, HALF * 2, RIVER.z1 - RIVER.z0);
       for (const z of [RIVER.z0, RIVER.z1]) this.line([[-HALF, z], [HALF, z]], '#2f5566', 1);
-    } else {
+    } else if (w.map === MapId.Village) {
       this.line(STREAM_LINE, '#2f5566', 12);
       this.line(STREAM_LINE, '#5f8a9c', 10);
     }
@@ -181,7 +188,7 @@ export class Chart {
     }));
     for (const p of paved) this.line(p.points, 'rgba(58,46,32,.85)', p.half * 2 + 1.4, p.surface === 'dirt' ? [5, 2] : []);
     for (const s of streets) this.line(s.points, 'rgba(58,46,32,.85)', s.half * 2 + 1.4, SQUARE);
-    for (const p of paved) this.line(p.points, p.surface === 'cobble' ? '#e2d5b0' : '#cbb88c', p.half * 2);
+    for (const p of paved) this.line(p.points, p.surface !== 'dirt' ? '#e2d5b0' : '#cbb88c', p.half * 2);
     for (const s of streets) this.line(s.points, '#e2d5b0', s.half * 2, SQUARE);
     for (const p of w.paths) if (p.surface === 'rail') {
       this.line(p.points, INK, 3);

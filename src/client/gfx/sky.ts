@@ -19,7 +19,12 @@ const airLight = Fn(([dir]: [Vec3]) => {
   const glow = pow(saturate(dir.x.mul(0.8).add(dir.z.mul(0.45)).add(0.15)), 3);
   const base = env.fogColor.mul(low.mul(1.2).add(0.55)).add(vec3(0.05, 0.017, 0.004).mul(glow).mul(low));
   const toFlash = pow(saturate(dir.dot(env.flashDir).mul(0.5).add(0.5)), 4);
-  return base.add(env.flashColor.mul(env.flash).mul(toFlash.mul(0.16).add(0.025)));
+  const night = base.add(env.flashColor.mul(env.flash).mul(toFlash.mul(0.16).add(0.025)));
+  // By day dust glows around the sun, and smoke of burning wells darkens the east.
+  const toSun = saturate(dir.dot(env.sunDir));
+  const smoky = pow(saturate(dir.x.mul(0.75).add(dir.z.mul(0.5)).add(0.1)), 2).mul(low);
+  const day = env.fogColor.mul(float(1).add(pow(toSun, 6).mul(0.45))).mul(float(1).sub(smoky.mul(0.42)));
+  return mix(night, day, env.day);
 });
 
 export class Sky {
@@ -41,7 +46,14 @@ export class Sky {
     const toFlash = pow(saturate(dir.dot(env.flashDir)), 7);
     const lit = env.flashColor.mul(env.flash).mul(toFlash.mul(1.4).add(0.07)).mul(cloud.mul(0.85).add(0.15));
     const cover = mix(vec3(0.004, 0.0055, 0.0085), vec3(0.02, 0.022, 0.027), cloud);
-    mat.colorNode = mix(air, cover.add(lit), up);
+    // Pale blue above the dust, thin high cloud, and black smoke that drifts over from the wells.
+    const rising = smoothstep(0, 0.6, dir.y);
+    const thin = smoothstep(0.5, 0.95, a.mul(0.5).add(b.mul(0.55)));
+    const blue = mix(vec3(0.94, 1.02, 1.16).mul(env.fogColor), vec3(0.15, 0.29, 0.52), rising.pow(0.7));
+    const reek = smoothstep(0.42, 0.78, texture(s.noise, plane.mul(vec2(0.05, 0.11)).add(drift.mul(4))).r).mul(smoothstep(0.03, 0.2, dir.y)).mul(smoothstep(-0.35, 0.75, dir.x.mul(0.75).add(dir.z.mul(0.5)))).mul(0.72);
+    const disc = pow(saturate(dir.dot(env.sunDir)), 1400).mul(9).add(pow(saturate(dir.dot(env.sunDir)), 24).mul(0.35));
+    const clear = mix(mix(blue, vec3(0.72, 0.7, 0.66), thin.mul(0.35)).add(vec3(1, 0.9, 0.7).mul(disc)), vec3(0.075, 0.068, 0.062), reek);
+    mat.colorNode = mix(mix(air, cover.add(lit), up), mix(air, clear, smoothstep(-0.02, 0.2, dir.y)), env.day);
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1400, 48, 24), mat);
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -10;
@@ -60,7 +72,7 @@ export class Sky {
   /** Shows what lies beyond the edge of a map. */
   surround(map: MapId): void {
     this.horizon?.removeFromParent();
-    this.horizon = this.made.get(map) ?? (map === MapId.Village ? this.hills() : this.skyline());
+    this.horizon = this.made.get(map) ?? (map === MapId.Village ? this.hills() : map === MapId.Desert ? this.dunes() : this.skyline());
     this.made.set(map, this.horizon);
     this.group.add(this.horizon);
   }
@@ -93,6 +105,44 @@ export class Sky {
     const dist = length(positionWorld.sub(cameraPosition));
     // Even haze from foot to top, or the tops would seem to float.
     mat.colorNode = airLight(dir).mul(float(1).sub(exp(dist.mul(env.fogDensity).mul(-0.42)).mul(0.95)));
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = -9;
+    return mesh;
+  }
+
+  /** Low ridges of sand, with the stacks and tanks of a refinery far away. */
+  private dunes(): THREE.Mesh {
+    const pos: number[] = [];
+    const rng = new Rng(4444);
+    const quad = (a: number, b: number, r: number, y0: number, ya: number, yb: number): void => {
+      const at = (t: number, y: number): [number, number, number] => [Math.sin(t) * r, y, Math.cos(t) * r];
+      pos.push(...at(a, y0), ...at(b, y0), ...at(b, yb), ...at(a, y0), ...at(b, yb), ...at(a, ya));
+    };
+    for (const [r, low, high] of [[480, 7, 17], [700, 12, 27], [1050, 18, 44]] as const) {
+      const n = 220;
+      const shift = rng.range(0, 6);
+      const top = (i: number): number => {
+        const a = ((i % n) / n) * Math.PI * 2;
+        return low + (high - low) * (0.5 + 0.3 * Math.sin(a * 5 + shift) + 0.2 * Math.abs(Math.sin(a * 11 + shift * 2)));
+      };
+      for (let i = 0; i < n; i++) quad((i / n) * Math.PI * 2, ((i + 1) / n) * Math.PI * 2, r, -20, top(i), top(i + 1));
+      if (r !== 700) continue;
+      for (const middle of [0.9, 3.7]) for (let i = 0; i < 26; i++) {
+        const a = middle + rng.range(-0.22, 0.22);
+        const tall = rng.chance(0.45);
+        const w = tall ? rng.range(0.0016, 0.003) : rng.range(0.008, 0.017);
+        const h = tall ? rng.range(48, 88) : rng.range(28, 42);
+        quad(a - w, a + w, 690, 0, h, h);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.computeVertexNormals();
+    const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide, fog: false });
+    const dir = normalize(positionWorld.sub(cameraPosition)) as Vec3;
+    const dist = length(positionWorld.sub(cameraPosition));
+    mat.colorNode = mix(vec3(0.3, 0.235, 0.155), airLight(dir), float(1).sub(exp(dist.mul(-0.0023))));
     const mesh = new THREE.Mesh(g, mat);
     mesh.frustumCulled = false;
     mesh.renderOrder = -9;

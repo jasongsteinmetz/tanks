@@ -7,8 +7,8 @@ import { World, HALF, Kind, within } from '../src/shared/world.ts';
 const seed = Number(process.argv[2] ?? 1);
 const file = process.argv[3] ?? 'shots/map.png';
 const w = new World(seed, mapOf(process.argv[4]));
-const covers = { square: [92, 88, 82], yard: [70, 60, 46], plough: [58, 42, 30], stubble: [84, 76, 44], orchard: [44, 66, 36], wood: [22, 44, 28], grave: [60, 70, 60] };
-const ways = { cobble: [104, 100, 96], dirt: [84, 66, 48], rail: [60, 60, 70] };
+const covers = { runway: [120, 118, 112], pad: [110, 104, 94], oil: [14, 12, 10], salt: [190, 184, 170], square: [92, 88, 82], yard: [70, 60, 46], plough: [58, 42, 30], stubble: [84, 76, 44], orchard: [44, 66, 36], wood: [22, 44, 28], grave: [60, 70, 60] };
+const ways = { asphalt: [60, 60, 64], cobble: [104, 100, 96], dirt: [84, 66, 48], rail: [60, 60, 70] };
 // Distance to the edge of the nearest winding street, for the whole picture at once.
 const way = new Map();
 const S = 2;
@@ -28,7 +28,7 @@ for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
   const h = w.terrain(x, z);
   const road = w.roads.some((r) => { const [a, t] = r.vertical ? [x, z] : [z, x]; return Math.abs(a - r.at) < r.half && t > r.from && t < r.to; });
   const cover = w.patches.find((p) => within(p, x, z));
-  const base = w.plan.wet(x, h, z) ? [20, 50, 90] : road ? [70, 70, 74] : (way.get(j * N + i) ?? (cover ? covers[cover.cover] : [38, 44, 36]));
+  const base = w.plan.wet(x, h, z) ? [20, 50, 90] : road ? [70, 70, 74] : (way.get(j * N + i) ?? (cover ? covers[cover.cover] : w.map === 2 ? [150, 122, 84] : [38, 44, 36]));
   put(i, j, base.map((c) => Math.max(0, Math.min(255, c + h * 7))));
 }
 const colours = { [Kind.Mass]: [150, 150, 165], [Kind.Collapse]: [200, 140, 80], [Kind.Brick]: [230, 90, 70], [Kind.Glass]: [90, 220, 240], [Kind.Metal]: [160, 190, 110], [Kind.Tree]: [40, 160, 60], [Kind.Lamp]: [255, 220, 90], [Kind.Freight]: [150, 90, 60], [Kind.Container]: [80, 120, 200], [Kind.Parapet]: [230, 230, 230], [Kind.Pillar]: [255, 255, 255], [Kind.Edge]: [60, 50, 50], [Kind.Tanker]: [255, 60, 200], [Kind.Pump]: [255, 60, 200], [Kind.Plank]: [190, 130, 70], [Kind.Hay]: [220, 190, 80], [Kind.Hedgehog]: [255, 255, 255], [Kind.Sandbag]: [200, 180, 130], [Kind.Cart]: [170, 120, 80], [Kind.Column]: [200, 200, 220] };

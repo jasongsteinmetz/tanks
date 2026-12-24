@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { MapId, TankClass, Team } from '../shared/config.ts';
 import type { World } from '../shared/world.ts';
 import { City } from './gfx/city.ts';
+import { Desert } from './gfx/desert.ts';
 import { env } from './gfx/env.ts';
 import { GridLighting } from './gfx/lightgrid.ts';
 import { Lights } from './gfx/lights.ts';
@@ -21,7 +22,7 @@ import { makeSurfaces, type Surfaces } from './gfx/textures.ts';
 import { Village } from './gfx/village.ts';
 
 /** What draws each map. */
-const SCENES = { [MapId.City]: City, [MapId.Village]: Village } as const;
+const SCENES = { [MapId.City]: City, [MapId.Village]: Village, [MapId.Desert]: Desert } as const;
 
 export class View {
   readonly stage: Stage;
@@ -44,7 +45,6 @@ export class View {
   /** Tank models in the scene. */
   private readonly tanks = new Set<TankModel>();
   private readonly sky: Sky;
-  private readonly moon = new THREE.Vector3(-0.45, 0.8, 0.35).normalize();
 
   constructor(canvas: HTMLCanvasElement, quality: Quality, forceWebGL = false) {
     this.stage = new Stage(canvas, quality, forceWebGL);
@@ -110,6 +110,8 @@ export class View {
     this.city?.dispose();
     this.lights.sources.clear();
     this.lights.beams.clear();
+    this.stage.setDay(world.map === MapId.Desert);
+    this.rain.mesh.visible = world.map !== MapId.Desert;
     this.city = new SCENES[world.map](world, this.surfaces, this.lights);
     this.sky.surround(world.map);
     this.stage.scene.add(this.city.group);
@@ -161,7 +163,7 @@ export class View {
     this.effects.shimmer(camera, this.stage.heat);
     this.lights.update(camera, dt);
     this.rain.update(camera, this.lights.sources);
-    this.stage.aimSun(camera.position.x, camera.position.y, camera.position.z, this.moon);
+    this.stage.aimSun(camera.position.x, camera.position.y, camera.position.z, env.sunDir.value);
   }
 
   render(): void {

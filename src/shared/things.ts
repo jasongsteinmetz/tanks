@@ -101,8 +101,13 @@ export const Style = {
   Tower: 0, Apartment: 1, Shop: 2, Warehouse: 3, Garage: 4, House: 5, Office: 6, Station: 7,
   // The village has its own.
   Cottage: 8, Townhouse: 9, Barn: 10, Hall: 11, Inn: 12, Church: 13, Steeple: 14, Mill: 15, Halt: 16,
+  // The desert: mud-brick houses, tin sheds, concrete blocks, aircraft shelters, oil tanks and water towers.
+  Adobe: 17, Shed: 18, Block: 19, Bunker: 20, Silo: 21, Watertower: 22,
 } as const;
 export type Style = (typeof Style)[keyof typeof Style];
+
+/** Tall and narrow ones fall over to one side, the way that the map gives them. */
+export const topples = (style: Style): boolean => style === Style.Steeple || style === Style.Watertower;
 
 export interface Building {
   id: number;
@@ -168,7 +173,7 @@ export interface Road {
 
 /** Winding street or railway line through points. */
 export interface Path {
-  surface: 'cobble' | 'dirt' | 'rail';
+  surface: 'cobble' | 'dirt' | 'rail' | 'asphalt';
   half: number;
   /** Points along the middle, about three metres apart. */
   points: readonly (readonly [number, number])[];
@@ -176,7 +181,7 @@ export interface Path {
 
 /** Turned rectangle of ground with its own cover. */
 export interface Patch {
-  cover: 'square' | 'yard' | 'plough' | 'stubble' | 'orchard' | 'wood' | 'grave';
+  cover: 'square' | 'yard' | 'plough' | 'stubble' | 'orchard' | 'wood' | 'grave' | 'runway' | 'pad' | 'oil' | 'salt';
   x: number;
   z: number;
   hx: number;
