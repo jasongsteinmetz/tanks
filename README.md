@@ -48,7 +48,8 @@ build here, and only the finished files are copied.
 1. **Address.** The public address is set in one place, `game.config.json`.
 2. **DNS.** Add an A record for that address with the machine's public IP. When the machine
    changes, change this record and nothing else.
-   With Cloudflare, "DNS only" gives the shortest delay. If its proxy stays on, set the
+   With Cloudflare, "DNS only" gives the shortest delay. Its country and bot rules can also
+   stop the certificate check, which comes from several countries. If its proxy stays on, set the
    zone's encryption mode to **Full (strict)**, or the page redirects in circles.
 3. **Firewall.** Open TCP ports 80 and 443, also in the provider's own firewall.
 4. **Where to connect.** Create a file `.env.deploy` here. It is ignored by git.
@@ -89,15 +90,17 @@ run. `src/server` holds lobbies and connections, `src/client` everything on scre
 
 ## Measured
 
-On an ordinary desktop processor. The small server's processor will be slower, but there is
-a lot of room.
+On an ordinary desktop processor:
 
 | Match | One step (25 ms available) | Processor | Data to each player |
 | --- | --- | --- | --- |
 | Co-op, 4 players | 0.23 ms | 0.9 % of a core | 3.9 KB/s |
 | Versus, 8 players | 0.34 ms | 1.4 % of a core | 4.1 KB/s |
 
-- With eight real connections, the busiest second used 18 % of a core. That includes
+- On the real server (1 processor, 1 GB), a versus match with eight connected players who did
+  not touch the controls took 1.1 ms per step, 6 % of the processor, 89 MB of memory and
+  2.6 to 4.5 KB/s for each player. No step came late.
+- With eight browsers on the desktop, the busiest second used 18 % of a core. That includes
   starting the match and sending the page to all eight.
 - Memory: 75 to 85 MB with one match, and level at about 135 MB after 90 matches in a row.
   The service may use up to 600 MB before it is restarted.
@@ -110,7 +113,6 @@ a lot of room.
   goals of 60 frames per second on a mid-range card and 30 on built-in graphics still have
   to be checked. `?debug` shows the frame time. The game lowers its resolution by itself when
   frames take too long, and quality can be changed in the settings.
-- The scripts that set up and update a server have not run on a real machine yet.
 - All sounds are computed, not recorded. `CREDITS.md` lists the substitutions.
 - There is no touch or gamepad control.
 - Lobbies and matches end when the server restarts.

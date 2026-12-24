@@ -8,6 +8,13 @@ address="${1:?Give the public address, for example game.example.com}"
 [[ $EUID -eq 0 ]] || { echo "Run this as root" >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
 
+# Without names every download below waits for minutes. A private network such as Tailscale
+# can hand out name servers that this machine cannot reach.
+timeout 20 getent hosts deb.nodesource.com > /dev/null || {
+  echo "This machine cannot look up internet names. With Tailscale, try: tailscale set --accept-dns=false" >&2
+  exit 1
+}
+
 echo "== Programs"
 apt-get update -q
 apt-get install -yq curl gnupg ca-certificates debian-keyring debian-archive-keyring apt-transport-https ufw unattended-upgrades
