@@ -236,6 +236,31 @@ function escort(m: Match, t: Tank, lead: Tank): void {
   go(m, t, p.x, p.z);
 }
 
+/** Moves a team mate off the road when it stands where the player wants to drive. */
+function makeWay(m: Match, t: Tank, lead: Tank): boolean {
+  const keys = lead.input.buttons;
+  const way = keys & Btn.Forward ? 1 : keys & Btn.Back ? -1 : 0;
+  if (!way) return false;
+  const fx = Math.sin(lead.body.yaw) * way;
+  const fz = Math.cos(lead.body.yaw) * way;
+  const dx = t.body.x - lead.body.x;
+  const dz = t.body.z - lead.body.z;
+  const ahead = dx * fx + dz * fz;
+  const aside = dx * fz - dz * fx;
+  if (ahead < 0 || ahead > 24 || Math.abs(aside) > 6.5) return false;
+  // The nearer free side, or further down the road where there is none.
+  const first = aside < 0 ? -1 : 1;
+  for (const [on, off] of [[6, 11 * first], [6, -11 * first], [14, 11 * first], [14, -11 * first], [38, 0]] as const) {
+    const x = lead.body.x + fx * (ahead + on) + fz * off;
+    const z = lead.body.z + fz * (ahead + on) - fx * off;
+    const p = m.nav.snap(x, z);
+    if (off && Math.hypot(p.x - x, p.z - z) > 5) continue;
+    go(m, t, p.x, p.z);
+    return true;
+  }
+  return false;
+}
+
 /** Bots in player tanks head for command tanks and pick up supplies on the way. */
 function objective(m: Match, t: Tank, b: Brain): void {
   const lead = m.mode === Mode.Solo && t.seat !== m.lead ? m.lead?.tank : null;
@@ -304,6 +329,10 @@ function think(m: Match, t: Tank, b: Brain): void {
 
   // A team mate does not chase an enemy so far that the player is left alone.
   const lead = m.mode === Mode.Solo && t.seat && t.seat !== m.lead ? m.lead?.tank : null;
+  if (lead && makeWay(m, t, lead)) {
+    b.slow = false;
+    return;
+  }
   if (lead && !b.visible && b.mood !== 'withdraw' && Math.hypot(lead.body.x - me.x, lead.body.z - me.z) > LEASH) setMood(m, b, 'patrol');
 
   switch (b.mood) {
