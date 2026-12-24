@@ -92,8 +92,10 @@ async function index(known: Manifest | null, dir: string, url: string): Promise<
   // An index from before airfields were read. The missing part is looked up once for each edition.
   const path = join(dir, `works.${made.release}.json`);
   const works: Index['files']['works'] = await readFile(path, 'utf8').then(JSON.parse, () => null) ?? await filesOf(made.release, 'works', 3).then(async (found) => {
-    await writeFile(`${path}.${randomUUID()}`, '').catch(() => {});
-    await writeFile(path, JSON.stringify(found));
+    // Written aside first, so that nobody reads half of it.
+    const part = `${path}.${randomUUID()}`;
+    await writeFile(part, JSON.stringify(found));
+    await rename(part, path);
     return found;
   }).catch(() => undefined);
   return { ...made, files: { ...made.files, ...(works && { works }) } };

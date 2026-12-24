@@ -26,7 +26,7 @@ import type { View } from './view.ts';
 
 type Over = Extract<GameEvent, { k: 'over' }>;
 
-const FLAMMABLE = new Set<number>([Kind.Car, Kind.Van, Kind.Police, Kind.Bus, Kind.Cart, Kind.Hay]);
+const FLAMMABLE = new Set<number>([Kind.Car, Kind.Van, Kind.Humvee, Kind.Bus, Kind.Cart, Kind.Hay]);
 const BIG = new Set<number>([Kind.Brick, Kind.Bus, Kind.Tanker, Kind.Column, Kind.Metal, Kind.Barrier, Kind.Plank]);
 
 /** Steps of 0.09 s in which the path of the next shell is followed, enough for 450 metres. */

@@ -65,7 +65,7 @@ export class Sound {
   private nextWarn = 0;
   private nextCreak = 0;
   private readonly alarms: { loop: Loop; until: number }[] = [];
-  /** Only modern cities have police cars, alarms and sirens. */
+  /** Only modern cities have car alarms and air-raid sirens. */
   private map: MapId = MapId.Village;
   private x = 0;
   private y = 0;
@@ -330,7 +330,7 @@ export class Sound {
     const name = kind === Kind.Glass || kind === Kind.Shelter ? 'glass'
       : kind === Kind.Brick || kind === Kind.Column || kind === Kind.Barrier ? 'brick'
       : kind === Kind.Tree || kind === Kind.Fence ? 'wood'
-      : kind === Kind.Car || kind === Kind.Van || kind === Kind.Police || kind === Kind.Bus ? 'car' : 'metal';
+      : kind === Kind.Car || kind === Kind.Van || kind === Kind.Humvee || kind === Kind.Bus ? 'car' : 'metal';
     this.play(name, x, y, z, 0.9);
     if ((kind === Kind.Car || kind === Kind.Van) && !desert && Math.random() < 0.3 && this.alarms.length < 3 && this.ctx) {
       const loop = this.startLoop('alarm', this.world, [x, y, z]);

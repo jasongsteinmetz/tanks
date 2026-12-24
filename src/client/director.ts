@@ -210,7 +210,7 @@ export class Director {
     let ways = this.world.paths.filter((p) => (p.surface === 'cobble' || p.surface === 'asphalt') && p.points.length > 40);
     if (at) ways = ways.filter((p) => p.points.some(([x, z]) => Math.hypot(x - at.x, z - at.z) < 25));
     const way = ways[r.int(Math.max(1, ways.length))];
-    const [even, odd] = this.world.map === MapId.Village || this.world.map === MapId.Rothenburg ? (['oldcar', 'lorry'] as const) : this.world.map === MapId.Desert ? (['car', 'truck'] as const) : (['car', 'police'] as const);
+    const [even, odd] = this.world.map === MapId.Village || this.world.map === MapId.Rothenburg ? (['oldcar', 'lorry'] as const) : this.world.map === MapId.Desert ? (['car', 'truck'] as const) : (['car', 'humvee'] as const);
     if (way) this.fleeing = new Fleeing(this.view, this.sound, this.world, way, n % 2 === 0 ? even : odd, r, at);
   }
 

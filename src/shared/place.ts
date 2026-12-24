@@ -447,7 +447,7 @@ class PlaceLayout extends LotLayout {
         if (r.chance(0.3) || !this.inside(p.x, p.z, 6) || !this.free(p.x, p.z, 2.6)) continue;
         if (roll < 0.62) this.loose(Kind.Car, p.x, p.z, 0.92, 2.25, 1.45, yaw);
         else if (roll < 0.77) this.loose(Kind.Van, p.x, p.z, 1.02, 2.7, 2.2, yaw);
-        else if (roll < 0.86) this.loose(Kind.Police, p.x, p.z, 0.95, 2.35, 1.5, yaw);
+        else if (roll < 0.86) this.loose(Kind.Humvee, p.x, p.z, 1.08, 2.29, 1.85, yaw);
         else if (roll < 0.9 && half > 5.6) this.loose(Kind.Bus, p.x, p.z, 1.3, 5.6, 3, p.yaw);
         else if (roll < 0.92 && half > 5.6) this.loose(Kind.Tanker, p.x, p.z, 1.3, 5, 3.1, p.yaw);
         else this.loose(Kind.Barrier, p.x, p.z, 1.6, 0.4, 0.95, yaw + 1.3);

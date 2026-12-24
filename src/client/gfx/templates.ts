@@ -33,9 +33,9 @@ function lampsOn(m: ModelBuilder, x: number, y: number, front: number, rear: num
 }
 
 /** `shape` 0 is a saloon, 1 an estate, 2 a pickup. */
-export function car(shape: number, on: boolean, police = false): Template {
+export function car(shape: number, on: boolean): Template {
   const m = new ModelBuilder(true);
-  const L = police ? 2.35 : 2.25;
+  const L = 2.25;
   const W = 1.76;
   m.profile([[-L, 0.34], [-L + 0.04, 0.86], [-L + 0.5, 0.93], [L - 1.15, 0.93], [L - 0.12, 0.78], [L, 0.6], [L - 0.04, 0.3]], W, 0, BODY, 0.05);
   const roof: [number, number][] = shape === 1 ? [[-L + 0.1, 0.92], [-L + 0.35, 1.43], [0.15, 1.45], [0.95, 0.92]] : shape === 2 ? [[-0.35, 0.92], [-0.25, 1.43], [0.35, 1.45], [0.98, 0.92]] : [[-L + 0.55, 0.92], [-1.15, 1.4], [0.1, 1.43], [0.92, 0.92]];
@@ -58,12 +58,71 @@ export function car(shape: number, on: boolean, police = false): Template {
   m.box([0, 0.44, -L], [W - 0.1, 0.22, 0.1], DARK, undefined, 0.02);
   m.box([0, 0.6, L - 0.01], [0.7, 0.13, 0.04], DARK, undefined, 0);
   lampsOn(m, 0.62, 0.68, L - 0.04, -L + 0.02, on);
-  if (police) {
-    m.box([0, 0.68, 0.2], [W + 0.03, 0.3, 1.9], { color: 0xc8ccd0, rough: 0.35, metal: 0.2 }, undefined, 0.02);
-    m.box([0, 1.52, 0], [1.2, 0.05, 0.3], DARK, undefined, 0);
-    m.box([-0.32, 1.59, 0], [0.5, 0.12, 0.26], { color: 0xff1408, rough: 0.2, metal: 0, glow: 9, blink: Blink.PoliceRed }, undefined, 0.02);
-    m.box([0.32, 1.59, 0], [0.5, 0.12, 0.26], { color: 0x1030ff, rough: 0.2, metal: 0, glow: 9, blink: Blink.PoliceBlue }, undefined, 0.02);
+  return finish(m);
+}
+
+/** Military HMMWV, 4.6 m long and 2.2 m wide. Armed ones carry a machine gun behind a shield on the roof. */
+export function humvee(armed: boolean, color: number = PAINT): Template {
+  const m = new ModelBuilder(true);
+  const paint: PartStyle = { color, rough: 0.72, metal: 0.1 };
+  const [front, rear] = [1.62, -1.62];
+  m.box([0, 0.62, 0], [1.05, 0.26, 4.2], DARK, undefined, 0);
+  // Tub between the wheels, engine bay and the box over the rear axle.
+  m.box([0, 0.86, 0], [2.08, 0.56, 2.06], paint, undefined, 0.03);
+  m.box([0, 0.86, 1.6], [1.3, 0.5, 1.2], paint, undefined, 0.02);
+  m.box([0, 0.88, -1.62], [1.3, 0.5, 1.2], paint, undefined, 0.02);
+  // Wide flat bonnet that falls towards the front, and the sloping back.
+  m.profile([[0.98, 1.02], [0.98, 1.27], [1.5, 1.25], [2.14, 1.13], [2.26, 1.05], [2.26, 0.98]], 2.1, 0, paint, 0.03);
+  m.profile([[-2.27, 1.0], [-2.27, 1.16], [-2.16, 1.24], [-1.0, 1.8], [-0.94, 1.8], [-0.94, 1.0]], 2.06, 0, paint, 0.03);
+  // Cabin: glass all around under a flat roof.
+  m.profile([[-0.98, 1.12], [-0.98, 1.76], [0.76, 1.76], [0.96, 1.22], [0.96, 1.12]], 1.9, 0, GLASS, 0.02);
+  m.box([0, 1.8, -0.1], [2, 0.08, 1.86], paint, undefined, 0.03);
+  m.box([0, 1.5, 0.88], [0.07, 0.54, 0.06], paint, [-0.355, 0, 0], 0);
+  for (const s of [-1, 1]) {
+    m.box([s * 0.95, 1.5, 0.87], [0.12, 0.58, 0.08], paint, [-0.355, 0, 0], 0);
+    for (const z of [-0.92, -0.06]) m.box([s * 0.97, 1.46, z], [0.07, 0.62, 0.12], paint, undefined, 0);
+    m.box([s * 0.97, 1.2, -0.02], [0.08, 0.16, 1.9], paint, undefined, 0.01);
+    // Doors with their pressed cross, hinges and handles.
+    for (const z of [-0.52, 0.42]) {
+      m.box([s * 1.045, 0.93, z], [0.02, 0.6, 0.86], paint, undefined, 0);
+      for (const lean of [-0.6, 0.6]) m.box([s * 1.058, 0.9, z], [0.014, 0.035, 0.84], paint, [lean, 0, 0], 0);
+      m.box([s * 1.06, 1.13, z - 0.3], [0.03, 0.04, 0.15], DARK, undefined, 0);
+    }
+    for (const z of [-0.965, -0.05, 0.875]) m.box([s * 1.05, 0.93, z], [0.02, 0.6, 0.018], DARK, undefined, 0);
+    m.box([s * 1.17, 1.42, 0.86], [0.2, 0.3, 0.05], DARK, undefined, 0.01);
+    // Flat wings over tall wheels.
+    for (const z of [front, rear]) {
+      m.box([s * 0.86, 1.03, z], [0.44, 0.07, 1.22], paint, undefined, 0.01);
+      m.box([s * 0.66, 0.78, z], [0.04, 0.44, 1.1], DARK, undefined, 0);
+    }
+    m.cyl([s * 0.76, 0.91, 2.25], 0.11, 0.11, 0.06, 'z', { color: 0x9a978f, rough: 0.12, metal: 0.1 }, 14);
+    m.box([s * 0.98, 0.94, 2.2], [0.14, 0.1, 0.06], { color: 0xa85a14, rough: 0.3, metal: 0 }, undefined, 0);
+    m.box([s * 0.86, 0.9, -2.27], [0.2, 0.1, 0.04], { color: 0x6a0a06, rough: 0.25, metal: 0, glow: 0.05 }, undefined, 0);
+    m.box([s * 0.5, 0.56, 2.38], [0.07, 0.12, 0.14], STEEL, undefined, 0);
   }
+  // Seven slots between round lamps, bumpers and the tow hooks.
+  m.box([0, 0.87, 2.22], [1.9, 0.34, 0.07], paint, undefined, 0.02);
+  for (let i = -3; i <= 3; i++) m.box([i * 0.145, 0.87, 2.262], [0.075, 0.25, 0.014], DARK, undefined, 0);
+  m.box([0, 0.6, 2.28], [1.7, 0.18, 0.1], paint, undefined, 0.01);
+  m.box([0, 0.86, -2.22], [1.96, 0.34, 0.07], paint, undefined, 0.02);
+  m.box([0, 0.6, -2.27], [1.8, 0.18, 0.1], paint, undefined, 0.01);
+  for (const s of [-1, 1]) for (const z of [front, rear]) {
+    m.cyl([s * 0.92, 0.47, z], 0.47, 0.47, 0.32, 'x', RUBBER, 18);
+    m.cyl([s * 1.083, 0.47, z], 0.27, 0.24, 0.03, 'x', paint, 14);
+    m.cyl([s * 1.1, 0.47, z], 0.1, 0.09, 0.04, 'x', DARK, 8);
+  }
+  // Air inlet on the bonnet, and an aerial at the back.
+  m.box([0.62, 1.32, 1.12], [0.34, 0.12, 0.26], DARK, undefined, 0.02);
+  m.cyl([-0.9, 2.1, -1.95], 0.016, 0.007, 1.9, 'y', DARK, 5);
+  if (armed) {
+    m.cyl([0, 1.88, -0.2], 0.46, 0.46, 0.1, 'y', paint, 18);
+    m.cyl([0, 1.935, -0.2], 0.36, 0.36, 0.02, 'y', DARK, 18);
+    m.box([0, 2.13, 0.27], [0.8, 0.4, 0.04], paint, [-0.12, 0, 0], 0);
+    for (const s of [-1, 1]) m.box([s * 0.47, 2.11, 0.08], [0.04, 0.36, 0.42], paint, [0, s * 0.42, 0], 0);
+    m.box([0, 2.13, 0.2], [0.1, 0.13, 0.66], DARK, undefined, 0.01);
+    m.cyl([0, 2.15, 0.94], 0.026, 0.022, 0.9, 'z', DARK, 8);
+    m.box([0.15, 2.06, 0.1], [0.14, 0.2, 0.28], { color: 0x4a5030, rough: 0.7, metal: 0.2 }, undefined, 0.01);
+  } else m.box([0, 1.87, -0.35], [0.9, 0.07, 0.7], paint, undefined, 0.02);
   return finish(m);
 }
 

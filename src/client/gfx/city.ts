@@ -2,6 +2,7 @@
 
 import * as THREE from 'three/webgpu';
 import { hashInt, Rng } from '../../shared/math.ts';
+import { isPlace } from '../../shared/place.ts';
 import { Kind, type Solid, Style, type World } from '../../shared/world.ts';
 import { matrixOf } from './buildings.ts';
 import { FaceBins, facadeLayout, facadeMaterial } from './facade.ts';
@@ -89,6 +90,7 @@ export abstract class City extends Scenery {
     const { world, state } = this;
     const m = new THREE.Matrix4();
     const get = (key: string, make: () => Template): Template => this.template(key, make);
+    const sandy = isPlace(world.plan) && !!world.plan.land().data.dry;
     for (const s of world.solids) {
       if (s.y1 < -20) continue;
       const rnd = ((s.variant * 7919) % 1000) / 1000;
@@ -106,13 +108,9 @@ export abstract class City extends Scenery {
           put(get(`car${shape}${on}`, () => models.car(shape, on)), Move.Crumple, pick(CAR_PAINT));
           break;
         }
-        case Kind.Police: {
-          put(get('police', () => models.car(0, true, true)), Move.Crumple, 0x14161a);
-          for (const [code, color, side] of [[Blink.PoliceRed, 0xff1c10, -1], [Blink.PoliceBlue, 0x2848ff, 1]] as const) {
-            const x = s.x + s.cos * 0.32 * side;
-            const z = s.z - s.sin * 0.32 * side;
-            this.lamp(s, x, y + 1.9, z, color, 130, 26, code, rnd, 0.9);
-          }
+        case Kind.Humvee: {
+          const armed = s.variant % 5 < 3;
+          put(get(`humvee${armed}`, () => models.humvee(armed)), Move.Crumple, pick(sandy ? [0x9c8862, 0x8d7b58] : [0x3b4129, 0x343a26, 0x3b4129, 0x7d6d4e]));
           break;
         }
         case Kind.Van:

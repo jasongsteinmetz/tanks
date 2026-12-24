@@ -1,4 +1,4 @@
-// Somebody who races along a street with machines firing after them: a car or a police rider
+// Somebody who races along a street with machines firing after them: a car or a HMMWV
 // in the city, an old car or a lorry in the village. Only a picture: it never touches the
 // match, and it stops at the first obstacle.
 
@@ -10,11 +10,10 @@ import type { Path, World } from '../shared/world.ts';
 import type { Sound } from './audio.ts';
 import { blinkNode } from './gfx/blink.ts';
 import { env } from './gfx/env.ts';
-import { Blink, ModelBuilder } from './gfx/geo.ts';
 import type { BeamSource } from './gfx/lights.ts';
 import { truck } from './gfx/desertmodels.ts';
 import { lorry, oldCar } from './gfx/rural.ts';
-import { car } from './gfx/templates.ts';
+import { car, humvee } from './gfx/templates.ts';
 import type { View } from './view.ts';
 
 let paint: THREE.MeshStandardNodeMaterial | null = null;
@@ -37,37 +36,9 @@ export function material(): THREE.MeshStandardNodeMaterial {
   return m;
 }
 
-function bike(): THREE.BufferGeometry {
-  const m = new ModelBuilder(true);
-  const black = { color: 0x0d0e10, rough: 0.5, metal: 0.4 };
-  const white = { color: 0xb8bcc0, rough: 0.35, metal: 0.2 };
-  const cloth = { color: 0x10141c, rough: 0.9, metal: 0 };
-  for (const z of [-0.72, 0.78]) {
-    m.cyl([0, 0.33, z], 0.33, 0.33, 0.14, 'x', { color: 0x0a0a0a, rough: 0.95, metal: 0 }, 18);
-    m.cyl([0, 0.33, z], 0.17, 0.17, 0.15, 'x', { color: 0x70757a, rough: 0.4, metal: 0.9 }, 12);
-  }
-  m.box([0, 0.55, 0], [0.34, 0.4, 0.8], black);
-  m.box([0, 0.85, 0.16], [0.36, 0.26, 0.55], white);
-  m.box([0, 0.88, -0.38], [0.3, 0.12, 0.6], black);
-  m.box([0, 1.02, 0.62], [0.52, 0.42, 0.18], white, [-0.4, 0, 0]);
-  for (const s of [-1, 1]) {
-    m.box([s * 0.32, 0.72, -0.62], [0.2, 0.36, 0.48], white);
-    m.tube([[s * 0.05, 0.4, 0.78], [s * 0.1, 0.95, 0.55], [s * 0.38, 1.08, 0.42]], 0.025, black);
-    // Rider.
-    m.tube([[s * 0.13, 0.98, -0.26], [s * 0.26, 0.82, 0.14], [s * 0.24, 0.4, -0.06]], 0.085, cloth);
-    m.tube([[s * 0.2, 1.44, -0.14], [s * 0.34, 1.2, 0.12], [s * 0.36, 1.1, 0.4]], 0.06, cloth);
-    m.box([s * 0.22, 1.12, -0.72], [0.09, 0.09, 0.09], { color: s > 0 ? 0xff2010 : 0x2050ff, rough: 0.2, metal: 0, glow: 9, blink: s > 0 ? Blink.PoliceRed : Blink.PoliceBlue });
-  }
-  m.box([0, 1.25, -0.2], [0.42, 0.55, 0.26], cloth, [0.32, 0, 0]);
-  m.cyl([0, 1.68, -0.02], 0.13, 0.15, 0.27, 'y', white, 14);
-  m.box([0, 1.0, 0.75], [0.2, 0.14, 0.05], { color: 0xfff0d8, rough: 0.1, metal: 0, glow: 9 });
-  m.box([0, 0.86, -0.85], [0.2, 0.07, 0.04], { color: 0xff2010, rough: 0.3, metal: 0, glow: 5 });
-  return m.build();
-}
+export type Runner = 'car' | 'humvee' | 'oldcar' | 'lorry' | 'truck';
 
-export type Runner = 'car' | 'police' | 'oldcar' | 'lorry' | 'truck';
-
-const MODELS: Record<Runner, () => THREE.BufferGeometry> = { police: bike, car: () => car(1, true).geometry, oldcar: () => oldCar(0).geometry, lorry: () => lorry(0).geometry, truck: () => truck(1).geometry };
+const MODELS: Record<Runner, () => THREE.BufferGeometry> = { humvee: () => humvee(true, 0x3b4129).geometry, car: () => car(1, true).geometry, oldcar: () => oldCar(0).geometry, lorry: () => lorry(0).geometry, truck: () => truck(1).geometry };
 
 /** A way through the map without obstacles. */
 interface Run {
@@ -138,20 +109,17 @@ export class Fleeing {
   private readonly world: World;
   private readonly mesh: THREE.Mesh;
   private readonly beam: BeamSource;
-  private readonly police: boolean;
   private readonly run: Run | null;
   private readonly speed: number;
   private went = 0;
   private stopped = -1;
   private nextShot = 0.6;
-  private nextSiren = 0;
   private dead = false;
 
   constructor(view: View, sound: Sound, world: World, way: Path, kind: Runner, r: Rng, near?: THREE.Vector3) {
     this.view = view;
     this.sound = sound;
     this.world = world;
-    this.police = kind === 'police';
     this.speed = kind === 'oldcar' || kind === 'lorry' || kind === 'truck' ? r.range(12, 16) : r.range(17, 23);
     this.run = alongPath(world, way, r, near);
     this.dead = !this.run;
@@ -171,7 +139,7 @@ export class Fleeing {
     const [x, z, yaw] = this.run!.at(this.went);
     const y = this.world.ground(x, z, this.mesh.position.y + 1.5);
     this.mesh.position.set(x, y, z);
-    this.mesh.rotation.set(0, yaw, this.police ? Math.cos(this.went * 0.09) * -0.21 : 0, 'YXZ');
+    this.mesh.rotation.set(0, yaw, 0, 'YXZ');
     this.beam.dx = Math.sin(this.mesh.rotation.y);
     this.beam.dz = Math.cos(this.mesh.rotation.y);
     this.beam.x = x + this.beam.dx * 2.4;
@@ -193,11 +161,6 @@ export class Fleeing {
     const p = this.mesh.position;
     // Nobody drives through a tank.
     const rammed = blocked(p.x + this.beam.dx * 2, p.z + this.beam.dz * 2);
-    this.nextSiren -= dt;
-    if (this.police && this.nextSiren < 0) {
-      this.nextSiren = 0.55;
-      this.sound.play('weak', p.x, p.y + 1, p.z, 0.5, this.went % 24 < 12 ? 3.4 : 2.7);
-    }
     this.nextShot -= dt;
     if (this.nextShot < 0) {
       this.nextShot = Math.random() < 0.7 ? 0.11 : 0.9 + Math.random();
@@ -219,7 +182,7 @@ export class Fleeing {
     this.stopped = env.time.value;
     this.view.lights.beams.delete(this.beam);
     this.mesh.rotation.y += 0.5;
-    this.mesh.rotation.z = this.police ? 1.3 : 0.1;
+    this.mesh.rotation.z = 0.1;
     this.view.effects.blast(p.x, p.y + 0.8, p.z, rammed ? 0.4 : 0.8);
     this.view.effects.fire(p.x, p.y + 0.6, p.z, 0.9, env.time.value + 24);
     this.sound.blast(0.9, p.x, p.y, p.z);
