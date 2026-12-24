@@ -1,5 +1,6 @@
 // The private page that makes maps of real places.
 //   node tools/maker.mjs           shows its address with the code that opens it. Keep it to yourself.
+//   node tools/maker.mjs --owner   shows the owner's address, which can also delete maps. Never share it
 //   node tools/maker.mjs --on      switches the map maker on, once the game is deployed
 //   node tools/maker.mjs --off     switches it off again. The maps and the record stay.
 import { spawnSync } from 'node:child_process';
@@ -25,4 +26,4 @@ if (process.argv.includes('--on')) {
 } else if (process.argv.includes('--off')) {
   ssh('rm -f /etc/systemd/system/tanks.service.d/maker.conf && systemctl daemon-reload && systemctl restart tanks');
   console.log('The map maker is off.');
-} else console.log(`https://${address}/maker#${ssh('cat /etc/tanks/maker-code')}`);
+} else console.log(`https://${address}/maker#${ssh(process.argv.includes('--owner') ? 'cat /etc/tanks/maker-owner' : 'cat /etc/tanks/maker-code')}`);

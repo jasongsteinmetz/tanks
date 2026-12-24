@@ -3,13 +3,13 @@
 
 import { spawn } from 'node:child_process';
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
-import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import cities from '../mapdata/cities.json' with { type: 'json' };
-import { HALF, HALVES } from '../maker/size.ts';
+import { HALF, HALVES, LEAST } from '../maker/size.ts';
 import { onEarth, TOWNS } from '../maker/spot.ts';
 import type { Result } from '../maker/main.ts';
 import { Landmarks } from './landmarks.ts';
@@ -53,6 +53,8 @@ export interface MakerOptions {
   /** Folder for maps, map data and the record. */
   dir: string;
   code: string;
+  /** Opens the page too, and lets its owner delete maps. Without it, nobody can. */
+  owner?: string | undefined;
   /** Requests in 24 hours, so that a mistake cannot become expensive. */
   daily?: number;
   /** False where nobody can read requests in words, so that a spot has to be picked. */
@@ -89,6 +91,8 @@ export class Maker {
   /** Turns found lately, by point and width. */
   private readonly turns = new Map<string, number>();
   private aiming = false;
+  /** Maps that were deleted since the start. */
+  private readonly gone = new Set<string>();
   private wrong: number[] = [];
   private readonly landmarks: Landmarks | undefined;
 
@@ -102,7 +106,10 @@ export class Maker {
       this.landmarks = new Landmarks({
         dir: opt.dir, monthly: opt.landmarks, log: opt.log, alone: this.alone, run: (job, minutes) => this.run(job, minutes * 60_000, undefined, 'landmarks'),
         again: ({ id, at, half, turn, spot }) => this.alone(async () => {
+          if (this.gone.has(id)) return false;
           const r = await (opt.work ?? this.work)({ text: '', key: id, at, half, ...(turn !== undefined && { turn }), ...(spot && { spot }) }, () => {});
+          // It may have been deleted meanwhile.
+          if (this.gone.has(id)) this.bin(id);
           if (!r.ok) opt.log?.(`landmarks: the map ${id} did not work with them, so it stays as it was: ${r.notes}`);
           return r.ok;
         }),
@@ -115,7 +122,9 @@ export class Maker {
     const file = process.env.MAKER_CODE_FILE ?? join(process.env.CREDENTIALS_DIRECTORY ?? '', 'maker-code');
     if (!dir || !existsSync(file)) return undefined;
     const code = readFileSync(file, 'utf8').trim();
-    return code.length < 8 ? undefined : new Maker({ dir, code, daily: Number(process.env.MAKER_DAILY ?? 60), widest: Number(process.env.MAKER_WIDEST ?? HALF), landmarks: Number(process.env.MAKER_LANDMARKS ?? 50), log });
+    const own = process.env.MAKER_OWNER_FILE ?? join(process.env.CREDENTIALS_DIRECTORY ?? '', 'maker-owner');
+    const owner = existsSync(own) ? readFileSync(own, 'utf8').trim() : '';
+    return code.length < 8 ? undefined : new Maker({ dir, code, ...(owner.length >= 16 && owner !== code && { owner }), daily: Number(process.env.MAKER_DAILY ?? 60), widest: Number(process.env.MAKER_WIDEST ?? HALF), landmarks: Number(process.env.MAKER_LANDMARKS ?? 50), log });
   }
 
   /** Answers what belongs to the map maker. False for everything else. */
@@ -164,13 +173,16 @@ export class Maker {
     this.wrong = this.wrong.filter((t) => now - t < 60_000);
     // Nobody can guess the code by trying many.
     if (this.wrong.length >= 10) return [429, { error: 'Too many wrong codes. Wait a minute.' }];
-    if (typeof msg.code !== 'string' || !timingSafeEqual(hash(msg.code.trim()), hash(this.opt.code))) {
+    const fits = (code: string | undefined): boolean => !!code && typeof msg.code === 'string' && timingSafeEqual(hash(msg.code.trim()), hash(code));
+    const owner = fits(this.opt.owner);
+    if (!owner && !fits(this.opt.code)) {
       this.wrong.push(now);
       return [403, { error: 'This code is not right.' }];
     }
-    if (msg.t === 'cities') return [200, { half: SAVED_HALF, halves: this.halves, usual: HALF, cities: cities.map((c) => [`${c.name}, ${c.state}`, c.lat, c.lon]) }];
+    if (msg.t === 'cities') return [200, { half: SAVED_HALF, halves: this.halves, least: LEAST, usual: HALF, cities: cities.map((c) => [`${c.name}, ${c.state}`, c.lat, c.lon]) }];
     if (msg.t === 'world') return [200, { towns: TOWNS }];
-    if (msg.t === 'record') return this.summary().then((s): [number, object] => [200, s]);
+    if (msg.t === 'record') return this.summary().then((s): [number, object] => [200, { ...s, ...(owner && { owner }) }]);
+    if (msg.t === 'delete') return owner ? this.remove(String(msg.id)) : [403, { error: 'Only the owner can delete maps.' }];
     // Landmarks go on being made long after the map is ready.
     if (msg.t === 'marks') return [200, this.landmarks?.progress(String(msg.id)) ?? { state: 'done', best: [], ready: [] }];
     if (msg.t === 'look') {
@@ -188,7 +200,7 @@ export class Maker {
       at = [Number(p[0]!.toFixed(5)), Number(p[1]!.toFixed(5))];
     }
     const half = msg.half === undefined ? HALF : Number(msg.half);
-    if (!this.halves.includes(half)) return [400, { error: 'That was not understood.' }];
+    if (!Number.isInteger(half) || half < LEAST || half > this.halves.at(-1)!) return [400, { error: 'That was not understood.' }];
     if (msg.t === 'streets') return at ? this.along(at, half) : [400, { error: 'That was not understood.' }];
     const turn = msg.turn === undefined ? undefined : Number(msg.turn);
     if (turn !== undefined && !(Math.abs(turn) <= 180)) return [400, { error: 'That was not understood.' }];
@@ -208,6 +220,29 @@ export class Maker {
     for (const [k, j] of this.jobs) if (this.jobs.size > 200 && j.state === 'done') this.jobs.delete(k);
     void this.next();
     return [200, { id }];
+  }
+
+  private fileOf = (id: string, folder = 'made'): string => join(this.opt.dir, folder, `${id}.json`);
+
+  /** Puts the file aside, so that a mistake can be undone on the server. */
+  private bin(id: string): void {
+    if (!existsSync(this.fileOf(id))) return;
+    mkdirSync(join(this.opt.dir, 'deleted'), { recursive: true });
+    renameSync(this.fileOf(id), this.fileOf(id, 'deleted'));
+  }
+
+  private remove(id: string): [number, object] {
+    if (!/^[a-z0-9]{4,20}$/.test(id) || !existsSync(this.fileOf(id))) return [404, { error: 'This map is gone already.' }];
+    try {
+      this.bin(id);
+    } catch (e) {
+      this.opt.log?.(`map maker: ${id} could not be deleted: ${(e as Error).message}`);
+      return [500, { error: 'The map could not be deleted.' }];
+    }
+    this.gone.add(id);
+    this.landmarks?.forget(id);
+    this.opt.log?.(`map maker: ${id} was deleted`);
+    return [200, { ok: true }];
   }
 
   /** The place that a player looked up, unless the square was moved away from it. */
@@ -255,7 +290,7 @@ export class Maker {
       usd: this.record.reduce((s, e) => s + e.usd, 0), middle: times[times.length >> 1] ?? 0, slowest: times.at(-1) ?? 0,
       inTime: good.filter((e) => e.seconds <= 60).length,
       ...(this.landmarks && { landmarks: { usd: await this.landmarks.library.spent(3650), names: models.sort((a, b) => b.links - a.links).map((e) => `${e.name} ($${e.usd.toFixed(2)})`) } }),
-      last: asked.slice(-50).reverse().map(({ at, id, text, ok, verdict, place, seconds, usd, notes }) => ({ at, id, text, ok, verdict, place, seconds, usd, notes })),
+      last: asked.slice(-50).reverse().map(({ at, id, text, ok, verdict, place, seconds, usd, notes }) => ({ at, id, text, ok, verdict, place, seconds, usd, notes, ...(ok && !existsSync(this.fileOf(id)) && { gone: true }) })),
     };
   }
 

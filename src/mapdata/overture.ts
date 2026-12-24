@@ -4,7 +4,7 @@
 
 import { type AsyncBuffer, type FileMetaData, parquetMetadataAsync, parquetReadObjects, type RowGroup } from 'hyparquet';
 import { compressors } from 'hyparquet-compressors';
-import { type Area, bounds, clipLine, clipRing, type Point, projector, type Rings, type Way } from './area.ts';
+import { type Area, bounds, clipLine, clipRing, type Point, projector, type Rings, type Strip, type Way } from './area.ts';
 
 const BUCKET = 'https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/';
 type Box = readonly [west: number, south: number, east: number, north: number];
@@ -15,13 +15,16 @@ const LAYERS = {
   water: { path: 'theme=base/type=water', columns: ['bbox', 'geometry', 'names', 'sources', 'subtype', 'class'] },
   use: { path: 'theme=base/type=land_use', columns: ['bbox', 'geometry', 'names', 'sources', 'subtype', 'class'] },
   land: { path: 'theme=base/type=land', columns: ['bbox', 'geometry', 'names', 'sources', 'subtype', 'class'] },
+  works: { path: 'theme=base/type=infrastructure', columns: ['bbox', 'geometry', 'names', 'sources', 'subtype', 'class'] },
 } as const;
 type Layer = keyof typeof LAYERS;
+
+type Files = [key: string, size: number, box: Box][];
 
 /** Which file covers which part of the world. */
 export interface Index {
   release: string;
-  files: Record<Layer, [key: string, size: number, box: Box][]>;
+  files: Record<Exclude<Layer, 'works'>, Files> & { works?: Files };
 }
 
 class Lasting extends Error {}
@@ -111,19 +114,24 @@ export async function each<T>(items: readonly T[], width: number, job: (item: T)
 /** Looks at the end of every file once. Takes about a minute, and saves that for every place afterwards. */
 export async function buildIndex(release: string): Promise<Index> {
   const files = {} as Index['files'];
-  for (const layer of Object.keys(LAYERS) as Layer[]) {
+  for (const layer of Object.keys(LAYERS) as Layer[]) files[layer] = await filesOf(release, layer, 24);
+  return { release, files };
+}
+
+/** The same for one layer. Each file that is open at the same time needs about 40 MB. */
+export async function filesOf(release: string, layer: Layer, width: number): Promise<Files> {
+  {
     const found = (await list(`prefix=release/${release}/${LAYERS[layer].path}/`)).flatMap((t) => [...t.matchAll(/<Key>(.*?)<\/Key>[\s\S]*?<Size>(\d+)</g)]);
-    const rows: Index['files'][Layer] = [];
-    await each(found.filter((m) => m[1]!.endsWith('.parquet')), 24, async (m) => {
+    const rows: Files = [];
+    await each(found.filter((m) => m[1]!.endsWith('.parquet')), width, async (m) => {
       const meta = await parquetMetadataAsync(remote(m[1]!, Number(m[2])), { initialFetchSize: 2_500_000 });
       const boxes = meta.row_groups.map(boxOf);
       const all = (k: 0 | 1 | 2 | 3, pick: typeof Math.min): number => boxes.reduce((v, b) => pick(v, b[k]), boxes[0]![k]);
       rows.push([m[1]!, Number(m[2]), [all(0, Math.min), all(1, Math.min), all(2, Math.max), all(3, Math.max)]]);
     });
     if (!rows.length) throw new Error(`Overture Maps ${release} has no ${layer}`);
-    files[layer] = rows.sort((a, b) => a[0].localeCompare(b[0]));
+    return rows.sort((a, b) => a[0].localeCompare(b[0]));
   }
-  return { release, files };
 }
 
 type Ruled<T> = ({ between?: [number, number] | null } & T)[] | null | undefined;
@@ -187,7 +195,7 @@ async function turnBy<T>(job: () => Promise<T>): Promise<T> {
 
 /** Reads the rows inside a box. Each part goes through `use` at once, because the rows need far more memory than what is made of them. */
 async function rows<T>(index: Index, layer: Layer, box: Box, use: (rows: Row[]) => T): Promise<T[]> {
-  const files = index.files[layer].filter((f) => meet(f[2], box));
+  const files = (index.files[layer] ?? []).filter((f) => meet(f[2], box));
   const parts = await Promise.all(files.map(async ([key, size]) => {
     // Only the entries that are needed stay in memory.
     const metadata = await turnBy(async () => {
@@ -281,19 +289,28 @@ export function pieces(r: Row, line: Point[]): Way[] {
 export async function readPlace(index: Index, lat: number, lon: number, half: number): Promise<Omit<Area, 'terrain'>> {
   const box = bounds(lat, lon, half);
   const at = { lat, lon, half, release: index.release };
-  const none = { buildings: [], segments: [], water: [], use: [], land: [] };
+  const none = { buildings: [], segments: [], water: [], use: [], land: [], works: [] };
   // Trees and ground cover of `land` lie below those of `use`.
-  const layers: Layer[] = ['buildings', 'segments', 'water', 'land', 'use'];
+  const layers: Layer[] = ['buildings', 'segments', 'water', 'land', 'use', 'works'];
   const parts = (await Promise.all(layers.map((l) => rows(index, l, box, (found) => assemble(at, { ...none, [l]: found }))))).flat();
   const all = <K extends 'buildings' | 'roads' | 'rails' | 'water' | 'ground' | 'trees'>(k: K): Omit<Area, 'terrain'>[K] => parts.flatMap((p) => p[k] as never[]) as Omit<Area, 'terrain'>[K];
-  return { ...at, sources: [...new Set(parts.flatMap((p) => p.sources))].sort(), buildings: all('buildings'), roads: all('roads'), rails: all('rails'), water: all('water'), ground: all('ground'), trees: all('trees') };
+  return { ...at, sources: [...new Set(parts.flatMap((p) => p.sources))].sort(), buildings: all('buildings'), roads: all('roads'), rails: all('rails'), water: all('water'), ground: all('ground'), trees: all('trees'), ...airfieldOf(parts) };
 }
 
-/** Streets alone, which is much quicker than everything. */
-export async function readStreets(index: Index, lat: number, lon: number, half: number): Promise<Way[]> {
+const airfieldOf = (parts: readonly Pick<Area, 'airfield'>[]): Pick<Area, 'airfield'> => {
+  const airfield = parts.flatMap((p) => p.airfield ?? []);
+  return airfield.length ? { airfield } : {};
+};
+
+/** Streets and runways alone, which is much quicker than everything. */
+export async function readStreets(index: Index, lat: number, lon: number, half: number): Promise<Pick<Area, 'roads' | 'airfield'>> {
   const at = { lat, lon, half, release: index.release };
-  return (await rows(index, 'segments', bounds(lat, lon, half), (segments) => assemble(at, { buildings: [], segments, water: [], use: [], land: [] }).roads)).flat();
+  const none = { buildings: [], segments: [], water: [], use: [], land: [], works: [] };
+  const parts = (await Promise.all((['segments', 'works'] as const).map((l) => rows(index, l, bounds(lat, lon, half), (found) => assemble(at, { ...none, [l]: found }))))).flat();
+  return { roads: parts.flatMap((p) => p.roads), ...airfieldOf(parts) };
 }
+
+const STRIPS: Record<string, Strip['kind']> = { runway: 'runway', stopway: 'runway', taxiway: 'taxiway', taxilane: 'taxiway', apron: 'apron', helipad: 'apron', airport: 'airport', military_airport: 'airport', international_airport: 'airport', regional_airport: 'airport', municipal_airport: 'airport', private_airport: 'airport' };
 
 export function assemble(at: Pick<Area, 'lat' | 'lon' | 'half' | 'release'>, found: Record<Layer, Row[]>): Omit<Area, 'terrain'> {
   const { half } = at;
@@ -341,7 +358,14 @@ export function assemble(at: Pick<Area, 'lat' | 'lon' | 'half' | 'release'>, fou
     }
     for (const rings of covers(r.geometry)) out.ground.push({ kind, ...label(r), rings });
   }
-  return out;
+  const strips = found.works.flatMap((r): Strip[] => {
+    const kind = r.subtype === 'airport' ? STRIPS[r.class ?? ''] : undefined;
+    // The name of an airfield is the name of its map, so the English one comes first.
+    const own = r.names?.common?.en || nameOf(r.names);
+    const name = own && { name: own };
+    return kind ? [...covers(r.geometry).map((rings) => ({ kind, ...name, rings })), ...lines(r.geometry).flatMap((l) => clipLine(l, half)).map((line) => ({ kind, ...name, line }))] : [];
+  });
+  return strips.length ? { ...out, airfield: strips } : out;
 }
 
 /** A part of a city that a player can ask for. */

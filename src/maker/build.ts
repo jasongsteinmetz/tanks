@@ -9,7 +9,7 @@ import { loadArea, manifest } from '../mapdata/store.ts';
 import { MapId } from '../shared/config.ts';
 import { type PlaceData, placePlan } from '../shared/place.ts';
 import { HALF } from './size.ts';
-import { crossing, type Named, neighborhood, townAt } from './spot.ts';
+import { airfieldAt, crossing, type Named, neighborhood, townAt } from './spot.ts';
 import { judge, type Trial, trial } from './trial.ts';
 
 /** How far the middle may move, in metres. */
@@ -36,10 +36,9 @@ export async function buildMap(want: Omit<Request, 'half'> & { half?: number; tu
   say('data');
   const list = await manifest(dir);
   const [{ area, from, city }, near] = await Promise.all([loadArea({ lat: want.lat, lon: want.lon, half: Math.ceil((half + MARGIN) * widen(want.turn ?? 45)) + SHIFT }, { dir, manifest: list }), want.name ? null : neighborhood(want.lat, want.lon, dir, list)]);
-  if (area.roads.length < 5) throw new Sparse('There are hardly any streets here.');
-  const named: Named = want.name ? want : near ?? crossing(area, city ?? townAt(want.lat, want.lon));
+  const named: Named = want.name ? want : near ?? airfieldAt(area) ?? crossing(area, city ?? townAt(want.lat, want.lon));
   const turn = want.turn ?? alongStreets(area, half);
-  const ask = { ...want, ...(!want.name && { ...named, story: `${named.place}. Five command tanks hold the streets. Hunt them down.` }) };
+  const ask = { ...want, ...(!want.name && { ...named, story: `${named.place}. Five command tanks hold the ground. Hunt them down.` }) };
   const problems: string[] = [];
   let took = 0;
   for (const [i, [a, b]] of TRIES.entries()) {

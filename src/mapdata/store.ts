@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
 import { alongStreets, type Area, cut, decode, projector } from './area.ts';
-import { buildIndex, get, getText, type Index, latestRelease, readPlace, readStreets, type Spot } from './overture.ts';
+import { buildIndex, filesOf, get, getText, type Index, latestRelease, readPlace, readStreets, type Spot } from './overture.ts';
 import { readTerrain } from './terrain.ts';
 
 /** Where the monthly job puts the files. */
@@ -84,9 +84,20 @@ export async function readLive(index: Index, lat: number, lon: number, half: num
   return { ...place, sources: [...place.sources, ...(terrain?.from ? [terrain.from] : [])], terrain: terrain?.ground ?? null };
 }
 
-const index = async (known: Manifest | null, dir: string, url: string): Promise<Index> =>
+async function index(known: Manifest | null, dir: string, url: string): Promise<Index> {
   // Overture keeps an edition for about two months, so without a saved index a new one is made.
-  known ? JSON.parse(await text(await file(known.index, dir, url))) : buildIndex(await latestRelease());
+  if (!known) return buildIndex(await latestRelease());
+  const made: Index = JSON.parse(await text(await file(known.index, dir, url)));
+  if (made.files.works) return made;
+  // An index from before airfields were read. The missing part is looked up once for each edition.
+  const path = join(dir, `works.${made.release}.json`);
+  const works: Index['files']['works'] = await readFile(path, 'utf8').then(JSON.parse, () => null) ?? await filesOf(made.release, 'works', 3).then(async (found) => {
+    await writeFile(`${path}.${randomUUID()}`, '').catch(() => {});
+    await writeFile(path, JSON.stringify(found));
+    return found;
+  }).catch(() => undefined);
+  return { ...made, files: { ...made.files, ...(works && { works }) } };
+}
 
 /** Turn that lines a square up with the streets around a spot, in degrees. */
 export async function streetTurn(at: { lat: number; lon: number; half: number }, dir: string, url = SAVED): Promise<number> {
@@ -94,7 +105,7 @@ export async function streetTurn(at: { lat: number; lon: number; half: number },
   const known = await manifest(dir, url);
   const city = cityFor(known, lat, lon, half);
   if (city) return alongStreets(cut(decode(await text(await file(city.file, dir, url))), lat, lon, half), half);
-  return alongStreets({ roads: await readStreets(await index(known, dir, url), lat, lon, half) }, half);
+  return alongStreets(await readStreets(await index(known, dir, url), lat, lon, half), half);
 }
 
 export async function loadArea(at: { lat: number; lon: number; half: number }, from: { dir: string; url?: string; manifest?: Manifest | null }): Promise<Loaded> {

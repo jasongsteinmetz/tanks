@@ -6,11 +6,16 @@ test -s /etc/tanks/anthropic-api-key || { echo 'There is no API key yet: node to
 if ! test -s /etc/tanks/maker-code; then
   (umask 077; head -c 200 /dev/urandom | base32 | tr -d '=\n' | tr 'A-Z' 'a-z' | head -c 12 > /etc/tanks/maker-code)
 fi
+# The owner's code opens the same page, and can delete maps there.
+if ! test -s /etc/tanks/maker-owner; then
+  (umask 077; head -c 400 /dev/urandom | base32 | tr -d '=\n' | tr 'A-Z' 'a-z' | head -c 24 > /etc/tanks/maker-owner)
+fi
 mkdir -p /etc/systemd/system/tanks.service.d
 cat > /etc/systemd/system/tanks.service.d/maker.conf <<'UNIT'
 [Service]
 LoadCredential=anthropic-api-key:/etc/tanks/anthropic-api-key
 LoadCredential=maker-code:/etc/tanks/maker-code
+LoadCredential=maker-owner:/etc/tanks/maker-owner
 StateDirectory=tanks
 StateDirectoryMode=0700
 # A map takes up to 400 MB for a few seconds, in a program of its own.

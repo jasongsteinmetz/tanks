@@ -89,16 +89,26 @@ export class Sky {
   /** Shows what lies beyond the edge of a map. */
   surround(map: MapId): void {
     this.horizon?.removeFromParent();
-    this.horizon = this.made.get(map) ?? (map === MapId.Village || map === MapId.Rothenburg ? this.hills(Math.max(1, (MAPS[map]!.half * 1.42 + 40) / 470)) : map === MapId.Desert ? this.dunes() : this.skyline(MAPS[map]!));
+    this.horizon = this.made.get(map) ?? (map === MapId.Village || map === MapId.Rothenburg ? this.hills(Math.max(1, (MAPS[map]!.half * 1.42 + 40) / 470)) : map === MapId.Desert ? this.dunes() : this.beyond(MAPS[map]!));
     this.made.set(map, this.horizon);
     this.group.add(this.horizon);
   }
 
+  /** Real places lie among towers, unless they are open ground. */
+  private beyond(plan: Plan): THREE.Mesh {
+    const land = isPlace(plan) ? plan.land() : null;
+    if (!land?.data.banks) return this.skyline(plan);
+    // Behind the corners of the ground, and closer than the sky.
+    const near = Math.min(1150, land.reach * 1.42 + 30);
+    const rows = [near, (near + 1360) / 2, 1360] as const;
+    return land.data.dry ? this.dunes(rows) : this.hills(1, rows);
+  }
+
   /** Wooded hills in three rows. */
-  private hills(scale: number): THREE.Mesh {
+  private hills(scale: number, rows?: readonly [number, number, number]): THREE.Mesh {
     const pos: number[] = [];
     const rng = new Rng(4343);
-    for (const [near, low, high, tree, step] of [[470, 16, 38, 7, 2.6], [660, 34, 74, 7, 4], [960, 60, 128, 8, 6]] as const) {
+    for (const [near, low, high, tree, step] of rows ? [[rows[0], 10, 30, 7, 5], [rows[1], 24, 62, 7, 6], [rows[2], 48, 118, 8, 7]] as const : [[470, 16, 38, 7, 2.6], [660, 34, 74, 7, 4], [960, 60, 128, 8, 6]] as const) {
       const r = near * scale;
       const n = Math.round((Math.PI * 2 * r) / step);
       const shift = rng.range(0, 6);
@@ -129,15 +139,15 @@ export class Sky {
     return mesh;
   }
 
-  /** Low ridges of sand, with the stacks and tanks of a refinery far away. */
-  private dunes(): THREE.Mesh {
+  /** Low ridges of sand, with the stacks and tanks of a refinery far away. Bare and higher ones at given distances. */
+  private dunes(rows?: readonly [number, number, number]): THREE.Mesh {
     const pos: number[] = [];
     const rng = new Rng(4444);
     const quad = (a: number, b: number, r: number, y0: number, ya: number, yb: number): void => {
       const at = (t: number, y: number): [number, number, number] => [Math.sin(t) * r, y, Math.cos(t) * r];
       pos.push(...at(a, y0), ...at(b, y0), ...at(b, yb), ...at(a, y0), ...at(b, yb), ...at(a, ya));
     };
-    for (const [r, low, high] of [[480, 7, 17], [700, 12, 27], [1050, 18, 44]] as const) {
+    for (const [r, low, high] of rows ? [[rows[0], 8, 26], [rows[1], 20, 58], [rows[2], 40, 120]] as const : [[480, 7, 17], [700, 12, 27], [1050, 18, 44]] as const) {
       const n = 220;
       const shift = rng.range(0, 6);
       const top = (i: number): number => {
@@ -145,7 +155,7 @@ export class Sky {
         return low + (high - low) * (0.5 + 0.3 * Math.sin(a * 5 + shift) + 0.2 * Math.abs(Math.sin(a * 11 + shift * 2)));
       };
       for (let i = 0; i < n; i++) quad((i / n) * Math.PI * 2, ((i + 1) / n) * Math.PI * 2, r, -20, top(i), top(i + 1));
-      if (r !== 700) continue;
+      if (r !== 700 || rows) continue;
       for (const middle of [0.9, 3.7]) for (let i = 0; i < 26; i++) {
         const a = middle + rng.range(-0.22, 0.22);
         const tall = rng.chance(0.45);

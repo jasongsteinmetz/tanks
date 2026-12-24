@@ -46,6 +46,16 @@ export async function neighborhood(lat: number, lon: number, dir: string, list: 
   return best ? { name: short(best.s.name), place: `${best.s.name}, ${key}` } : null;
 }
 
+/** The airfield that a point lies on. */
+export function airfieldAt(area: Pick<Area, 'airfield'>): Named | null {
+  const own = area.airfield?.find((s) => s.kind === 'airport' && s.name && s.rings && holds(s.rings[0]!));
+  return own ? { name: short(own.name!), place: own.name! } : null;
+}
+const holds = (o: readonly (readonly [number, number])[]): boolean => o.reduce((is, a, i) => {
+  const b = o[(i + 1) % o.length]!;
+  return a[1] > 0 !== b[1] > 0 && 0 < ((b[0] - a[0]) * -a[1]) / (b[1] - a[1]) + a[0] ? !is : is;
+}, false);
+
 /** The two streets closest to the middle. */
 export function crossing(area: Pick<Area, 'roads'>, city = ''): Named {
   const near = new Map<string, number>();

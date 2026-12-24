@@ -27,7 +27,7 @@ export class PlaceGround extends Ground {
     const land = (world.plan as PlacePlan).land();
     super(world, land.reach * 2);
     this.land = land;
-    const mat = streetMaterial(this.mask(), this.size, s, land.data.snow ? 0.6 : 1);
+    const mat = streetMaterial(this.mask(), this.size, s, land.data.snow ? 0.6 : 1, land.data.dry);
     this.lay(mat);
     this.group.add(this.paint(s), this.kerbs(s));
     for (const mesh of this.decks(mat)) this.group.add(mesh);
@@ -92,6 +92,15 @@ export class PlaceGround extends Ground {
     fill(data.houses.filter((h) => h.tall > 90).map((h) => h.outline), paved, 15);
     fill(data.plazas, paved);
     fill(data.lawns, grass);
+    if (data.airfield) {
+      const { strips, aprons } = data.airfield;
+      fill(aprons, paved);
+      stroke(strips.filter((l) => !l.runway).map((l) => [points(l.at), l.half / 5] as const), road);
+      // Runways end square.
+      c.lineCap = 'butt';
+      stroke(strips.filter((l) => l.runway).map((l) => [points(l.at), l.half / 5] as const), road);
+      c.lineCap = 'round';
+    }
     stroke(data.waters.map((w) => [[...points(w), points(w)[0]!], QUAY * 2 + 1] as const), paved);
     stroke(data.parking.map((p) => [points(p), 17] as const), road);
     stroke(land.lines.map((l) => [l.points, l.half * 2] as const), road);
@@ -166,6 +175,36 @@ export class PlaceGround extends Ground {
           if (this.at(x, z, 0) < 0.6) continue;
           quad([x + dz * 1.4, z - dx * 1.4], [x - dz * 1.4, z + dx * 1.4], 0.29, WHITE);
         }
+      }
+    }
+    const { strips = [] } = land.data.airfield ?? {};
+    const runways = strips.filter((l) => l.runway).map((l) => ({ line: points(l.at), half: l.half / 10 }));
+    const onRunway = ([x, z]: P): boolean => runways.some((r) => r.line.some((p, i) => {
+      if (!i) return false;
+      const [[ax, az], [bx, bz]] = [r.line[i - 1]!, p];
+      const t = Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2 || 1)));
+      return Math.hypot(ax + (bx - ax) * t - x, az + (bz - az) * t - z) < r.half + 1;
+    }));
+    for (const l of strips) {
+      const line = points(l.at);
+      const half = l.half / 10;
+      const beside = (i: number, off: number): P => {
+        const [dx, dz] = along(line, i);
+        return [line[i]![0] + dz * off, line[i]![1] - dx * off];
+      };
+      for (let i = 1; i < line.length; i++) {
+        if (Math.max(Math.abs(line[i]![0]), Math.abs(line[i]![1])) > reach) continue;
+        if (!l.runway) {
+          if (!onRunway(line[i]!) && !onRunway(line[i - 1]!)) quad(beside(i - 1, 0), beside(i, 0), 0.09, YELLOW);
+          continue;
+        }
+        for (const k of [-1, 1]) quad(beside(i - 1, k * (half - 1.4)), beside(i, k * (half - 1.4)), 0.45, WHITE);
+        if (i % 8 < 5) quad(beside(i - 1, 0), beside(i, 0), 0.45, WHITE);
+      }
+      // Bars at the ends that lie on the map.
+      if (l.runway) for (const i of [1, line.length - 2]) {
+        if (!line[i + 4 * (i === 1 ? 1 : -1)] || Math.max(Math.abs(line[i]![0]), Math.abs(line[i]![1])) > world.half) continue;
+        for (let k = -5; k <= 5; k++) if (k) quad(beside(i, k * 3.4), beside(i + (i === 1 ? 4 : -4), k * 3.4), 0.9, WHITE);
       }
     }
     const g = new THREE.BufferGeometry();

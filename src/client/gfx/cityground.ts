@@ -9,8 +9,8 @@ import { snowed } from './cover.ts';
 import { rainRipples, triSample, type Vec2 } from './ground.ts';
 import type { Surfaces } from './textures.ts';
 
-/** Streets, paving and earth, as a picture of `size` metres says. `lush` is grass that somebody looks after. */
-export function streetMaterial(maskTex: THREE.DataTexture, size: number, s: Surfaces, lush = 0): THREE.MeshStandardNodeMaterial {
+/** Streets, paving and earth, as a picture of `size` metres says. `lush` is grass that somebody looks after, and `dry` a desert. */
+export function streetMaterial(maskTex: THREE.DataTexture, size: number, s: Surfaces, lush = 0, dry = false): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial();
   const wp = positionWorld.xz;
   const broad = texture(s.noise, wp.mul(1 / 46));
@@ -28,7 +28,7 @@ export function streetMaterial(maskTex: THREE.DataTexture, size: number, s: Surf
   const tone = fract(sin(floor(wp.div(1.6)).dot(vec2(12.98, 78.23))).mul(43758.54));
   const concrete = vec3(0.105, 0.1, 0.092).mul(broad.r.mul(0.5).add(0.6)).mul(tone.mul(0.22).add(0.86)).mul(seam.mul(0.5).add(0.5)).mul(float(1).sub(mid.b.mul(0.3)));
   const grass = smoothstep(0.42, 0.6, mid.r.add(fine.g.mul(0.25)).sub(0.1));
-  const soil = mix(mix(vec3(0.045, 0.034, 0.023), vec3(0.07, 0.066, 0.034), lush), mix(vec3(0.028, 0.036, 0.015), vec3(0.042, 0.066, 0.02), lush), grass).mul(fine.g.mul(0.7).add(0.6));
+  const soil = dry ? mix(vec3(0.19, 0.145, 0.098), vec3(0.15, 0.119, 0.083), broad.g.mul(0.6).add(grass.mul(0.4))).mul(fine.g.mul(0.4).add(0.76)) : mix(mix(vec3(0.045, 0.034, 0.023), vec3(0.07, 0.066, 0.034), lush), mix(vec3(0.028, 0.036, 0.015), vec3(0.042, 0.066, 0.02), lush), grass).mul(fine.g.mul(0.7).add(0.6));
   const debris = vec3(0.085, 0.078, 0.07).mul(fine.b.mul(-0.5).add(1)).mul(fine.g.mul(0.9).add(0.45));
   let color: THREE.Node<'vec3'> = mix(mix(soil, concrete, paved), asphalt, road);
   color = mix(color, debris, rubble);

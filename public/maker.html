@@ -21,13 +21,14 @@
   ol { list-style: none; padding: 0; margin: 0 0 18px; } li { padding: 5px 0; color: var(--dim); } li.on { color: var(--ink); } li.on::before { content: '▸ '; color: var(--hot); } li.ok::before { content: '✓ '; }
   table { border-collapse: collapse; width: 100%; font-size: 14px; } td, th { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); vertical-align: top; } .wide { overflow-x: auto; }
   #pick { position: relative; height: min(62vh, 480px); overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: #aad3df; touch-action: none; cursor: crosshair; user-select: none; }
-  #pick.drag { cursor: grabbing; } #tiles img { position: absolute; width: 256px; height: 256px; max-width: none; pointer-events: none; }
+  #pick.drag, #pick.drag * { cursor: grabbing; } #tiles img { position: absolute; width: 256px; height: 256px; max-width: none; pointer-events: none; }
   .saved { position: absolute; border: 2px solid rgba(20, 96, 60, .75); background: rgba(40, 160, 100, .04); pointer-events: none; }
-  #spot { position: absolute; border: 3px solid #c2410c; background: rgba(240, 163, 58, .22); pointer-events: none; }
+  #spot { position: absolute; border: 3px solid #c2410c; background: rgba(240, 163, 58, .22); pointer-events: none; } #spot i { position: absolute; width: 16px; height: 16px; margin: -9.5px; background: #fff; border: 3px solid #c2410c; border-radius: 4px; }
+  #pick.move { cursor: move; } #pick.ns { cursor: ns-resize; } #pick.ew { cursor: ew-resize; } #pick.nesw { cursor: nesw-resize; } #pick.nwse { cursor: nwse-resize; }
   #spot::after { content: ''; position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: #c2410c; box-shadow: 0 0 0 2px #fff; }
   #knob { position: absolute; left: 50%; top: -46px; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; background: #c2410c; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); pointer-events: auto; cursor: grab; touch-action: none; }
   #knob::before { content: ''; position: absolute; left: 50%; top: 31px; width: 3px; height: 15px; margin-left: -1.5px; background: #c2410c; } #knob::after { content: '↻'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 19px; line-height: 1; color: #fff; }
-  .turn { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 12px 0 0; } .turn input { flex: 1 1 160px; padding: 0; accent-color: var(--hot); } .turn output { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; } button.plain { background: #2a2d33; color: var(--ink); font-weight: 500; padding: 9px 14px; font-size: 15px; }
+  .turn { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 12px 0 0; } .turn input { flex: 1 1 160px; padding: 0; accent-color: var(--hot); } .turn output { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; } button.plain { background: #2a2d33; color: var(--ink); font-weight: 500; padding: 9px 14px; font-size: 15px; } button.bad { background: #b3412c; color: #fff; }
   .combo { position: relative; margin-bottom: 12px; max-width: 420px; } .combo input { width: 100%; padding: 11px 14px; }
   #towns { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; max-height: 330px; overflow-y: auto; background: #212328; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
   #towns li { padding: 9px 12px; border-radius: 6px; color: var(--ink); cursor: pointer; } #towns li::before { content: none; } #towns li span { color: var(--dim); } #towns li[aria-selected=true], #towns li:hover { background: #33363d; } #towns li.none { cursor: default; background: none; color: var(--dim); }
@@ -37,7 +38,7 @@
   #panel.busy, #panel.found { border-left-color: var(--hot); } #panel.ready { border-left-color: #5fbf7a; } #panel.wrong { border-left-color: #e0644a; }
   #said { flex: 1 1 280px; } #said p { margin: 0; } #said strong { font-size: 20px; } #said .ideas { margin-top: 10px; } #said .ideas button { margin-bottom: 4px; } #said ol { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 4px 0 0; font-size: 15px; } #said li { padding: 2px 0; } #said a:not(.go) { color: var(--hot); }
   .spin { display: inline-block; width: 17px; height: 17px; margin-right: 10px; vertical-align: -2px; border: 3px solid var(--line); border-top-color: var(--hot); border-radius: 50%; animation: spin .9s linear infinite; } @keyframes spin { to { transform: rotate(1turn); } } @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 4s; } }
-  .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 12px 0 26px; } .bar select { margin: 0; } .bar p { flex: 1 1 240px; margin: 0; font-size: 15px; }
+  .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 12px 0 26px; } .bar select { margin: 0; } .bar input { flex: none; width: 150px; padding: 0; vertical-align: middle; accent-color: var(--hot); } .bar output { min-width: 5em; font-variant-numeric: tabular-nums; } .bar p { flex: 1 1 240px; margin: 0; font-size: 15px; }
   h2 { font-size: 21px; margin: 0 0 10px; } select { padding: 10px 12px; font: inherit; font-size: 15px; color: inherit; background: #212328; border: 1px solid var(--line); border-radius: 8px; max-width: 100%; margin-bottom: 12px; }
   details { margin-top: 50px; } summary { cursor: pointer; color: var(--dim); }
 </style>
@@ -52,12 +53,12 @@
     <div id="panel"><div id="said" aria-live="polite"></div><button id="here" type="button" hidden>Make a map here</button></div>
     <div class="combo"><input id="city" role="combobox" autocomplete="off" spellcheck="false" aria-label="Go to a city" aria-expanded="false" aria-autocomplete="list" aria-controls="towns" placeholder="Go to a city…"><ul id="towns" role="listbox" aria-label="Cities" hidden></ul></div>
     <div id="pick" tabindex="0" role="application" aria-label="Map. Arrow keys move, plus and minus zoom, Enter picks the middle.">
-      <div id="tiles"></div><div id="marks"></div><div id="spot" hidden><div id="knob" title="Drag to turn the map"></div></div>
+      <div id="tiles"></div><div id="marks"></div><div id="spot" hidden><i style="left:0;top:0"></i><i style="left:100%;top:0"></i><i style="left:0;top:100%"></i><i style="left:100%;top:100%"></i><div id="knob" title="Drag to turn the map"></div></div>
       <div id="zoom"><button type="button" id="in" aria-label="Zoom in">+</button><button type="button" id="less" aria-label="Zoom out">−</button></div>
       <div id="credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Report a map issue</a></div>
     </div>
     <div class="turn" id="turning" hidden><label for="turn">Turn</label><input id="turn" type="range" min="-45" max="45" step="0.5" value="0"><output id="deg" for="turn"></output><button type="button" class="plain" id="align">Line up with the streets</button></div>
-    <div class="bar"><p id="hint" class="dim"></p><label>Size of the map <select id="wide"></select></label></div>
+    <div class="bar"><p id="hint" class="dim"></p><label>Size of the map <input id="wide" type="range" step="10"></label><output id="metres" for="wide"></output></div>
   </section>
   <div id="out"></div>
   <details id="log" hidden><summary>Record of all maps</summary><div id="record" class="wide"></div></details>
@@ -92,7 +93,7 @@ const still = () => found1 && spot && metresTo([found1.lat, found1.lon]) <= 450;
 /** The box when nothing runs: what to do, or what was picked. */
 function tell() {
   if (busy) return;
-  const nodes = !spot ? [line('Type a place above, or click the map.', 'Then look at the square before you make it.')] : [line(still() ? found1.place : $('city').value && picked && metresTo(picked) <= 450 ? $('city').value : 'The spot you picked'), el('p', 'Is the orange square in the right place? Click the map to move it, or drag its round handle to turn it.', 'dim')];
+  const nodes = !spot ? [line('Type a place above, or click the map.', 'Then look at the square before you make it.')] : [line(still() ? found1.place : $('city').value && picked && metresTo(picked) <= 450 ? $('city').value : 'The spot you picked'), el('p', 'Is the orange square in the right place? Drag the square to move it, its edges or corners to resize it, and its round handle to turn it.', 'dim')];
   if (ready) { const p = el('p'); const go = el('a', `Play ${ready.name}`); go.href = ready.href; p.append('Ready before: ', go); nodes.push(p); }
   say(spot ? 'found' : '', ...nodes);
 }
@@ -155,16 +156,29 @@ async function marks(id) {
   }
 }
 $('log').ontoggle = () => $('log').open && record();
+/** Asks once more in the same place, and then deletes the map. The server checks the owner's code itself. */
+function remover(e) {
+  const td = el('td'); const ask = el('button', 'Delete', 'plain'); ask.type = 'button';
+  ask.onclick = () => {
+    const yes = el('button', 'Delete it', 'plain bad'); const no = el('button', 'Keep it', 'plain'); yes.type = no.type = 'button';
+    td.replaceChildren(el('p', `Delete ${e.place}? Its link stops working.`), yes, ' ', no); no.focus();
+    no.onclick = () => { td.replaceChildren(ask); ask.focus(); };
+    yes.onclick = async () => { yes.disabled = no.disabled = true; try { await call({ t: 'delete', id: e.id }); if (ready?.href.endsWith(`=${e.id}`)) { ready = null; tell(); } await record(); } catch (x) { td.replaceChildren(el('p', x.message), ask); } };
+  };
+  td.append(ask); return td;
+}
 async function record() {
   const s = await call({ t: 'record' }); const table = el('table'); const row = (cells, tag = 'td') => { const tr = el('tr'); tr.append(...cells.map((c) => (c instanceof Node ? c : el(tag, c)))); table.append(tr); };
-  row(['Request', 'Result', 'Seconds', 'Cost', 'Notes'], 'th');
-  for (const e of s.last) { let what = el('td', { place: 'Failed', no_map: 'No good battle', too_broad: 'Too broad', outside_us: 'Outside the US', unknown: 'Not recognized', error: 'Error' }[e.verdict]); if (e.ok) { what = el('td'); const a = el('a', e.place); a.href = `./?made=${e.id}`; a.style.color = 'inherit'; what.append(a); } row([e.text, what, e.seconds.toFixed(1), `$${e.usd.toFixed(3)}`, e.notes ?? '']); }
+  row(['Request', 'Result', ...(s.owner ? [''] : []), 'Seconds', 'Cost', 'Notes'], 'th');
+  for (const e of s.last) { let what = el('td', { place: 'Failed', no_map: 'No good battle', too_broad: 'Too broad', outside_us: 'Outside the US', unknown: 'Not recognized', error: 'Error' }[e.verdict]); if (e.gone) what = el('td', `${e.place} (deleted)`); else if (e.ok) { what = el('td'); const a = el('a', e.place); a.href = `./?made=${e.id}`; a.style.color = 'inherit'; what.append(a); } row([e.text, what, ...(s.owner ? [e.ok && !e.gone ? remover(e) : ''] : []), e.seconds.toFixed(1), `$${e.usd.toFixed(3)}`, e.notes ?? '']); }
   $('record').replaceChildren(el('p', `${s.made} of ${s.tried} maps worked, ${s.inTime} within 60 seconds. ${s.turnedDown} requests were turned down. Typical time ${s.middle.toFixed(0)} s, slowest ${s.slowest.toFixed(0)} s. AI cost $${s.usd.toFixed(2)} in all${s.made ? `, $${(s.usd / s.made).toFixed(3)} for each map that worked` : ''}.`), ...(s.landmarks?.names.length ? [el('p', `${s.landmarks.names.length} landmarks modeled for $${s.landmarks.usd.toFixed(2)}: ${s.landmarks.names.join(', ')}.`)] : []), table);
 }
 // ---- the map to pick from ----
 // The free map pictures of OpenStreetMap, for light use only. A paid service needs a provider of its own.
 const TILES = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
-const CLOSE = 13; const wide = () => Number($('wide').value) || 570;
+const CLOSE = 13; /** Half the side of the square in metres. */
+let size = 570; const wide = () => size;
+const fit = (half) => Math.min(saved?.halves.at(-1) ?? 570, Math.max(saved?.least ?? 300, Math.round(half / 5) * 5));
 const pick = $('pick');
 let z = 4; let mid = [0, 0]; let spot = null; let saved = null; let busy = false; let picked = null;
 // Turn of the square in degrees, whether somebody set it by hand, and how the streets run: null until that is known.
@@ -180,7 +194,7 @@ async function openMap() {
   if (!saved) {
     mid = toMap(39, -96); draw();
     saved = await call({ t: 'cities' });
-    for (const h of saved.halves) { const o = el('option', `${(h * 2).toLocaleString('en-US')} m wide`); o.value = h; o.selected = h === saved.usual; $('wide').append(o); }
+    Object.assign($('wide'), { min: saved.least * 2, max: saved.halves.at(-1) * 2 }); size = saved.usual;
     void call({ t: 'world' }).then(({ towns: list }) => {
       const land = new Intl.DisplayNames(['en'], { type: 'region' });
       const country = (c) => { if (c.startsWith('US-')) return c.slice(3); try { const n = land.of(c); return n === c ? '' : n; } catch { return ''; } };
@@ -205,6 +219,7 @@ function draw() {
   }
   for (const [key, img] of shown) if (!keep.has(key)) { img.remove(); shown.delete(key); }
   $('marks').replaceChildren(...(saved?.cities ?? []).map(([, lat, lon]) => square(el('div', '', 'saved'), lat, lon, saved.half)).filter((m) => parseFloat(m.style.left) < w && parseFloat(m.style.top) < h && parseFloat(m.style.left) + parseFloat(m.style.width) > 0 && parseFloat(m.style.top) + parseFloat(m.style.height) > 0));
+  $('wide').value = size * 2; $('metres').textContent = `${(size * 2).toLocaleString('en-US')} m`;
   $('spot').hidden = $('turning').hidden = !spot; if (spot) { square($('spot'), ...spot, wide()); $('spot').style.transform = `rotate(${turn}deg)`; }
   const t = quarter(turn); $('turn').value = t; $('deg').textContent = `${Math.round(t)}°`; $('align').disabled = !spot || asking || (!byHand && streets !== null);
   $('hint').textContent = !spot ? 'Click the map to choose the middle of the battle. Places in the green squares are saved already.' : `${asking && !byHand ? 'Looking which way the streets run…' : byHand ? 'The orange square is your map.' : streets === null ? 'The orange square is your map. It lines up with the streets when it is made.' : streets ? 'The orange square is your map, lined up with the streets. Drag the round handle to turn it.' : 'The orange square is your map. The streets here run in all directions. Drag the round handle to turn it.'}${near(...spot) ? '' : ' Its data is fetched first, which takes a little longer.'}`;
@@ -221,6 +236,8 @@ function choose(x, y) {
   draw();
 }
 function place(at) { spot = at; byHand = false; streets = null; void align(); }
+/** After a drag. A turn that somebody set by hand stays. */
+function settle() { if (Math.hypot(...grab.from) || size !== grab.size) { streets = null; void align(); } tell(); draw(); }
 // Asks which way the streets run. A click while it still asks is asked right after.
 async function align() {
   if (asking || !spot) return;
@@ -233,20 +250,47 @@ async function align() {
   asking = false; asked = ''; draw();
 }
 function steer(to) { turn = streets !== null && Math.abs(quarter(to - streets)) < 2 ? to - quarter(to - streets) : to; byHand = true; draw(); }
+/** What is under a point: 'move' inside the square, or the side or corner to pull as [x, y] in the square's own directions. */
+function under([x, y]) {
+  if (!spot || busy) return null;
+  const [a, b] = local([x, y]); const r = part(spot[0], size) * span();
+  // Edges are easy to hit from outside, and leave room inside to move a small square.
+  const [out, into] = [14, Math.min(12, r / 3)]; if (r < 8 || Math.max(Math.abs(a), Math.abs(b)) > r + out) return null;
+  const side = (v) => (Math.abs(v) > r - into ? Math.sign(v) : 0); const pull = [side(a), side(b)];
+  if (!pull[0] && !pull[1]) return 'move';
+  // Close to a corner, both sides count.
+  const near = (v) => (Math.abs(v) > r - into * 2 ? Math.sign(v) : 0); return [near(a), near(b)];
+}
+/** Pixels from the middle of the square, turned with it. */
+function local([x, y]) { const [a, b] = toMap(...spot); const [dx, dy] = [x - (a - mid[0]) * span() - pick.clientWidth / 2, y - (b - mid[1]) * span() - pick.clientHeight / 2]; const [s, c] = [Math.sin(turn * Math.PI / 180), Math.cos(turn * Math.PI / 180)]; return [dx * c + dy * s, dy * c - dx * s]; }
+const WAYS = ['ns', 'nesw', 'ew', 'nwse'];
+function point(what) { pick.classList.remove('move', ...WAYS); if (what === 'move') pick.classList.add('move'); else if (what) pick.classList.add(WAYS[((Math.round((Math.atan2(what[0], -what[1]) * 180 / Math.PI + turn) / 45) % 4) + 4) % 4]); }
+/** Held part of the square, how it was at the start, and how far it has moved since. */
+let grab = null;
+function pull(now) {
+  const [dx, dy] = [now[0] - grab.at[0], now[1] - grab.at[1]]; const [x, y] = toMap(...grab.spot);
+  if (grab.what === 'move') { grab.from = [dx, dy]; spot = toEarth([x + dx / span(), y + dy / span()]); draw(); return; }
+  // The opposite side or corner stays where it is.
+  const [s, c] = [Math.sin(turn * Math.PI / 180), Math.cos(turn * Math.PI / 180)]; const [a, b] = [dx * c + dy * s, dy * c - dx * s]; const [px, py] = grab.what;
+  const metre = part(grab.spot[0], 1) * span(); const more = (px && py ? (a * px + b * py) / 2 : a * px + b * py) / metre;
+  size = fit(grab.size + more / 2); const by = (size - grab.size) * metre; const [mx, my] = [px * by, py * by];
+  spot = toEarth([x + (mx * c - my * s) / span(), y + (mx * s + my * c) / span()]); draw();
+}
 const fingers = new Map(); let moved = 0; let apart = 0; let rolled = 0;
 const inside = (e) => { const b = pick.getBoundingClientRect(); return [e.clientX - b.left - pick.clientLeft, e.clientY - b.top - pick.clientTop]; };
-pick.onpointerdown = (e) => { if (e.target.closest('#zoom, #credit, #knob') || e.button) return; pick.setPointerCapture(e.pointerId); if (!fingers.size) moved = 0; fingers.set(e.pointerId, inside(e)); apart = 0; };
+pick.onpointerdown = (e) => { if (e.target.closest('#zoom, #credit, #knob') || e.button) return; pick.setPointerCapture(e.pointerId); if (!fingers.size) moved = 0; fingers.set(e.pointerId, inside(e)); apart = 0; const what = fingers.size === 1 ? under(inside(e)) : null; if (grab && fingers.size > 1) { [spot, size] = [grab.spot, grab.size]; draw(); } grab = what && { what, at: inside(e), spot, size, from: [0, 0] }; if (grab) point(what); };
 pick.onpointermove = (e) => {
-  const was = fingers.get(e.pointerId); if (!was) return; const now = inside(e); fingers.set(e.pointerId, now);
+  const was = fingers.get(e.pointerId); if (!was) { point(e.target.closest('#zoom, #credit, #knob') ? null : under(inside(e))); return; } const now = inside(e); fingers.set(e.pointerId, now);
   if (fingers.size === 2) {
     const [a, b] = [...fingers.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]); moved = 99; apart ||= d;
     if (d > apart * 1.5 || d < apart / 1.5) { zoom(d > apart ? 1 : -1, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); apart = d; }
     return;
   }
   moved += Math.hypot(now[0] - was[0], now[1] - was[1]); if (moved < 5) return;
+  if (grab) return pull(now);
   pick.classList.add('drag'); mid = [mid[0] - (now[0] - was[0]) / span(), mid[1] - (now[1] - was[1]) / span()]; draw();
 };
-pick.onpointerup = pick.onpointercancel = (e) => { if (!fingers.delete(e.pointerId)) return; pick.classList.remove('drag'); if (e.type === 'pointerup' && !fingers.size && moved < 5) choose(...inside(e)); };
+pick.onpointerup = pick.onpointercancel = (e) => { if (!fingers.delete(e.pointerId)) return; pick.classList.remove('drag'); if (grab && moved >= 5) settle(); else if (e.type === 'pointerup' && !fingers.size && moved < 5) choose(...inside(e)); grab = null; };
 pick.addEventListener('wheel', (e) => { e.preventDefault(); rolled += e.deltaMode ? e.deltaY * 40 : e.deltaY; if (Math.abs(rolled) < 60) return; zoom(rolled < 0 ? 1 : -1, ...inside(e)); rolled = 0; }, { passive: false });
 pick.onkeydown = (e) => {
   if (e.target !== pick) return; const step = 90 / span(); const way = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
@@ -258,7 +302,8 @@ $('knob').onpointerdown = (e) => { $('knob').setPointerCapture(e.pointerId); e.p
 $('knob').onpointermove = (e) => { if (!$('knob').hasPointerCapture(e.pointerId)) return; const [x, y] = inside(e); const [a, b] = toMap(...spot); steer(Math.atan2(x - (a - mid[0]) * span() - pick.clientWidth / 2, (b - mid[1]) * span() + pick.clientHeight / 2 - y) * 180 / Math.PI); };
 $('turn').oninput = () => steer(Number($('turn').value));
 $('align').onclick = () => { byHand = false; if (streets !== null) { turn = streets; draw(); } else void align(); };
-$('wide').onchange = () => { if (!spot) return draw(); streets = null; void align(); };
+function resized() { draw(); if (!spot) return; streets = null; void align(); }
+$('wide').oninput = () => { size = fit($('wide').value / 2); draw(); }; $('wide').onchange = resized;
 // ---- the list of cities ----
 let towns = []; let found = []; let on = 0;
 const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

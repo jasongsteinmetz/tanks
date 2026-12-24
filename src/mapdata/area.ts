@@ -43,6 +43,14 @@ export interface Ground {
   rings: Rings;
 }
 
+/** A runway, taxiway or parking area of an airfield, or the whole of it. */
+export interface Strip {
+  kind: 'runway' | 'taxiway' | 'apron' | 'airport';
+  name?: string;
+  line?: Point[];
+  rings?: Rings;
+}
+
 export interface Terrain {
   /** Metres between samples. */
   step: number;
@@ -69,6 +77,8 @@ export interface Area {
   water: Water[];
   ground: Ground[];
   trees: Point[];
+  /** Missing where there is none, and in files from before airfields were read. */
+  airfield?: Strip[];
   /** Missing where there is no survey. */
   terrain: Terrain | null;
 }
@@ -168,11 +178,13 @@ const LANES = /^(service|footway|path|steps|cycleway|track|pedestrian|bridleway|
  * Turn that lines a square up with most of the streets in it, in degrees. Zero where they run in all
  * directions, as in old towns.
  */
-export function alongStreets(area: Pick<Area, 'roads'>, half: number): number {
+export function alongStreets(area: Pick<Area, 'roads' | 'airfield'>, half: number): number {
   const bins = new Float64Array(90);
   const parts: [deg: number, len: number][] = [];
   let all = 0;
-  for (const r of area.roads) {
+  // An airfield is laid out along its runways.
+  const strips = (area.airfield ?? []).flatMap((s) => (s.line && s.kind === 'runway' ? Array<Way>(6).fill({ kind: 'runway', points: s.line }) : []));
+  for (const r of [...area.roads, ...strips]) {
     if (LANES.test(r.kind) || r.use === 'link') continue;
     for (let i = 1; i < r.points.length; i++) {
       const [[ax, az], [bx, bz]] = [r.points[i - 1]!, r.points[i]!];
@@ -237,6 +249,7 @@ export function cut(area: Area, lat: number, lon: number, half: number, turn = 0
     rails: ways(area.rails),
     water: area.water.flatMap((w) => (w.rings ? cover(w) : clipLine(move(w.line!), half).map((line) => ({ ...w, line })))),
     ground: area.ground.flatMap(cover),
+    ...(area.airfield && { airfield: area.airfield.flatMap((s): Strip[] => (s.rings ? cover(s) : clipLine(move(s.line!), half).map((line) => ({ ...s, line })))) }),
     trees: move(area.trees).filter((p) => Math.abs(p[0]) <= half && Math.abs(p[1]) <= half),
     terrain,
   };

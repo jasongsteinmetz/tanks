@@ -55,6 +55,7 @@ export class Landmarks {
   private line: Site[] = [];
   private readonly seen = new Map<string, Progress>();
   private busy = false;
+  private readonly gone = new Set<string>();
 
   constructor(opt: LandmarkOptions) {
     this.opt = opt;
@@ -74,6 +75,14 @@ export class Landmarks {
     this.line.push(site);
     this.keep();
     void this.next();
+  }
+
+  /** The map was deleted, so it needs no landmarks. Those that are finished stay in the library. */
+  forget(id: string): void {
+    this.gone.add(id);
+    // The first in line is being worked on, and ends by itself.
+    this.line = this.line.filter((s, i) => s.id !== id || (i === 0 && this.busy));
+    this.keep();
   }
 
   progress(id: string): Progress | undefined {
@@ -128,6 +137,7 @@ export class Landmarks {
     p.ready = found.best.filter((n) => !found.missing.some((m) => m.c.name === n));
     this.opt.log?.(`landmarks: ${place}: ${found.best.join(', ') || 'none'}; ${found.missing.length} to model`);
     for (const wanted of found.missing) {
+      if (this.gone.has(site.id)) return true;
       if (await this.library.spent() + ONE > this.opt.monthly) {
         this.opt.log?.(`landmarks: the $${this.opt.monthly} for 30 days are nearly used up`);
         return false;
@@ -136,7 +146,7 @@ export class Landmarks {
       p.now = wanted.c.name;
       const r = await this.model(wanted);
       this.opt.log?.(`landmarks: ${wanted.c.name} ${r.ok ? 'modelled' : 'failed'} in ${r.seconds} s for $${r.usd.toFixed(2)}, ${r.notes}`);
-      if (r.ok && await this.opt.again(site)) p.ready.push(wanted.c.name);
+      if (r.ok && !this.gone.has(site.id) && await this.opt.again(site)) p.ready.push(wanted.c.name);
       if (r.broke) return false;
     }
     return true;

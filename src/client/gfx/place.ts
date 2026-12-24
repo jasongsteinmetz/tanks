@@ -204,6 +204,7 @@ export class Place extends City {
   protected override weeds(): void {
     const { world } = this;
     const { data } = landOf(world);
+    if (data.dry) return;
     const r = new Rng(hashInt(world.seed, 31));
     this.grass(r, (put) => {
       const n = Math.min(26000, world.half * world.half * 0.16);

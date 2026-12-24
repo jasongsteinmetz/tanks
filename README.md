@@ -124,7 +124,7 @@ Lobbies and matches live in memory only. There is no database and there are no a
 | `node tools/sheets.mjs` | Measures the template pictures again. Needed after changing one |
 | `node tools/key.mjs` | Asks for the Claude API key without showing it and saves it on the server. `--check` says if one is there, `--remove` deletes it |
 | `node tools/own-maps.mjs` | Runs the game and the map maker on this computer and opens the page. Pick a spot and a width there, up to 1,612 m |
-| `node tools/maker.mjs` | Shows the address of the private page that makes maps of real places. `--on` and `--off` switch it, after a deploy |
+| `node tools/maker.mjs` | Shows the address of the private page that makes maps of real places. `--owner` shows the owner's own address, where maps can also be deleted: never share that one. `--on` and `--off` switch it, after a deploy |
 | `node tools/map.mjs` | Draws the plan of a map. Its first lines list the options |
 | `node tools/solo.mjs` | Single player from start to victory, defeat and restart, without a server |
 | `node tools/play.mjs name "gl&q=1" "solo; scene firefight; frames 2; shot a"` | Plays steps and saves pictures in `shots/`. `map=village` in the query picks the map |

@@ -5,7 +5,7 @@
 import type { MapId } from './config.ts';
 import type { PlaceName, Plan, Views } from './layout.ts';
 import { heading, LotLayout, snap } from './lots.ts';
-import { clamp, hashInt, lerp } from './math.ts';
+import { clamp, hashInt, lerp, smoothstep } from './math.ts';
 import type { Model } from './shapes.ts';
 import { climate, Time, Weather } from './sky.ts';
 import { type Building, Kind, type Path, type Solid, type Spot, Style } from './things.ts';
@@ -64,6 +64,12 @@ export interface MarkData {
   foot?: readonly Flat[];
 }
 
+/** Paving of an airfield. Runways and taxiways have a middle line and half a width in decimetres. */
+export interface AirfieldData {
+  strips: readonly { half: number; at: Flat; runway?: 1 }[];
+  aprons: readonly Flat[];
+}
+
 export interface PlaceData {
   key: string;
   name: string;
@@ -90,6 +96,15 @@ export interface PlaceData {
   /** Lanes of car parks. */
   parking: readonly Flat[];
   lawns: readonly Flat[];
+  airfield?: AirfieldData;
+  /** Banks of earth on open ground: ends, half width and height in decimetres. */
+  banks?: readonly Flat[];
+  /** Containers and trucks on open ground: kind, place in decimetres and angle in 1/1024. */
+  stores?: readonly Flat[];
+  /** The ground is sand and stone. */
+  dry?: true;
+  /** Distances at which tanks like to fight here, where they differ from those in a town. */
+  fight?: readonly [near: number, far: number];
   plazas: readonly Flat[];
   crossings: readonly Flat[];
   tracks: readonly Flat[];
@@ -206,7 +221,12 @@ export class Land {
         height[j * side + i] = data.waters.length ? Math.max(h, shore) : h;
       }
     }
+    for (const [ax, az, bx, bz, wide, top] of (data.banks ?? []).map((b) => b.map((v) => v / 10))) {
+      this.along([[ax!, az!], [bx!, bz!]], wide!, (o, d) => (height[o]! += top! * (1 - smoothstep(wide! * 0.2, wide!, d))));
+    }
     for (const l of this.lines) this.along(l.points, l.half, (o) => (flags[o]! |= Street));
+    for (const s of data.airfield?.strips ?? []) this.along(points(s.at), s.half / 10, (o) => (flags[o]! |= Street));
+    for (const a of data.airfield?.aprons ?? []) fillRing(points(a), reach, CELL, (i, j) => (flags[j * side + i]! |= Street));
     for (const w of data.waters) {
       const ring = points(w);
       fillRing(ring, reach, CELL, (i, j) => (flags[j * side + i]! |= Bed));
@@ -312,6 +332,7 @@ class PlaceLayout extends LotLayout {
     }
     this.streets();
     this.parking();
+    this.stores();
     this.greens();
     this.sites();
   }
@@ -458,6 +479,15 @@ class PlaceLayout extends LotLayout {
     }
   }
 
+  private stores(): void {
+    for (const [kind, x, z, yaw] of this.land.data.stores ?? []) {
+      const p = [x! / 10, z! / 10] as const;
+      if (!this.free(...p, 1.2)) continue;
+      if (kind === Kind.Container) this.loose(Kind.Container, ...p, 1.22, 3.03, 2.6, yaw! / 1024);
+      else this.loose(Kind.Tanker, ...p, 1.3, 5, 3.1, yaw! / 1024);
+    }
+  }
+
   private tree(x: number, z: number, room: number): void {
     const r = this.rng;
     if (!this.free(x, z, room)) return;
@@ -497,7 +527,7 @@ export function placePlan(id: MapId, data: PlaceData): PlacePlan {
     ...(data.turn && { turn: (data.turn * Math.PI) / 180 }),
     sky: { time: Time.Day, weather: Weather.Clear },
     weathers: climate({ snow: data.snow }),
-    fight: [80, 200],
+    fight: data.fight ?? [80, 200],
     source: data.source,
     names: data.names.map((n): PlaceName => ({ text: n.text, points: points(n.at) })),
     key: data.key,

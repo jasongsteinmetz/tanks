@@ -79,7 +79,7 @@ async function run(): Promise<Partial<Result>> {
     return { ...known, name: m.data.name, place: m.data.place, ok: true, verdict, notes: [`${m.from} data`, m.turn && `turned ${m.turn}°`, m.moved && `moved ${m.moved} m`, `bots: ${t.hits} hits, ${t.kills} destroyed, ${Math.round(t.still * 100)} % still`, ...m.problems].filter(Boolean).join('; ') };
   } catch (e) {
     if (!(e instanceof Sparse)) throw Object.assign(e as Error, { known });
-    return { ...known, verdict: 'no_map', reply: at ? 'There are not enough connected streets here for a good battle. Pick a spot close by with more of them.' : `A good battle does not fit into ${place}. Try a spot with more streets close by.`, ideas: [], notes: e.message };
+    return { ...known, verdict: 'no_map', reply: at ? 'Tanks cannot drive and meet here well enough for a good battle. Pick a spot with more dry ground.' : `A good battle does not fit into ${place}. Try a spot close by with more dry ground.`, ideas: [], notes: e.message };
   }
 }
 

@@ -7,6 +7,8 @@ import { gzipSync } from 'node:zlib';
 import { alongStreets, type Area, bounds, clipLine, clipRing, cut, decode, encode, heightAt, placeAt, type Point, projector, quarter } from '../src/mapdata/area.ts';
 import cities from '../src/mapdata/cities.json' with { type: 'json' };
 import { assemble, buildingTags, pieces, type Row, retry, spotsOf } from '../src/mapdata/overture.ts';
+import { makePlace } from '../src/mapdata/make.ts';
+import { fillRing, Land, points } from '../src/shared/place.ts';
 import { cityFor, loadArea, type Manifest } from '../src/mapdata/store.ts';
 import { bare, sheetName, tileName } from '../src/mapdata/terrain.ts';
 
@@ -92,9 +94,15 @@ test('rows of the source become buildings, streets and water', () => {
     segments: [{ bbox: BOX, geometry: { type: 'LineString', coordinates: [near(-200, 0), near(200, 0)] }, subtype: 'road', class: 'residential' }, { bbox: BOX, geometry: { type: 'LineString', coordinates: [near(0, 0), near(0, 50)] }, subtype: 'rail', class: 'tram' }],
     water: [{ bbox: BOX, geometry: { type: 'MultiPolygon', coordinates: [[square], [square]] }, subtype: 'lake', class: null }],
     use: [], land: [{ bbox: BOX, geometry: { type: 'Point', coordinates: near(5, 5) }, class: 'tree' }],
+    works: [
+      { bbox: BOX, geometry: { type: 'LineString', coordinates: [near(0, -200), near(0, 200)] }, subtype: 'airport', class: 'runway' },
+      { bbox: BOX, geometry: { type: 'Polygon', coordinates: [square] }, subtype: 'airport', class: 'military_airport', names: { primary: 'Üs', common: { en: 'Base' } } },
+      { bbox: BOX, geometry: { type: 'LineString', coordinates: [near(0, 0), near(9, 0)] }, subtype: 'barrier', class: 'fence' },
+    ],
   });
   assert.deepEqual(a.buildings, [{ outline: [[0, 0], [10, 0], [10, 10], [0, 10]], tags: { building: 'house', height: '6.9' }, osm: 'w465277735' }]);
   assert.deepEqual(a.roads, [{ points: [[-100, 0], [100, 0]], kind: 'residential' }]);
+  assert.deepEqual(a.airfield, [{ kind: 'runway', line: [[0, -100], [0, 100]] }, { kind: 'airport', name: 'Base', rings: [[[0, 0], [10, 0], [10, 10], [0, 10]]] }]);
   assert.deepEqual([a.rails.length, a.water.length, a.trees, a.sources], [1, 2, [[5, 5]], ['OpenStreetMap', 'USGS Lidar']]);
   assert.equal(buildingTags({ ...house, class: null, subtype: 'education' }).building, 'school');
 });
@@ -174,4 +182,31 @@ test('files of heights abroad are named after their south-west corner, and roofs
   const t = bare({ step: 10, n, heights });
   assert.ok(Math.abs(heightAt(t, 0, 0) - 25) < 3, 'the tower is gone');
   assert.ok(heightAt(t, 400, 0) - heightAt(t, -400, 0) > 35, 'the slope stays');
+});
+
+test('open ground without a street makes a map with cover, and open water does not', async () => {
+  const half = 570;
+  const base: Area = { ...DALLAS, half: half + 150, release: 'test', sources: ['OpenStreetMap'], rails: [], terrain: null, buildings: [], roads: [], water: [], ground: [], trees: [] };
+  const apron: Point[] = [[100, 60], [300, 60], [300, 200], [100, 200]];
+  const field: Area = { ...base, airfield: [{ kind: 'runway', line: [[-700, 0], [700, 0]] }, { kind: 'apron', rings: [apron] }] };
+  const ask = { key: 'open', name: 'Open', place: 'Open', story: 'S', lat: DALLAS.lat, lon: DALLAS.lon, half };
+  const { data } = await makePlace(field, ask);
+  assert.deepEqual(data.spawns.map((s) => s.length), [4, 4]);
+  assert.ok(data.pairs.length >= 5 && data.supplies.length > 4);
+  assert.ok(data.banks!.length > 40 && data.stores!.length > 10, 'something to hide behind');
+  assert.ok(data.fight![1] >= 200, 'tanks fight from farther away than in a town');
+  assert.ok(data.banks!.every((b) => Math.abs(b[1]!) > 225 && Math.abs(b[3]!) > 225), 'the runway stays free');
+  const land = new Land(data);
+  const [ax, az, bx, bz] = data.banks![0]!.map((v) => v / 10);
+  assert.ok(land.heightAt((ax! + bx!) / 2, (az! + bz!) / 2) > 1.5, 'banks are part of the ground');
+  assert.ok(points(data.airfield!.strips[0]!.at).length > 100);
+  let paved = 0;
+  fillRing(points(data.airfield!.aprons[0]!), half, 4, () => paved++);
+  assert.ok(Math.abs(paved * 16 - 200 * 140) < 2500);
+  const sea: Area = { ...base, water: [{ kind: 'ocean', rings: [[[-720, -720], [720, -720], [720, 720], [-720, 720]]] }] };
+  await assert.rejects(makePlace(sea, ask));
+});
+
+test('an airfield lies along its runway', () => {
+  assert.ok(Math.abs(alongStreets({ roads: [], airfield: [{ kind: 'runway', line: [[0, 0], [400, -100]] }] }, 500) + 14) < 1.6);
 });

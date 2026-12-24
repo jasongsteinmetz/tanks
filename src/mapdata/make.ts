@@ -8,9 +8,10 @@ import { hashInt } from '../shared/math.ts';
 import { Nav } from '../shared/nav.ts';
 import type { Entry } from '../landmarks/library.ts';
 import { type Landmark, LANDMARKS } from '../shared/landmarks.ts';
-import { type BridgeData, fillRing, type HouseData, Land, type MarkData, type P, type PlaceData, placePlan, points, QUAY, type StreetData } from '../shared/place.ts';
+import { type AirfieldData, type BridgeData, fillRing, type HouseData, Land, type MarkData, type P, type PlaceData, placePlan, points, QUAY, type StreetData } from '../shared/place.ts';
 import { Kind, type Spot, Style, World } from '../shared/world.ts';
 import { type Area, projector, type Way } from './area.ts';
+import { coverFor, dry } from './open.ts';
 import { NOTICE, WORLD } from './terrain.ts';
 
 export interface Request {
@@ -516,6 +517,11 @@ export async function makePlace(data: Area, ask: Request): Promise<Made> {
   const squeeze = Math.min(1, 14 / Math.max(top, 1));
   if (squeeze < 1) notes.push(`hills lowered to ${Math.round(squeeze * 100)} %`);
   const land = { step, n, heights: raw.map((h) => Math.round((h - base) * squeeze * 100)) };
+  const field = (data.airfield ?? []).filter((s) => s.kind !== 'airport');
+  const airfield: AirfieldData = {
+    strips: field.flatMap((s) => (s.line ? [{ half: dm(s.kind === 'runway' ? 22.5 : 9), at: flat(pace(s.line as P[], 6)), ...(s.kind === 'runway' && { runway: 1 as const }) }] : [])),
+    aprons: field.flatMap((s) => (s.rings && area(s.rings[0]!) > 25 ? [flat(simpleRing(s.rings[0]!, 0.5))] : [])),
+  };
   const draft: PlaceData = {
     key: ask.key, name: ask.name, place: ask.place, story: ask.story, region: regionAt(ask.lat, ask.lon),
     source: { text: `Map data © OpenStreetMap contributors, Overture Maps Foundation${data.sources.includes(WORLD) ? `. Heights ${NOTICE}` : ''}`, url: 'https://www.openstreetmap.org/copyright' },
@@ -524,6 +530,7 @@ export async function makePlace(data: Area, ask: Request): Promise<Made> {
     plazas: data.ground.filter((g) => g.kind === 'pedestrian').map((g) => flat(simpleRing(g.rings[0]!, 0.4))),
     crossings: data.roads.filter((r) => r.use === 'crosswalk' && !r.bridge && !r.tunnel).map((r) => flat(r.points)),
     tracks: data.rails.filter((r) => !r.bridge && !r.tunnel).map((r) => flat(pace(r.points, 3))),
+    ...(field.length && { airfield }), ...(dry(ask.lat, ask.lon) && { dry: true as const }),
     signals: [], trees: data.trees.flatMap(([x, z]) => [dm(x), dm(z)]), palms: Math.abs(ask.lat) < 31 || (ask.lat < 35 && ask.lon < -114 && ask.lon > -130), snow: Math.abs(ask.lat) > 33,
     names: [], spawns: [[], []], pairs: [], between: [], supplies: [], views: { menu: spot0, street: spot0, open: spot0, hill: spot0 },
   };
@@ -633,7 +640,18 @@ export async function makePlace(data: Area, ask: Request): Promise<Made> {
   draft.names = [...famed.names, ...famous.map((f) => ({ text: f.text, at: flat([f.m]) })), ...[...names].map(([text, at]) => ({ text, at: flat(at.filter((_, i) => i % 3 === 0 || i === at.length - 1)) }))];
   lap('buildings');
 
-  fair(draft, lines, notes);
+  const cover = coverFor(draft, !!draft.dry);
+  if (cover) {
+    Object.assign(draft, { banks: cover.banks, stores: cover.stores, trees: [...draft.trees, ...cover.trees] });
+    notes.push(`open ground with ${cover.banks.length} banks, ${cover.stores.length} containers and trucks, ${cover.trees.length / 2} trees`);
+  }
+  try {
+    fair(draft, lines, notes, !!cover);
+  } catch (e) {
+    if (cover) throw e;
+    // The streets alone are not enough, so tanks may also start and fight beside them.
+    fair(draft, lines, notes, true);
+  }
   lap('fair places');
   return { data: draft, times, notes };
 }
@@ -641,7 +659,7 @@ export async function makePlace(data: Area, ask: Request): Promise<Made> {
 const spot0 = { x: 0, z: 0, yaw: 0 };
 
 /** Chooses starting places, command posts and supplies, so that both teams have equally far to go. */
-function fair(data: PlaceData, lines: readonly Line[], notes: string[]): void {
+function fair(data: PlaceData, lines: readonly Line[], notes: string[], open: boolean): void {
   const { half } = data;
   // One world without any of them, to measure ways in.
   const probe = new World(5, placePlan(MapId.Made, { ...data, spawns: [[[0, 0, 0]], [[0, 0, 0]]], pairs: [[[0, 0, 0], [900, 900, 0]], [[-900, -900, 0], [-900, 900, 0]]], between: [[900, -900, 0]] }));
@@ -666,12 +684,32 @@ function fair(data: PlaceData, lines: readonly Line[], notes: string[]): void {
       all.push({ x, z, yaw: Math.atan2(b[0] - a[0], b[1] - a[1]), line, i });
     }
   }
+  const free = (x: number, z: number): boolean => Math.max(Math.abs(x), Math.abs(z)) < half - 16 && nav.open(x, z) && clear(x, z, 3.6) && !probe.plan.deep(x, z, probe.terrain(x, z));
+  const beside: Place[][] = [];
+  if (open) {
+    // Away from streets every dry and level spot will do.
+    const n = Math.floor((half - 20) / 34);
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+      const [x, z] = [i * 34, j * 34];
+      if (!free(x, z)) continue;
+      const yaw = Math.atan2(-x, -z || 1);
+      const [sx, sz] = [Math.cos(yaw), -Math.sin(yaw)];
+      const spot = (k: number): Place => ({ x: x + sx * k, z: z + sz * k, yaw, line: lines[0] ?? { name: '', half: 0, rank: 0, points: [] }, i: -1 - Math.abs(i * 97 + j) });
+      if (all.every((p) => Math.hypot(p.x - x, p.z - z) > 24)) all.push(spot(0));
+      const four = [-18, -6, 6, 18].map(spot);
+      if (four.every((p) => free(p.x, p.z) && Math.abs(probe.terrain(p.x, p.z) - probe.terrain(p.x + 3, p.z + 3)) < 0.8)) beside.push(four);
+    }
+    const share = all.length / (2 * n + 1) ** 2;
+    if (share < 0.15) throw new Error(`Only ${Math.round(share * 100)} % of the ground can be driven on`);
+  }
   const pack = (p: Spot): number[] => [dm(p.x), dm(p.z), Math.round(p.yaw * 1024)];
   // Four tanks in a row, for every place where that is possible.
   const rows = all.flatMap((p) => {
+    if (p.i < 0) return [];
     const four = [0, 4, 8, 12].map((k) => all.find((q) => q.line === p.line && Math.abs(q.i - p.i - k) < 2) ?? null);
     return four.every((q) => q !== null) ? [four as Place[]] : [];
   });
+  rows.push(...beside);
   const field = (p: Spot): Float32Array => nav.flood(p.x, p.z);
   const to = (f: Float32Array, p: Spot): number => nav.reading(f, p.x, p.z);
   // Tries the far ends of the map against each other, and keeps the pair that suits both best.
@@ -743,6 +781,18 @@ function fair(data: PlaceData, lines: readonly Line[], notes: string[]): void {
   const depots = pairs(Math.round(8 * Math.max(1, half / 403) ** 1.5), 34, 70, 1);
   data.supplies = depots.flatMap(([p, q], i) => [p, q].map((s) => [dm(s.x), dm(s.z), i % 2]));
   notes.push(`${lines.filter((l) => l.rank).length} streets, ${data.bridges.length} bridges, start to start ${Math.round(way)} m, ${data.pairs.length} pairs and ${data.between.length} places between for command tanks, ${data.supplies.length} supply points`);
+
+  if (open) {
+    // How far tanks see each other decides from how far they fight.
+    const seen = all.filter((_, i) => i % Math.ceil(all.length / 80) === 0).flatMap((p) => Array.from({ length: 8 }, (_, k) => {
+      const yaw = (k * Math.PI) / 4;
+      return Math.min(probe.raycast(p.x, probe.terrain(p.x, p.z) + 2.2, p.z, Math.sin(yaw), 0, Math.cos(yaw), 600)?.t ?? 600, 600);
+    })).sort((a, b) => a - b);
+    const mid = seen[seen.length >> 1]!;
+    const far = Math.round(Math.min(350, Math.max(200, mid * 1.7)) / 10) * 10;
+    data.fight = [Math.round(far * 0.055) * 10, far];
+    notes.push(`clear for ${Math.round(mid)} m in the middle of all looks, ${Math.round(seen[Math.floor(seen.length * 0.9)]!)} m in one of ten`);
+  }
 
   // Views: along a street with the longest clear line, and towards the tall buildings.
   const eye = 2.6;

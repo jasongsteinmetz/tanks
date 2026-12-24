@@ -119,6 +119,8 @@ export class Chart {
       };
       for (const l of data.lawns) shape(l, '#98a274');
       for (const l of data.plazas) shape(l, '#c4baa2');
+      for (const l of data.airfield?.aprons ?? []) shape(l, '#d6cba9');
+      for (const l of data.airfield?.strips ?? []) this.line(points(l.at), l.runway ? '#ece2c2' : '#d9cda8', l.half / 5);
       for (const v of data.waters) {
         shape(v, '#5f8a9c');
         c.strokeStyle = '#2f5566';

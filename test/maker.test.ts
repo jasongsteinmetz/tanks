@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -66,7 +66,7 @@ test('the map maker asks for a code, works one by one, stops at the limit and ke
   assert.equal((await call({ code: 'wrong', t: 'make', text: 'Moab' })).status, 403);
   assert.equal((await call({ code, t: 'make', text: 'x' })).status, 400);
   for (const at of [[89, 2.35], ['x', 1], [28], 'here']) assert.equal((await call({ code, t: 'make', at })).status, 400, JSON.stringify(at));
-  for (const half of [806, 100, 'x']) assert.equal((await call({ code, t: 'make', text: 'Moab', half })).status, 400, 'only widths that are offered here');
+  for (const half of [806, 100, 450.5, 'x']) assert.equal((await call({ code, t: 'make', text: 'Moab', half })).status, 400, 'only widths that are offered here');
   assert.equal(((await call({ code, t: 'cities' })).data.cities as unknown[]).length, 100);
   assert.ok(((await call({ code, t: 'world' })).data.towns as unknown[]).length > 8000);
   for (const [at, turn] of [[[36.16, -86.78], -28], [[36.16, -86.78], -28], [[1, 1], null]] as const) assert.deepEqual((await call({ code, t: 'streets', at })).data, { turn }, 'found once, kept, and no harm without a connection');
@@ -121,6 +121,41 @@ test('a typed place is looked up first, and its map keeps the name unless the sq
   const sum = await call({ t: 'record' }) as unknown as Record<string, number>;
   assert.deepEqual([sum.requests, sum.made, sum.turnedDown], [2, 2, 0]);
   assert.ok(Math.abs(sum.usd! - 0.04) < 1e-9, 'the cost of looking up counts');
+  await s.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+test('only the owner deletes maps, and the file is put aside', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'maker-'));
+  let half: unknown;
+  const work = async (job: { key: string; half: number }): Promise<Result> => {
+    half = job.half;
+    await writeFile(join(dir, 'made', `${job.key}.json`), '{}');
+    return { t: 'done', ok: true, verdict: 'place', name: 'x', place: 'X', usd: 0, steps: [], seconds: 1, memoryMb: 1 };
+  };
+  const [code, owner] = ['open-sesame', 'the-owner-has-a-longer-one'];
+  const s = await serve({ port: 0, host: '127.0.0.1', maker: new Maker({ dir, code, owner, work }) });
+  const at = `http://127.0.0.1:${s.port}`;
+  const call = async (msg: object): Promise<{ status: number; data: Record<string, never> }> => {
+    const r = await fetch(`${at}/api/maker`, { method: 'POST', body: JSON.stringify(msg) });
+    return { status: r.status, data: await r.json() as Record<string, never> };
+  };
+  const { id } = (await call({ code, t: 'make', at: [36.1, -86.7], half: 455 })).data;
+  const other = (await call({ code: owner, t: 'make', at: [36.1, -86.7] })).data.id;
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(half, 570);
+  assert.equal((await fetch(`${at}/made/${id}.json`)).status, 200);
+  assert.equal((await call({ code, t: 'delete', id })).status, 403, 'friends cannot');
+  assert.equal((await call({ code: 'guess', t: 'delete', id })).status, 403);
+  assert.equal((await call({ code, t: 'record' })).data.owner, undefined);
+  assert.equal((await call({ code: owner, t: 'record' })).data.owner, true);
+  for (const bad of ['../record', 'nothere', '']) assert.equal((await call({ code: owner, t: 'delete', id: bad })).status, 404);
+  assert.equal((await call({ code: owner, t: 'delete', id })).status, 200);
+  assert.equal((await fetch(`${at}/made/${id}.json`)).status, 404);
+  assert.equal((await fetch(`${at}/made/${other}.json`)).status, 200, 'others stay');
+  assert.equal(await readFile(join(dir, 'deleted', `${id}.json`), 'utf8'), '{}');
+  const { last } = (await call({ code: owner, t: 'record' })).data as unknown as { last: { id: string; gone?: true }[] };
+  assert.deepEqual(last.map((e) => [e.id, e.gone]), [[other, undefined], [id, true]]);
   await s.close();
   await rm(dir, { recursive: true, force: true });
 });
