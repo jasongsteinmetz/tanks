@@ -38,7 +38,7 @@ export async function buildMap(ask: Omit<Request, 'half'>, dir: string, until: n
     const { lat, lon } = placeAt(ask.lat, ask.lon, a * SHIFT, b * SHIFT);
     try {
       const { data } = await makePlace(cut(area, lat, lon, HALF + MARGIN), { ...ask, lat, lon, half: HALF });
-      let bad = check(data);
+      let bad = [...check(data), ...afloat(data)];
       const trials: Trial[] = [];
       if (!bad.length) {
         say('trial');
@@ -54,6 +54,13 @@ export async function buildMap(ask: Omit<Request, 'half'>, dir: string, until: n
     took = performance.now() - start;
   }
   throw new Sparse(problems.join('; '));
+}
+
+/** Drivers do not mind a map that is mostly bridges, but it is either open water or a mistake in the data. */
+function afloat(data: PlaceData): string[] {
+  const count = (l: readonly { at: readonly number[] }[]): number => l.reduce((s, { at }) => s + at.filter((_, i) => !(i % 2) && Math.max(Math.abs(at[i]!), Math.abs(at[i + 1]!)) < HALF * 10).length, 0);
+  const share = count(data.bridges) / Math.max(1, count(data.streets));
+  return share > 0.35 ? [`${Math.round(share * 100)} % of the streets are bridges`] : [];
 }
 
 /** The spot has too little to fight over, or cannot be crossed. */

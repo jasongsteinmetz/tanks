@@ -99,6 +99,46 @@ function simpleRing(ring: readonly P[], d: number): P[] {
   return [...simple(ring.slice(0, k + 1), d).slice(0, -1), ...simple([...ring.slice(k), ring[0]!], d).slice(0, -1)];
 }
 
+/** Which way round a ring goes. */
+const turn = (ring: readonly P[]): number => ring.reduce((s, p, i) => s + p[0] * ring[(i + 1) % ring.length]![1] - ring[(i + 1) % ring.length]![0] * p[1], 0);
+
+/**
+ * One outline for water with islands in it. A cut without any width joins each island to the outline,
+ * where they are closest, so that it runs through water only.
+ */
+export function joinRings(rings: readonly P[][]): P[] {
+  let [out, ...left] = rings.map((r) => [...r]) as [P[], ...P[][]];
+  const way = Math.sign(turn(out));
+  left = left.map((r) => (Math.sign(turn(r)) === way ? r.reverse() : r));
+  // For each point of a, the closest place on the sides of b.
+  const near = (a: readonly P[], b: readonly P[]): { d: number; i: number; k: number; at: P } => {
+    let best = { d: Infinity, i: 0, k: 0, at: a[0]! };
+    a.forEach((p, i) => b.forEach((u, k) => {
+      const v = b[(k + 1) % b.length]!;
+      const [dx, dz] = [v[0] - u[0], v[1] - u[1]];
+      const s = Math.min(1, Math.max(0, ((p[0] - u[0]) * dx + (p[1] - u[1]) * dz) / (dx * dx + dz * dz || 1)));
+      const at: P = [u[0] + dx * s, u[1] + dz * s];
+      const d = dist(p, at);
+      if (d < best.d) best = { d, i, k, at };
+    }));
+    return best;
+  };
+  while (left.length) {
+    // The closest island comes first. No other one can lie in the way then.
+    let pick = { d: Infinity, n: 0, ring: left[0]!, k: 0, at: out[0]! };
+    left.forEach((r, n) => {
+      const a = near(r, out);
+      if (a.d < pick.d) pick = { d: a.d, n, ring: [...r.slice(a.i), ...r.slice(0, a.i)], k: a.k, at: a.at };
+      const b = near(out, r);
+      if (b.d < pick.d) pick = { d: b.d, n, ring: [b.at, ...r.slice(b.k + 1), ...r.slice(0, b.k + 1)], k: b.i, at: out[b.i]! };
+    });
+    const { ring, k, at } = pick;
+    out = [...out.slice(0, k + 1), at, ...ring, ring[0]!, at, ...out.slice(k + 1)];
+    left.splice(pick.n, 1);
+  }
+  return out.filter((p, i) => !i || dist(p, out[i - 1]!) > 0.01);
+}
+
 // ---- streets ----
 
 /** Half the width in metres, and how important it is. */
@@ -339,7 +379,7 @@ export async function makePlace(data: Area, ask: Request): Promise<Made> {
   const reach = half + MARGIN;
 
   // Water comes first, because streets that cross it become bridges.
-  const waters = data.water.flatMap((w) => (w.rings && area(w.rings[0]!) > 2500 ? [simpleRing(w.rings[0]!, 0.6)] : []));
+  const waters = data.water.flatMap((w) => (w.rings && area(w.rings[0]!) > 2500 ? [joinRings(w.rings.filter((r, i) => !i || area(r) > 120).map((r) => simpleRing(r, 0.6)))] : []));
   const wet = (p: P): boolean => waters.some((w) => inside(w, ...p));
   const lanes: Line[] = [];
   const parking: P[][] = [];

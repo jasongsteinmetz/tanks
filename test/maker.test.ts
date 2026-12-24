@@ -9,7 +9,9 @@ import { judge, trial } from '../src/maker/trial.ts';
 import { Maker } from '../src/server/maker.ts';
 import { serve } from '../src/server/main.ts';
 import { MapId } from '../src/shared/config.ts';
+import { joinRings } from '../src/mapdata/make.ts';
 import { MAPS } from '../src/shared/maps.ts';
+import { fillRing } from '../src/shared/place.ts';
 
 const place = { verdict: 'place', name: 'Moab', place: 'Moab, Utah', story: 'Hunt.', lat: 38.57, lon: -109.55, reply: '', ideas: [] };
 
@@ -65,4 +67,13 @@ test('the map maker asks for a code, works one by one, stops at the limit and ke
   assert.equal((await call({ code, t: 'record' })).status, 429, 'guessing is slowed down');
   await s.close();
   await rm(dir, { recursive: true, force: true });
+});
+
+test('water around islands leaves the islands dry', () => {
+  const square = (x: number, z: number, h: number): [number, number][] => [[x - h, z - h], [x + h, z - h], [x + h, z + h], [x - h, z + h]];
+  // One island inside, one that touches the edge, and one behind the first.
+  const ring = joinRings([square(0, 0, 100), square(20, 0, 20), square(-80, -80, 20), square(70, 0, 10)]);
+  const wet = new Set<string>();
+  fillRing(ring, 100, 2, (i, j) => wet.add(`${i * 2 - 100},${j * 2 - 100}`));
+  for (const [x, z, want] of [[20, 0, false], [70, 0, false], [-80, -80, false], [0, 50, true], [50, 0, true], [-50, 0, true], [90, 0, true], [20, 30, true]] as const) assert.equal(wet.has(`${x},${z}`), want, `${x}, ${z}`);
 });
