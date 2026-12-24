@@ -94,6 +94,37 @@ test('the map maker asks for a code, works one by one, stops at the limit and ke
   await rm(dir, { recursive: true, force: true });
 });
 
+test('a typed place is looked up first, and its map keeps the name unless the square is moved away', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'maker-'));
+  const got: Record<string, unknown>[] = [];
+  const work = async (job: { text: string; find?: true }): Promise<Result> => {
+    got.push(job);
+    const rest: Omit<Result, 'ok' | 'verdict'> = { t: 'done', usd: 0.01, steps: [], seconds: 1, memoryMb: 1 };
+    return job.find ? { ...rest, ok: true, verdict: 'found', name: 'Kelley', place: 'Kelley Barracks, Stuttgart', story: 'S', lat: 48.7, lon: 9.2 } : { ...rest, ok: true, verdict: 'place', name: 'x', place: job.text };
+  };
+  const maker = new Maker({ dir, code: 'open-sesame', daily: 2, work });
+  const s = await serve({ port: 0, host: '127.0.0.1', maker });
+  const call = async (msg: object): Promise<Record<string, never>> => (await fetch(`http://127.0.0.1:${s.port}/api/maker`, { method: 'POST', body: JSON.stringify({ code: 'open-sesame', ...msg }) })).json() as Promise<Record<string, never>>;
+  const done = async (msg: object): Promise<{ id: string; result: Result }> => {
+    const { id } = await call(msg);
+    await new Promise((r) => setTimeout(r, 30));
+    return await call({ t: 'look', id }) as unknown as { id: string; result: Result };
+  };
+  const found = await done({ t: 'find', text: 'kelley barracks' });
+  assert.deepEqual([found.result.verdict, found.result.lat, found.result.lon], ['found', 48.7, 9.2]);
+  await done({ t: 'make', at: [48.702, 9.2], of: found.id });
+  assert.deepEqual(got.at(-1)!.spot, { name: 'Kelley', place: 'Kelley Barracks, Stuttgart', story: 'S', lat: 48.702, lon: 9.2 });
+  await done({ t: 'make', at: [48.71, 9.2], of: found.id });
+  assert.equal(got.at(-1)!.spot, undefined, 'too far away');
+  assert.ok((await call({ t: 'make', at: [48.71, 9.2] })).error, 'enough maps for today');
+  assert.equal((await done({ t: 'find', text: 'moab' })).result.verdict, 'found', 'looking up still works');
+  const sum = await call({ t: 'record' }) as unknown as Record<string, number>;
+  assert.deepEqual([sum.requests, sum.made, sum.turnedDown], [2, 2, 0]);
+  assert.ok(Math.abs(sum.usd! - 0.04) < 1e-9, 'the cost of looking up counts');
+  await s.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
 test('water around islands leaves the islands dry', () => {
   const square = (x: number, z: number, h: number): [number, number][] => [[x - h, z - h], [x + h, z - h], [x + h, z + h], [x - h, z + h]];
   // One island inside, one that touches the edge, and one behind the first.

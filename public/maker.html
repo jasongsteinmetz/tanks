@@ -33,7 +33,11 @@
   #towns li { padding: 9px 12px; border-radius: 6px; color: var(--ink); cursor: pointer; } #towns li::before { content: none; } #towns li span { color: var(--dim); } #towns li[aria-selected=true], #towns li:hover { background: #33363d; } #towns li.none { cursor: default; background: none; color: var(--dim); }
   #zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 6px; } #zoom button { width: 42px; height: 42px; padding: 0; font-size: 22px; background: #fff; color: #222; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
   #credit { position: absolute; right: 0; bottom: 0; padding: 2px 8px; font-size: 12px; background: rgba(255, 255, 255, .85); color: #222; } #credit a { color: #0645ad; }
-  .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 12px 0 26px; } .bar p { flex: 1 1 240px; margin: 0; font-size: 15px; }
+  #panel { position: sticky; top: 8px; z-index: 6; display: flex; gap: 8px 18px; flex-wrap: wrap; align-items: center; margin: 0 0 14px; padding: 14px 16px; background: #212328; border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .45); }
+  #panel.busy, #panel.found { border-left-color: var(--hot); } #panel.ready { border-left-color: #5fbf7a; } #panel.wrong { border-left-color: #e0644a; }
+  #said { flex: 1 1 280px; } #said p { margin: 0; } #said strong { font-size: 20px; } #said .ideas { margin-top: 10px; } #said .ideas button { margin-bottom: 4px; } #said ol { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 4px 0 0; font-size: 15px; } #said li { padding: 2px 0; } #said a:not(.go) { color: var(--hot); }
+  .spin { display: inline-block; width: 17px; height: 17px; margin-right: 10px; vertical-align: -2px; border: 3px solid var(--line); border-top-color: var(--hot); border-radius: 50%; animation: spin .9s linear infinite; } @keyframes spin { to { transform: rotate(1turn); } } @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 4s; } }
+  .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 12px 0 26px; } .bar select { margin: 0; } .bar p { flex: 1 1 240px; margin: 0; font-size: 15px; }
   h2 { font-size: 21px; margin: 0 0 10px; } select { padding: 10px 12px; font: inherit; font-size: 15px; color: inherit; background: #212328; border: 1px solid var(--line); border-radius: 8px; max-width: 100%; margin-bottom: 12px; }
   details { margin-top: 50px; } summary { cursor: pointer; color: var(--dim); }
 </style>
@@ -41,12 +45,11 @@
 <body>
 <main>
   <h1>Where do you want to fight?</h1>
-  <p class="dim">Type a real place anywhere in the world, or pick a spot on the map below. The battlefield is ready in about a minute.</p>
+  <p class="dim">Type a real place anywhere in the world, or pick a spot on the map. The battlefield is ready in about a minute.</p>
   <form id="code" hidden><input id="secret" type="password" autocomplete="off" aria-label="Code for this page" placeholder="Code for this page"><button>Open</button></form>
-  <form id="ask" hidden><input id="text" maxlength="200" autocomplete="off" aria-label="Place" placeholder="Wrigley Field, Chicago"><button id="make">Make my map</button></form>
-  <label id="size" hidden>Size of the map <select id="wide"></select></label>
+  <form id="ask" hidden><input id="text" maxlength="200" autocomplete="off" aria-label="Place" placeholder="Wrigley Field, Chicago"><button id="make">Find it</button></form>
   <section id="choose" hidden>
-    <h2>Or pick a spot</h2>
+    <div id="panel"><div id="said" aria-live="polite"></div><button id="here" type="button" hidden>Make a map here</button></div>
     <div class="combo"><input id="city" role="combobox" autocomplete="off" spellcheck="false" aria-label="Go to a city" aria-expanded="false" aria-autocomplete="list" aria-controls="towns" placeholder="Go to a city…"><ul id="towns" role="listbox" aria-label="Cities" hidden></ul></div>
     <div id="pick" tabindex="0" role="application" aria-label="Map. Arrow keys move, plus and minus zoom, Enter picks the middle.">
       <div id="tiles"></div><div id="marks"></div><div id="spot" hidden><div id="knob" title="Drag to turn the map"></div></div>
@@ -54,9 +57,9 @@
       <div id="credit">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Report a map issue</a></div>
     </div>
     <div class="turn" id="turning" hidden><label for="turn">Turn</label><input id="turn" type="range" min="-45" max="45" step="0.5" value="0"><output id="deg" for="turn"></output><button type="button" class="plain" id="align">Line up with the streets</button></div>
-    <div class="bar"><p id="hint" class="dim" aria-live="polite"></p><button id="here" type="button" disabled>Make a map here</button></div>
+    <div class="bar"><p id="hint" class="dim"></p><label>Size of the map <select id="wide"></select></label></div>
   </section>
-  <div id="out" aria-live="polite"></div>
+  <div id="out"></div>
   <details id="log" hidden><summary>Record of all maps</summary><div id="record" class="wide"></div></details>
   <details><summary>Where the map data comes from</summary><p class="dim">Streets, buildings and water: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, Overture Maps Foundation. Heights of the ground: US Geological Survey in the United States, elsewhere produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p></details>
 </main>
@@ -72,35 +75,65 @@ const call = async (msg) => {
   return data;
 };
 const NAMES = { ask: 'Finding the place', data: 'Reading streets and buildings', build: 'Building the map', again: 'Trying a spot close by', trial: 'Letting computer drivers test it' };
-const locked = (yes) => { $('code').hidden = !yes; $('ask').hidden = $('log').hidden = $('size').hidden = $('choose').hidden = yes; if (!yes) void openMap(); };
+const locked = (yes) => { $('code').hidden = !yes; $('ask').hidden = $('log').hidden = $('choose').hidden = yes; if (!yes) void openMap(); };
 $('code').onsubmit = async (e) => { e.preventDefault(); code = $('secret').value.trim(); await enter(true); };
 async function enter(tell) {
   try { await call({ t: 'record' }); localStorage.setItem('maker.code', code); locked(false); $('out').replaceChildren(); $('text').focus(); }
   catch (e) { locked(true); if (tell) $('out').replaceChildren(el('p', e.message)); }
 }
-$('ask').onsubmit = (e) => { e.preventDefault(); void make($('text').value); };
-async function make(text, at) {
-  if (!at) $('text').value = text;
-  busy = true; $('make').disabled = $('here').disabled = true;
-  const list = el('ol'); $('out').replaceChildren(list); if (at) $('out').scrollIntoView({ block: 'center' }); const seen = []; const t0 = Date.now();
-  try {
-    const { id } = await call({ t: 'make', text, at, half: wide(), ...(at && (byHand || streets !== null) && { turn: quarter(turn) }) });
-    for (;;) {
-      const j = await call({ t: 'look', id });
-      if (j.step && seen.at(-1) !== j.step) seen.push(j.step);
-      list.replaceChildren(...(j.state === 'waiting' ? [el('li', `Waiting for ${j.before} other ${j.before === 1 ? 'map' : 'maps'}`, 'on')] : seen.map((s, i) => el('li', NAMES[s] ?? s, i === seen.length - 1 && j.state !== 'done' ? 'on' : 'ok'))), el('li', `${Math.round((Date.now() - t0) / 1000)} seconds`));
-      if (j.state === 'done') { show(j.result, id); break; }
-      await new Promise((r) => setTimeout(r, 700));
-    }
-  } catch (e) { $('out').replaceChildren(el('p', e.message)); }
-  busy = false; $('make').disabled = false; $('here').disabled = !spot; if ($('log').open) void record();
+$('ask').onsubmit = (e) => { e.preventDefault(); void find($('text').value); };
+// ---- what is going on ----
+// One box above the map says what the page is doing, and holds the only button for the next step. It stays in view.
+let found1 = null; let ready = null;
+function say(kind, ...nodes) { $('panel').className = kind; $('said').replaceChildren(...nodes); $('panel').querySelector('.go')?.remove(); $('here').hidden = kind !== 'found'; }
+const line = (bold, rest = '', spin = false) => { const p = el('p'); if (spin) p.append(el('span', '', 'spin')); p.append(el('strong', bold), rest && ' ', rest); return p; };
+const metresTo = ([lat, lon]) => Math.hypot(lat - spot[0], (lon - spot[1]) * Math.cos(lat * Math.PI / 180)) * 111320;
+const still = () => found1 && spot && metresTo([found1.lat, found1.lon]) <= 450;
+/** The box when nothing runs: what to do, or what was picked. */
+function tell() {
+  if (busy) return;
+  const nodes = !spot ? [line('Type a place above, or click the map.', 'Then look at the square before you make it.')] : [line(still() ? found1.place : $('city').value && picked && metresTo(picked) <= 450 ? $('city').value : 'The spot you picked'), el('p', 'Is the orange square in the right place? Click the map to move it, or drag its round handle to turn it.', 'dim')];
+  if (ready) { const p = el('p'); const go = el('a', `Play ${ready.name}`); go.href = ready.href; p.append('Ready before: ', go); nodes.push(p); }
+  say(spot ? 'found' : '', ...nodes);
 }
-function show(r, id) {
-  if (r.ok) {
-    const go = el('a', `Play ${r.name}`, 'go'); go.href = `./?made=${id}`;
-    const p = el('p', `${r.place} is ready after ${r.seconds.toFixed(0)} seconds.`); $('out').replaceChildren(p, go); go.focus(); return;
+/** Runs one request and calls `step` while it waits. */
+async function run(msg, step) {
+  const { id } = await call(msg); const seen = [];
+  for (;;) {
+    const j = await call({ t: 'look', id });
+    if (j.step && seen.at(-1) !== j.step) seen.push(j.step);
+    if (j.state === 'done') return { ...j.result, id };
+    step(seen, j.state === 'waiting' ? j.before : -1); await new Promise((r) => setTimeout(r, 700));
   }
-  $('out').replaceChildren(el('p', r.reply || 'That did not work.'), ...(r.ideas ?? []).map((i) => { const b = el('button', i, 'idea'); b.type = 'button'; b.onclick = () => make(i); return b; }));
+}
+const hold = (yes) => { busy = yes; $('make').disabled = yes; };
+const failed = (r) => { const ideas = el('div', '', 'ideas'); ideas.append(...(r.ideas ?? []).map((i) => { const b = el('button', i, 'idea'); b.type = 'button'; b.onclick = () => find(i); return b; })); say('wrong', line('That did not work.'), el('p', r.reply || 'Please try again.'), ...(r.ideas?.length ? [ideas] : [])); };
+/** Shows a place on the map. Nothing is made yet. */
+async function find(text) {
+  text = text.trim(); if (busy) return; if (text.length < 2) return $('text').focus();
+  $('text').value = text; hold(true); say('busy', line(`Looking for “${text}”…`, '', true)); toPanel();
+  try {
+    const r = await run({ t: 'find', text }, (_, before) => { if (before > 0) say('busy', line(`Looking for “${text}”…`, `Waiting for ${before} other ${before === 1 ? 'map' : 'maps'}.`, true)); });
+    hold(false);
+    if (!r.ok) return failed(r);
+    found1 = r; $('city').value = ''; mid = toMap(r.lat, r.lon); z = 15; place([r.lat, r.lon]); draw(); tell(); toPanel(); $('here').focus({ preventScroll: true });
+  } catch (e) { hold(false); failed({ reply: e.message }); }
+}
+/** Brings the box and the map under it into view. */
+function toPanel() { const b = $('ask').getBoundingClientRect(); if (pick.getBoundingClientRect().bottom > innerHeight || b.bottom < 0) scrollBy({ top: b.top - 12, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+async function make() {
+  const name = still() ? found1.place : ''; hold(true); const t0 = Date.now();
+  const show = (seen, before = -1) => { const list = el('ol'); list.append(...(seen.length ? seen : ['data']).map((s, i, l) => el('li', NAMES[s] ?? s, i === l.length - 1 ? 'on' : 'ok'))); say('busy', line(before > 0 ? `Waiting for ${before} other ${before === 1 ? 'map' : 'maps'}…` : `Building ${name || 'your map'}…`, `${Math.round((Date.now() - t0) / 1000)} seconds`, true), ...(before > 0 ? [] : [list])); };
+  show([]);
+  try {
+    const r = await run({ t: 'make', at: spot, half: wide(), ...(name && { of: found1.id }), ...((byHand || streets !== null) && { turn: quarter(turn) }) }, show);
+    hold(false);
+    if (r.ok) {
+      const go = el('a', `Play ${r.name}`, 'go'); go.href = `./?made=${r.id}`; ready = { name: r.name, href: go.href };
+      say('ready', line('Your map is ready!', `${r.place}, after ${r.seconds.toFixed(0)} seconds.`)); $('said').append(el('p', 'Click the map to choose another spot.', 'dim')); $('said').after(go); go.focus({ preventScroll: true });
+    } else failed(r);
+  } catch (e) { hold(false); failed({ reply: e.message }); }
+  if ($('log').open) void record();
 }
 $('log').ontoggle = () => $('log').open && record();
 async function record() {
@@ -114,7 +147,7 @@ async function record() {
 const TILES = (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 const CLOSE = 13; const wide = () => Number($('wide').value) || 570;
 const pick = $('pick');
-let z = 4; let mid = [0, 0]; let spot = null; let saved = null; let busy = false;
+let z = 4; let mid = [0, 0]; let spot = null; let saved = null; let busy = false; let picked = null;
 // Turn of the square in degrees, whether somebody set it by hand, and how the streets run: null until that is known.
 let turn = 0; let byHand = false; let streets = null; let asking = false; let asked = '';
 const quarter = (t) => 45 - ((((45 - t) % 90) + 90) % 90);
@@ -155,7 +188,6 @@ function draw() {
   $('marks').replaceChildren(...(saved?.cities ?? []).map(([, lat, lon]) => square(el('div', '', 'saved'), lat, lon, saved.half)).filter((m) => parseFloat(m.style.left) < w && parseFloat(m.style.top) < h && parseFloat(m.style.left) + parseFloat(m.style.width) > 0 && parseFloat(m.style.top) + parseFloat(m.style.height) > 0));
   $('spot').hidden = $('turning').hidden = !spot; if (spot) { square($('spot'), ...spot, wide()); $('spot').style.transform = `rotate(${turn}deg)`; }
   const t = quarter(turn); $('turn').value = t; $('deg').textContent = `${Math.round(t)}°`; $('align').disabled = !spot || asking || (!byHand && streets !== null);
-  $('here').disabled = !spot || busy;
   $('hint').textContent = !spot ? 'Click the map to choose the middle of the battle. Places in the green squares are saved already.' : `${asking && !byHand ? 'Looking which way the streets run…' : byHand ? 'The orange square is your map.' : streets === null ? 'The orange square is your map. It lines up with the streets when it is made.' : streets ? 'The orange square is your map, lined up with the streets. Drag the round handle to turn it.' : 'The orange square is your map. The streets here run in all directions. Drag the round handle to turn it.'}${near(...spot) ? '' : ' Its data is fetched first, which takes a little longer.'}`;
 }
 function zoom(by, x = pick.clientWidth / 2, y = pick.clientHeight / 2) {
@@ -166,7 +198,7 @@ function zoom(by, x = pick.clientWidth / 2, y = pick.clientHeight / 2) {
 function choose(x, y) {
   const at = [mid[0] + (x - pick.clientWidth / 2) / span(), mid[1] + (y - pick.clientHeight / 2) / span()];
   // From far away a click only moves closer, because nobody can hit a neighborhood from there.
-  if (z < CLOSE) { mid = at; z = Math.min(CLOSE, z + 3); } else place(toEarth(at));
+  if (z < CLOSE) { mid = at; z = Math.min(CLOSE, z + 3); } else if (!busy) { place(toEarth(at)); tell(); }
   draw();
 }
 function place(at) { spot = at; byHand = false; streets = null; void align(); }
@@ -220,13 +252,14 @@ function suggest() {
 }
 function mark() { [...$('towns').children].forEach((li, i) => found.length && li.setAttribute('aria-selected', String(i === on))); if (found.length) { $('city').setAttribute('aria-activedescendant', `town${on}`); $('towns').children[on].scrollIntoView({ block: 'nearest' }); } else $('city').removeAttribute('aria-activedescendant'); }
 function shut() { $('towns').hidden = true; $('city').setAttribute('aria-expanded', 'false'); $('city').removeAttribute('aria-activedescendant'); }
-function go(t) { $('city').value = t.where ? `${t.name}, ${t.where}` : t.name; shut(); mid = toMap(t.lat, t.lon); z = 15; place([t.lat, t.lon]); draw(); }
+function go(t) { $('city').value = t.where ? `${t.name}, ${t.where}` : t.name; shut(); mid = toMap(t.lat, t.lon); z = 15; picked = [t.lat, t.lon]; found1 = null; place(picked); draw(); tell(); }
 $('city').oninput = suggest; $('city').onfocus = () => { $('city').select(); }; $('city').onblur = shut;
 $('city').onkeydown = (e) => {
   if (e.key === 'Escape') shut(); else if (e.key === 'Enter') { if (!$('towns').hidden && found[on]) go(found[on]); } else if (/^Arrow(Up|Down)$/.test(e.key)) { if ($('towns').hidden) suggest(); else if (found.length) { on = (on + (e.key === 'ArrowDown' ? 1 : -1) + found.length) % found.length; mark(); } } else return;
   e.preventDefault();
 };
-$('here').onclick = () => { if (spot) void make('', spot); };
+$('here').onclick = () => { if (spot && !busy) void make(); };
+tell();
 if (code) await enter(false); else locked(true);
 </script>
 </body>

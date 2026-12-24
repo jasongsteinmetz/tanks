@@ -16,6 +16,10 @@ import type { Result } from '../maker/main.ts';
 interface Job {
   id: string;
   text: string;
+  /** Only looks up where the place is, so that the player can look at it first. */
+  find?: true;
+  /** Name and story of a place that was looked up before. */
+  spot?: Spot;
   /** Latitude and longitude, if somebody picked a point instead of typing a place. */
   at?: [number, number];
   /** Half the side of the map in metres. */
@@ -28,13 +32,21 @@ interface Job {
   asked: number;
 }
 
+interface Spot {
+  name: string;
+  place: string;
+  story: string;
+  lat: number;
+  lon: number;
+}
+
 interface Entry extends Omit<Result, 't'> {
   at: string;
   id: string;
   text: string;
 }
 
-type Work = Pick<Job, 'text' | 'at' | 'half' | 'turn'> & { key: string };
+type Work = Pick<Job, 'text' | 'find' | 'spot' | 'at' | 'half' | 'turn'> & { key: string };
 
 export interface MakerOptions {
   /** Folder for maps, map data and the record. */
@@ -60,6 +72,8 @@ const PATIENCE = 90_000;
 const MEMORY_MB = 320;
 /** Metres from the middle of a saved city to the edge of its data. */
 const SAVED_HALF = 4000;
+/** A square may be moved this far from a place, in metres, and still have its name. */
+const STILL = 450;
 const hash = (v: string): Buffer => createHash('sha256').update(v).digest();
 
 export class Maker {
@@ -122,7 +136,7 @@ export class Maker {
   }
 
   private answer(body: string): [number, object] | Promise<[number, object]> {
-    let msg: { code?: unknown; t?: unknown; text?: unknown; at?: unknown; half?: unknown; turn?: unknown; id?: unknown };
+    let msg: { code?: unknown; t?: unknown; text?: unknown; at?: unknown; half?: unknown; turn?: unknown; id?: unknown; of?: unknown };
     try {
       msg = JSON.parse(body) ?? {};
     } catch {
@@ -145,9 +159,9 @@ export class Maker {
       const before = [...this.jobs.values()].filter((j) => j.state !== 'done' && j.asked < job.asked).length;
       return [200, { id: job.id, state: job.state, step: job.step, before, result: job.result && this.open(job.result) }];
     }
-    if (msg.t !== 'make' && msg.t !== 'streets') return [400, { error: 'That was not understood.' }];
+    if (msg.t !== 'make' && msg.t !== 'find' && msg.t !== 'streets') return [400, { error: 'That was not understood.' }];
     let at: [number, number] | undefined;
-    if (msg.at !== undefined) {
+    if (msg.at !== undefined && msg.t !== 'find') {
       const p = Array.isArray(msg.at) ? msg.at.map(Number) : [];
       if (p.length !== 2 || !p.every(Number.isFinite)) return [400, { error: 'That was not understood.' }];
       if (!onEarth(p[0]!, p[1]!)) return [400, { error: 'Maps cannot be made this close to the poles or the date line.' }];
@@ -158,19 +172,29 @@ export class Maker {
     if (msg.t === 'streets') return at ? this.along(at, half) : [400, { error: 'That was not understood.' }];
     const turn = msg.turn === undefined ? undefined : Number(msg.turn);
     if (turn !== undefined && !(Math.abs(turn) <= 180)) return [400, { error: 'That was not understood.' }];
-    const text = at ? `Point ${at.join(', ')}` : String(msg.text ?? '').replace(/\s+/g, ' ').trim();
+    const spot = at && this.spotOf(String(msg.of), at);
+    const text = spot ? spot.place : at ? `Point ${at.join(', ')}` : String(msg.text ?? '').replace(/\s+/g, ' ').trim();
     if (text.length < 2 || text.length > 200) return [400, { error: 'Type a place, with at most 200 letters.' }];
     if (!at && this.opt.words === false) return [400, { error: 'Typing a place works only online. Pick a spot on the map instead.' }];
     const open = [...this.jobs.values()].filter((j) => j.state !== 'done').length;
     if (open >= MOST_WAITING) return [429, { error: 'Other maps are being made. Try again in a minute.' }];
-    const today = this.record.filter((e) => now - Date.parse(e.at) < DAY).length + open;
-    if (today >= (this.opt.daily ?? 60)) return [429, { error: 'That is enough maps for today. Come back tomorrow.' }];
+    const find = msg.t === 'find';
+    const today = this.record.filter((e) => now - Date.parse(e.at) < DAY && (e.verdict === 'found') === find).length + open;
+    // Looking up is cheap, and players may need a few tries.
+    if (today >= (this.opt.daily ?? 60) * (find ? 2 : 1)) return [429, { error: 'That is enough maps for today. Come back tomorrow.' }];
     const id = Array.from({ length: 10 }, () => 'abcdefghijkmnpqrstuvwxyz23456789'[randomInt(32)]).join('');
-    const job: Job = { id, text, half, ...(at && { at }), ...(turn !== undefined && { turn: Math.round(turn * 10) / 10 }), state: 'waiting', step: '', asked: now + this.jobs.size / 1000 };
+    const job: Job = { id, text, half, ...(find && { find }), ...(spot && { spot }), ...(at && { at }), ...(turn !== undefined && { turn: Math.round(turn * 10) / 10 }), state: 'waiting', step: '', asked: now + this.jobs.size / 1000 };
     this.jobs.set(id, job);
     for (const [k, j] of this.jobs) if (this.jobs.size > 200 && j.state === 'done') this.jobs.delete(k);
     void this.next();
     return [200, { id }];
+  }
+
+  /** The place that a player looked up, unless the square was moved away from it. */
+  private spotOf(id: string, [lat, lon]: [number, number]): Spot | undefined {
+    const r = this.jobs.get(id)?.result;
+    if (r?.verdict !== 'found' || Math.hypot(lat - r.lat!, (lon - r.lon!) * Math.cos((lat * Math.PI) / 180)) * 111_320 > STILL) return undefined;
+    return { name: r.name!, place: r.place!, story: r.story ?? '', lat, lon };
   }
 
   /** How the streets run. Null while a map is being made, since the server has no memory left for both. */
@@ -196,19 +220,20 @@ export class Maker {
   }
 
   /** What the page may show. */
-  private open({ ok, verdict, name, place, reply, ideas, seconds, usd }: Result): object {
-    return { ok, verdict, name, place, reply, ideas, seconds, usd };
+  private open({ ok, verdict, name, place, lat, lon, reply, ideas, seconds, usd }: Result): object {
+    return { ok, verdict, name, place, lat, lon, reply, ideas, seconds, usd };
   }
 
   private summary(): object {
-    const tried = this.record.filter((e) => e.ok || e.verdict === 'no_map' || e.verdict === 'error');
+    const asked = this.record.filter((e) => e.verdict !== 'found');
+    const tried = asked.filter((e) => e.ok || e.verdict === 'no_map' || e.verdict === 'error');
     const good = tried.filter((e) => e.ok);
     const times = good.map((e) => e.seconds).sort((a, b) => a - b);
     return {
-      requests: this.record.length, tried: tried.length, made: good.length, turnedDown: this.record.length - tried.length,
+      requests: asked.length, tried: tried.length, made: good.length, turnedDown: asked.length - tried.length,
       usd: this.record.reduce((s, e) => s + e.usd, 0), middle: times[times.length >> 1] ?? 0, slowest: times.at(-1) ?? 0,
       inTime: good.filter((e) => e.seconds <= 60).length,
-      last: this.record.slice(-50).reverse().map(({ at, id, text, ok, verdict, place, seconds, usd, notes }) => ({ at, id, text, ok, verdict, place, seconds, usd, notes })),
+      last: asked.slice(-50).reverse().map(({ at, id, text, ok, verdict, place, seconds, usd, notes }) => ({ at, id, text, ok, verdict, place, seconds, usd, notes })),
     };
   }
 
@@ -220,13 +245,13 @@ export class Maker {
     job.state = 'working';
     const start = performance.now();
     try {
-      job.result = await (this.opt.work ?? this.work)({ text: job.text, key: job.id, half: job.half, ...(job.at && { at: job.at }), ...(job.turn !== undefined && { turn: job.turn }) }, (step) => (job.step = step));
+      job.result = await (this.opt.work ?? this.work)({ text: job.text, key: job.id, half: job.half, ...(job.find && { find: job.find }), ...(job.spot && { spot: job.spot }), ...(job.at && { at: job.at }), ...(job.turn !== undefined && { turn: job.turn }) }, (step) => (job.step = step));
     } catch (e) {
-      job.result = { t: 'done', ok: false, verdict: 'error', reply: 'Something went wrong while making this map. Please try again.', usd: 0, steps: [], seconds: Math.round((performance.now() - start) / 10) / 100, notes: (e as Error).message.slice(0, 400), memoryMb: 0 };
+      job.result = { t: 'done', ok: false, verdict: 'error', reply: job.find ? 'The search did not work. Please try again, or pick the spot on the map.' : 'Something went wrong while making this map. Please try again.', usd: 0, steps: [], seconds: Math.round((performance.now() - start) / 10) / 100, notes: (e as Error).message.slice(0, 400), memoryMb: 0 };
     }
     job.state = 'done';
     this.busy = false;
-    const { t: _, reply: _r, ideas: _i, ...kept } = job.result;
+    const { t: _, reply: _r, ideas: _i, story: _s, ...kept } = job.result;
     const entry: Entry = { at: new Date().toISOString(), id: job.id, text: job.text, ...kept };
     this.record.push(entry);
     try {
