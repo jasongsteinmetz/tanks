@@ -428,6 +428,8 @@ class CityLayout extends Layout {
 
 export const CITY: Plan = {
   id: MapId.City,
+  half: HALF,
+  sky: 'storm',
   key: 'city',
   name: 'City',
   place: 'the city',

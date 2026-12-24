@@ -8,7 +8,7 @@ import type { Surfaces } from './textures.ts';
 
 export const SHOPS = ['Bäckerei', 'Metzgerei', 'Kolonialwaren', 'Apotheke', 'Schuhmacher', 'Sattlerei', 'Postamt', 'Eisenwaren', 'Uhrmacher', 'Schneiderei', 'Buchhandlung', 'Friseur', 'Weinstube', 'Schreinerei', 'Kohlen & Holz', 'Milch & Käse', 'Tabakwaren', 'Töpferei', 'Gärtnerei', 'Küferei'] as const;
 /** Boards for buildings that everybody should find. */
-export const NAMES = ['Rathaus', 'Schule', 'Schmiede', 'Mühle', 'Krähenfurt', 'Gasthof zum Raben', 'Gutshof', 'Nach Lindach 7 km'] as const;
+export const NAMES = ['Rathaus', 'Schule', 'Schmiede', 'Mühle', 'Krähenfurt', 'Gasthof zum Raben', 'Gutshof', 'Nach Lindach 7 km', 'Marien-Apotheke'] as const;
 /** Pictures on signs that hang over the street. */
 export const TRADES = ['pretzel', 'mug', 'key', 'boot', 'horseshoe', 'raven', 'shears', 'mortar'] as const;
 export const ARMS = ['Mühle', 'Bahnhof', 'Kirche', 'Lindach', 'Markt', 'Furt'] as const;

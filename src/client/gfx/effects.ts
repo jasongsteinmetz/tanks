@@ -298,7 +298,7 @@ export class Effects {
     const p = this.particles;
     const d = this.far(x, y, z);
     const ground = this.world?.terrain(x, z) ?? 0;
-    const dust: Rgb = env.day.value ? [0.9, 0.72, 0.5] : [0.34, 0.31, 0.28];
+    const dust: Rgb = env.sand.value ? [0.9, 0.72, 0.5] : [0.34, 0.31, 0.28];
     this.lights.flash(x, y + 0.6, z, 0xffb060, 900, 26, 0.09);
     p.add({ x, y: y + 0.3, z, life: 0.09, size: 1.3, grow: 3, look: Look.Flash, color: [6, 4, 2] });
     for (let i = this.count(7, d); i > 0; i--) p.add({ x, y: y + 0.2, z, vx: spread(2.2), vy: rand(5, 15), vz: spread(2.2), drag: 1.9, fall: 3, life: rand(0.9, 2.2), size: 0.45, grow: rand(1.8, 3.4), look: Look.Dust, color: dust, alpha: 0.6, floor: ground - 0.3 });
@@ -330,8 +330,8 @@ export class Effects {
     if (d > 160) return;
     const ground = this.world?.terrain(x, z) ?? 0;
     const map = this.world?.map;
-    const wooden = WOODEN.has(kind) || (map === MapId.Village && VILLAGE_WOOD.has(kind)) || (map === MapId.Desert && DESERT_WOOD.has(kind));
-    const wall = kind === Kind.Brick || kind === Kind.Column || kind === Kind.Sandbag || (kind === Kind.Barrier && map !== MapId.Village);
+    const wooden = WOODEN.has(kind) || ((map === MapId.Village || map === MapId.Rothenburg) && VILLAGE_WOOD.has(kind)) || (map === MapId.Desert && DESERT_WOOD.has(kind));
+    const wall = kind === Kind.Brick || kind === Kind.Column || kind === Kind.Sandbag || (kind === Kind.Barrier && map !== MapId.Village && map !== MapId.Rothenburg) || (kind === Kind.Container && map === MapId.Rothenburg);
     if (wooden) {
       // Splinters, chaff and a little dust.
       const hay = kind === Kind.Hay;

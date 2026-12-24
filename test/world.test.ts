@@ -5,7 +5,7 @@ import { MapId } from '../src/shared/config.ts';
 import { mapOf, MAPS } from '../src/shared/maps.ts';
 import { Nav, type Point } from '../src/shared/nav.ts';
 import { BRIDGE, FORDS, STREAM } from '../src/shared/village.ts';
-import { HALF, Kind, World } from '../src/shared/world.ts';
+import { Kind, World } from '../src/shared/world.ts';
 
 const seeds = [1, 2, 3, 77, 4096];
 const worlds = seeds.map((s) => new World(s));
@@ -72,11 +72,11 @@ for (const { name, list } of all) {
 
   test(`${name}: stays small enough for the server`, () => {
     for (const w of list) {
-      assert.ok(w.solids.length < 6000, `${w.solids.length} solids`);
-      for (const s of w.solids) assert.ok(Math.abs(s.x) <= HALF + 6 && Math.abs(s.z) <= HALF + 6);
+      assert.ok(w.solids.length < 20 * w.half + 200, `${w.solids.length} solids`);
+      for (const s of w.solids) assert.ok(Math.abs(s.x) <= w.half + 6 && Math.abs(s.z) <= w.half + 6);
       assert.ok(w.solids.every((s, i) => s.id === i) && w.buildings.every((b, i) => b.id === i));
       // Rays do not look for ground above 18 m.
-      for (let x = -290; x < 290; x += 7) for (let z = -290; z < 290; z += 7) assert.ok(w.plan.height(x, z) < 15);
+      for (let x = -w.half; x < w.half; x += 7) for (let z = -w.half; z < w.half; z += 7) assert.ok(w.plan.height(x, z) < 15);
     }
   });
 }

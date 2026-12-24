@@ -111,6 +111,8 @@ function alongRoad(world: World, road: Road, r: Rng, near?: THREE.Vector3): Run 
 /** Longest free run of a few along a winding lane. */
 function alongPath(world: World, path: Path, r: Rng, near?: THREE.Vector3): Run | null {
   let best: Run | null = null;
+  // Short lanes leave no room to speed up.
+  if (path.points.length < 20) return null;
   for (let i = 0; i < 8; i++) {
     const way = r.chance(0.5) ? 1 : -1;
     const points = way > 0 ? path.points : [...path.points].reverse();

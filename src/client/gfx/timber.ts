@@ -13,7 +13,7 @@ import type { Surfaces } from './textures.ts';
 
 /** Surfaces of the village. The first five have windows in every second bay. */
 export const Wall = {
-  Frame: 0, Plaster: 1, Stone: 2, Brick: 3, Gable: 4, Nave: 5, Ashlar: 6, Plank: 7, Tiles: 8, Slate: 9, Inside: 10, Beam: 11, Shutter: 12, Door: 13, Louvre: 14, Clock: 15, Pane: 16, Lit: 17, Rough: 18, Chimney: 19, Board: 20,
+  Frame: 0, Plaster: 1, Stone: 2, Brick: 3, Gable: 4, Nave: 5, Ashlar: 6, Plank: 7, Tiles: 8, Slate: 9, Inside: 10, Beam: 11, Shutter: 12, Door: 13, Louvre: 14, Clock: 15, Pane: 16, Lit: 17, Rough: 18, Chimney: 19, Board: 20, White: 21,
 } as const;
 /** Width of a bay and height of a storey in wall coordinates. Walls are stretched so that whole ones fit. */
 export const BAY = 1.2;
@@ -205,6 +205,9 @@ export function timberMaterial(s: Surfaces, store: StateStore, panes: Panes): TH
   let color: Vec3 = mix(wall.mul(mix(float(1), groove, framed)), oak, beam).mul(smooth) as Vec3;
   color = color.add(rubble.mul(is(Wall.Stone).add(is(Wall.Rough)).add(foot))) as Vec3;
   color = color.add(clay.mul(is(Wall.Brick).add(is(Wall.Chimney)))).add(cut.mul(is(Wall.Ashlar))).add(mix(lime.mul(0.8).mul(plasterN.w.mul(0.35).add(0.72)), cut, max(off, smoothstep(1.4, 1.36, w.y))).mul(nave)) as Vec3;
+  // Whitewash on stone, worn off along the joints in a few places.
+  const white = mix(vec3(0.42, 0.4, 0.35).mul(plasterN.w.mul(0.3).add(0.78)), cut, smoothstep(0.62, 0.72, spots.r.mul(0.55).add(blotch.g.mul(0.5))));
+  color = color.add(white.mul(is(Wall.White))) as Vec3;
   color = color.add(plank.mul(is(Wall.Plank))).add(tiled.mul(roof)).add(inner.mul(is(Wall.Inside))).add(oak.mul(1.25).mul(is(Wall.Beam))).add(shutter.mul(is(Wall.Shutter))).add(door.mul(is(Wall.Door))).add(louvre.mul(is(Wall.Louvre))).add(plank.mul(0.8).mul(is(Wall.Board))) as Vec3;
 
   // A clock that stopped at a quarter to five.

@@ -6,7 +6,7 @@ import { float, floor, Fn, fract, length, sin, smoothstep, vec2, vec3 } from 'th
 import { HALF, type World } from '../../shared/world.ts';
 import { env } from './env.ts';
 
-/** Side of the ground, and of its picture in pixels. */
+/** Side of the ground of a map of the usual size, and of its picture in pixels. */
 export const SIZE = HALF * 2 + 8;
 export const MASK = 1200;
 const CELL = 2;
@@ -30,19 +30,25 @@ export const rainRipples = (p: Vec2): Vec2 => ripples(p.mul(1.7), float(0)).add(
 export abstract class Ground {
   readonly group = new THREE.Group();
   protected world: World;
+  /** Side of this ground, and of its picture in pixels. */
+  protected readonly size: number;
+  protected readonly pixels: number;
   private readonly tiles: { mesh: THREE.Mesh; x: number; z: number }[] = [];
   /** Four bytes for each pixel. The first three say how much is street, paving and rubble. */
-  protected cover = new Uint8Array(MASK * MASK * 4);
+  protected cover: Uint8Array;
 
   constructor(world: World) {
     this.world = world;
+    this.size = world.half * 2 + 8;
+    this.pixels = world.half > HALF ? 1600 : MASK;
+    this.cover = new Uint8Array(this.pixels * this.pixels * 4);
   }
 
   /** Lays the tiles and decks. */
   protected lay(mat: THREE.Material): void {
     const { world } = this;
-    for (let z = -SIZE / 2; z < SIZE / 2 - 1; z += TILE) {
-      for (let x = -SIZE / 2; x < SIZE / 2 - 1; x += TILE) {
+    for (let z = -this.size / 2; z < this.size / 2 - 1; z += TILE) {
+      for (let x = -this.size / 2; x < this.size / 2 - 1; x += TILE) {
         const mesh = new THREE.Mesh(this.tile(x, z), mat);
         mesh.receiveShadow = true;
         this.group.add(mesh);
@@ -103,9 +109,9 @@ export abstract class Ground {
   }
 
   protected at(x: number, z: number, channel: number): number {
-    const n = MASK;
-    const i = Math.round((x + SIZE / 2) * (n / SIZE));
-    const j = Math.round((z + SIZE / 2) * (n / SIZE));
+    const n = this.pixels;
+    const i = Math.round((x + this.size / 2) * (n / this.size));
+    const j = Math.round((z + this.size / 2) * (n / this.size));
     return i < 0 || j < 0 || i >= n || j >= n ? 0 : this.cover[(j * n + i) * 4 + channel]! / 255;
   }
 
@@ -125,7 +131,7 @@ export abstract class Ground {
   }
 
   protected picture(data: Uint8Array): THREE.DataTexture {
-    const t = new THREE.DataTexture(data, MASK, MASK, THREE.RGBAFormat);
+    const t = new THREE.DataTexture(data, this.pixels, this.pixels, THREE.RGBAFormat);
     t.magFilter = THREE.LinearFilter;
     t.minFilter = THREE.LinearMipmapLinearFilter;
     t.generateMipmaps = true;

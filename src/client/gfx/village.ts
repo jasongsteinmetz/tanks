@@ -3,8 +3,8 @@
 import * as THREE from 'three/webgpu';
 import { attribute, cameraViewMatrix, float, Fn, mix, normalLocal, positionLocal, positionWorld, sin, smoothstep, texture, varying, vec3, vec4 } from 'three/tsl';
 import { hashInt, lerp, Rng, smoothstep as ease } from '../../shared/math.ts';
-import { HALF, Kind, type Solid, Style, within, type World } from '../../shared/world.ts';
-import { BRIDGE, lineDistance, Look, lookOf, STREAM, STREAM_LINE, Wood } from '../../shared/village.ts';
+import { type Building, Kind, type Solid, Style, within, type World } from '../../shared/world.ts';
+import { BRIDGE, lineDistance, Look, lookOf, STREAM_LINE, Wood } from '../../shared/village.ts';
 import { ARMS, armCell, boardCell, Boards, NAMES, nameCell, PLACE, SHOPS, TRADES, tradeCell } from './boards.ts';
 import { env } from './env.ts';
 import { FaceBins } from './facade.ts';
@@ -29,22 +29,25 @@ const LAMPLIGHT = 0xffa04a;
 export class Village extends Scenery {
   readonly ground: VillageGround;
   protected readonly panes = new Panes(timberLayout);
+  /** Shutters, sills and beam ends of intact houses. */
+  protected readonly trim = new FaceBins(true, this.panes);
 
   constructor(world: World, s: Surfaces, lights: Lights) {
     super(world, s, lights);
-    this.ground = new VillageGround(world, s);
+    this.ground = this.land(world, s);
     this.group.add(this.ground.group);
 
     const walls = new FaceBins(true, this.panes);
     const pieces = new PieceBins();
     const boards = new Boards();
     this.buildings(walls, pieces, boards);
-    this.bridge(walls);
+    this.landmarks(walls, pieces);
     this.solids(walls, pieces, boards);
-    this.railway(walls, pieces);
     this.rubble(pieces);
     this.panes.finish();
-    this.show(walls.build(timberMaterial(s, this.state, this.panes)), 620);
+    const timber = timberMaterial(s, this.state, this.panes);
+    this.show(walls.build(timber), 620);
+    this.show(this.trim.build(timber), 150);
     const props = pieces.build(propMaterial(s, this.state));
     this.show(props.large, 330);
     this.show(props.near, 75);
@@ -54,6 +57,36 @@ export class Village extends Scenery {
   }
 
   private readonly get = (key: string, make: () => Template): Template => this.template(key, make);
+
+  protected land(world: World, s: Surfaces): VillageGround {
+    return new VillageGround(world, s);
+  }
+
+  /** What only this place has. */
+  protected landmarks(walls: FaceBins, pieces: PieceBins): void {
+    this.bridge(walls);
+    this.railway(walls, pieces);
+  }
+
+  /** Beyond the map: 1 where the forest stands, 0 where something else goes on. */
+  protected wooded(x: number, z: number): number {
+    return ease(9, 20, lineDistance(STREAM_LINE, x, z));
+  }
+
+  /** True where the land beyond the map stays level when no forest stands there. */
+  protected get level(): boolean {
+    return false;
+  }
+
+  /** Sides that stand against the next house, or nothing when houses stand apart. */
+  protected blind(_b: Building): readonly boolean[] | undefined {
+    return undefined;
+  }
+
+  /** True where houses have shops. */
+  protected busy(b: Building): boolean {
+    return b.style === Style.Townhouse && Math.hypot(b.x, b.z) < 130;
+  }
 
   // ---- buildings ----
 
@@ -73,15 +106,17 @@ export class Village extends Scenery {
         buildSteeple(walls, world, b);
         continue;
       }
-      const { lit, front } = buildHouse(walls, world, b);
+      const { lit, front } = buildHouse(walls, world, b, this.blind(b), this.trim);
       dress(walls, world, b);
       const r = new Rng(hashInt(b.seed, 909));
+      // By day nobody needs a lamp.
+      if (env.day.value) lit.length = 0;
       for (const w of lit) {
         const rnd = r.range(0.35, 1);
         const source = this.lights.add(w.x + w.nx * 0.7, w.y - 0.2, w.z + w.nz * 0.7, LAMPLIGHT, 0, 11);
         this.lamps.push({ solid: Math.max(0, w.solid), building: w.solid < 0 ? w.building : -1, source, code: Blink.Neon, rnd, power: 16, behind: true });
       }
-      if (b.hollow && b.wear < 2 && r.chance(0.5)) {
+      if (!env.day.value && b.hollow && b.wear < 2 && r.chance(0.5)) {
         // An oil lamp still burns inside.
         const y = b.y + (b.style === Style.Barn ? b.eaves - 0.3 : b.eaves > 4.5 ? b.eaves / Math.round(b.eaves / 2.75) - 0.25 : 2.7);
         const rnd = r.range(0.3, 1);
@@ -93,13 +128,13 @@ export class Village extends Scenery {
       if (front.width) {
         const name = this.nameOf(front);
         if (name >= 0) this.board(boards, front, nameCell(name), r);
-        else if (b.style === Style.Townhouse && Math.hypot(b.x, b.z) < 130 && r.chance(0.85)) this.board(boards, front, boardCell(shops[next++ % shops.length]!), r);
+        else if (this.busy(b) && r.chance(0.85)) this.board(boards, front, boardCell(shops[next++ % shops.length]!), r);
       }
     }
   }
 
   /** Name of a building that everybody knows, or -1. */
-  private nameOf({ building: b }: Front): number {
+  protected nameOf({ building: b }: Front): number {
     const name = (n: (typeof NAMES)[number]): number => NAMES.indexOf(n);
     switch (b.style) {
       case Style.Hall: return name('Rathaus');
@@ -188,7 +223,7 @@ export class Village extends Scenery {
       const [x, z] = points[i]!;
       const [nx, nz] = points[k]!;
       const yaw = Math.abs(x) > Math.abs(z) ? (x > 0 ? -Math.PI / 2 : Math.PI / 2) : z > 0 ? Math.PI : 0;
-      const at = Math.abs(x) > Math.abs(z) ? { x: Math.sign(x) * (HALF - 0.6), z: lerp(z, nz, (Math.abs(x) - HALF + 0.6) / Math.abs(x - nx)) } : { x: lerp(x, nx, (Math.abs(z) - HALF + 0.6) / Math.abs(z - nz)), z: Math.sign(z) * (HALF - 0.6) };
+      const at = Math.abs(x) > Math.abs(z) ? { x: Math.sign(x) * (world.half - 0.6), z: lerp(z, nz, (Math.abs(x) - world.half + 0.6) / Math.abs(x - nx)) } : { x: lerp(x, nx, (Math.abs(z) - world.half + 0.6) / Math.abs(z - nz)), z: Math.sign(z) * (world.half - 0.6) };
       const p = new Mason(f, { ...at, y: world.plan.height(at.x, at.z), sin: Math.sin(yaw), cos: Math.cos(yaw) }, 0.2, new Rng(3));
       const id = this.rubbleEntry;
       for (const s of [-1, 1]) p.box(id, s > 0 ? 2.4 : -5, s > 0 ? 5 : -2.4, -1, 5.4, -3, 0.5, Wall.Ashlar);
@@ -270,6 +305,9 @@ export class Village extends Scenery {
         case Kind.Van:
           put(`lorry${look}`, () => models.lorry(look), Move.Crumple, pick(look === 2 ? VANS : LORRIES));
           break;
+        case Kind.Container:
+          this.townWall(s, y, walls);
+          break;
         case Kind.Tanker:
           put('fuel', () => models.fuelLorry(), Move.Crumple, pick(LORRIES));
           break;
@@ -284,7 +322,7 @@ export class Village extends Scenery {
           break;
         case Kind.Lamp:
           put('lamp', () => models.gasLamp(), Move.Topple);
-          this.lamp(s, s.x, y + 3.6, s.z, LAMPLIGHT, 85, 21, Blink.Lamp, rnd, 1.15, 3.6);
+          if (!env.day.value) this.lamp(s, s.x, y + 3.6, s.z, LAMPLIGHT, 85, 21, Blink.Lamp, rnd, 1.15, 3.6);
           break;
         case Kind.Signal:
           put(`pole${s.id}`, () => models.telegraph(wires.get(s.id) ?? []), Move.Topple);
@@ -333,6 +371,8 @@ export class Village extends Scenery {
     }
   }
 
+  protected townWall(_s: Solid, _y: number, _walls: FaceBins): void {}
+
   private fence(s: Solid, y: number, look: number, pieces: PieceBins, m: THREE.Matrix4, rnd: number): void {
     this.state.define(s.id, y, Move.Topple);
     if (look === Look.Graves) {
@@ -357,8 +397,9 @@ export class Village extends Scenery {
   /** Wooded slope that closes the map. The stream leaves through a gap in it. */
   private forest(): void {
     const { world, surfaces: s } = this;
-    const open = (x: number, z: number): number => ease(9, 20, lineDistance(STREAM_LINE, x, z));
-    const steps = [289.6, 291.6, 293.4, 296, 301, 312, 334, 372] as const;
+    const open = (x: number, z: number): number => this.wooded(x, z);
+    const more = world.half - 292;
+    const steps = [289.6, 291.6, 293.4, 296, 301, 312, 334, 372].map((v) => v + more);
     const rise = [-0.8, 0.5, 3.1, 4.6, 6, 8, 9.5, 11] as const;
     const pos: number[] = [];
     const corner = (side: number, along: number, k: number): [number, number, number] => {
@@ -368,7 +409,7 @@ export class Village extends Scenery {
       const [x, z] = ([[a, -out], [out, a], [-a, out], [-out, -a]] as const)[side]!;
       const wave = Math.sin(x * 0.13) * 0.5 + Math.sin(z * 0.17 + x * 0.05) * 0.5;
       const base = world.plan.height(x, z);
-      return [x, base + rise[k]! * lerp(1, open(x, z), k < 5 ? 1 : 0) + (k > 1 ? wave * 0.7 : 0), z];
+      return [x, base + rise[k]! * lerp(1, open(x, z), k < 5 || this.level ? 1 : 0) + (k > 1 ? wave * 0.7 : 0), z];
     };
     const n = 150;
     for (let side = 0; side < 4; side++) {
@@ -400,11 +441,12 @@ export class Village extends Scenery {
     const lists = new Map<string, number[]>();
     const r = new Rng(808);
     for (let side = 0; side < 4; side++) {
-      for (const [out, gap] of [[293.6, 4], [297.5, 4.4], [303, 5], [311, 6], [322, 8], [338, 10]] as const) {
+      for (const [from, gap] of [[293.6, 4], [297.5, 4.4], [303, 5], [311, 6], [322, 8], [338, 10]] as const) {
+        const out = from + more;
         for (let along = -out; along < out; along += gap * r.range(0.7, 1.3)) {
           const o = out + r.range(-1, 1.6);
           const [x, z] = ([[along, -o], [o, along], [-along, o], [-o, -along]] as const)[side]!;
-          if (lineDistance(STREAM_LINE, x, z) < 10 || world.paths.some((p) => p.surface === 'rail' && lineDistance(p.points, x, z) < 6)) continue;
+          if (this.wooded(x, z) < 0.05 || world.paths.some((p) => p.surface === 'rail' && lineDistance(p.points, x, z) < 6)) continue;
           let k = 0;
           while (k < steps.length - 2 && steps[k + 1]! < o) k++;
           const y = world.plan.height(x, z) + lerp(rise[k]!, rise[k + 1]!, (o - steps[k]!) / (steps[k + 1]! - steps[k]!)) * open(x, z);
@@ -446,15 +488,15 @@ export class Village extends Scenery {
     const r = new Rng(hashInt(world.seed, 31));
     const bare = world.patches.filter((p) => p.cover === 'plough' || p.cover === 'stubble');
     this.grass(r, (plant) => {
-      for (let i = 0; i < 92000; i++) {
-        const x = r.range(-HALF, HALF);
-        const z = r.range(-HALF, HALF);
+      for (let i = 0; i < 92000 * (world.half / 292) ** 2; i++) {
+        const x = r.range(-world.half, world.half);
+        const z = r.range(-world.half, world.half);
         const size = r.range(0.45, 1.1) * (r.chance(0.12) ? 1.35 : 1);
         if (ground.wetness(x, z) > 0.45 || ground.rubble(x, z) > 0.4) continue;
         const field = bare.find((p) => within(p, x, z));
         if (field?.cover === 'plough') continue;
         const y = world.plan.height(x, z);
-        if (y < STREAM.water + 0.15) continue;
+        if (world.plan.wet(x, y - 0.15, z)) continue;
         plant(x, z, field ? 0.34 : size);
       }
     });

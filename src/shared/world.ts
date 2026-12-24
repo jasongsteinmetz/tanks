@@ -6,13 +6,11 @@ import { MapId } from './config.ts';
 import type { Plan } from './layout.ts';
 import { MAPS } from './maps.ts';
 import { clamp, noise2, smoothstep } from './math.ts';
-import { type Block, type Building, type Deck, type FirePoint, HALF, type Hole, type Mound, type Patch, type Path, type Road, type Solid, type Spot, type SupplySpot } from './things.ts';
+import { type Block, type Building, type Deck, type FirePoint, type Hole, type Mound, type Patch, type Path, type Road, type Solid, type Spot, type SupplySpot } from './things.ts';
 
 export * from './things.ts';
 
 const CELL = 8;
-const CELLS = Math.ceil((HALF * 2 + 40) / CELL);
-const ORIGIN = -(CELLS * CELL) / 2;
 
 export interface RayHit {
   t: number;
@@ -46,6 +44,10 @@ export class World {
   /** 0 standing, 1 and 2 damaged, 3 collapsed. */
   buildingState = new Uint8Array(0);
 
+  /** Half the side of the map. */
+  readonly half: number;
+  private readonly across: number;
+  private readonly origin: number;
   private cells: number[][] = [];
   private moundCells: number[][] = [];
   private seen = new Int32Array(0);
@@ -54,6 +56,9 @@ export class World {
   constructor(seed: number, map: MapId = MapId.City) {
     this.seed = seed >>> 0;
     this.plan = MAPS[map]!;
+    this.half = this.plan.half;
+    this.across = Math.ceil((this.half * 2 + 40) / CELL);
+    this.origin = -(this.across * CELL) / 2;
     this.plan.build(this);
     this.state = new Uint8Array(this.solids.length);
     this.buildingState = new Uint8Array(this.buildings.length);
@@ -62,13 +67,13 @@ export class World {
   }
 
   private index(): void {
-    this.cells = Array.from({ length: CELLS * CELLS }, () => []);
-    this.moundCells = Array.from({ length: CELLS * CELLS }, () => []);
+    this.cells = Array.from({ length: this.across * this.across }, () => []);
+    this.moundCells = Array.from({ length: this.across * this.across }, () => []);
     const put = (into: number[][], id: number, x: number, z: number, ex: number, ez: number): void => {
-      const i0 = cellOf(x - ex);
-      const i1 = cellOf(x + ex);
-      const j1 = cellOf(z + ez);
-      for (let j = cellOf(z - ez); j <= j1; j++) for (let i = i0; i <= i1; i++) into[j * CELLS + i]!.push(id);
+      const i0 = this.cellOf(x - ex);
+      const i1 = this.cellOf(x + ex);
+      const j1 = this.cellOf(z + ez);
+      for (let j = this.cellOf(z - ez); j <= j1; j++) for (let i = i0; i <= i1; i++) into[j * this.across + i]!.push(id);
     };
     for (const s of this.solids) {
       const ex = Math.abs(s.cos) * s.hx + Math.abs(s.sin) * s.hz;
@@ -78,6 +83,10 @@ export class World {
     this.mounds.forEach((m, i) => put(this.moundCells, i, m.x, m.z, Math.abs(m.cos) * m.hx + Math.abs(m.sin) * m.hz, Math.abs(m.sin) * m.hx + Math.abs(m.cos) * m.hz));
   }
 
+  private cellOf(v: number): number {
+    return clamp(Math.floor((v - this.origin) / CELL), 0, this.across - 1);
+  }
+
   get map(): MapId {
     return this.plan.id;
   }
@@ -85,12 +94,12 @@ export class World {
   /** Calls `fn` once for every standing solid whose cell touches the square around a point. */
   near(x: number, z: number, r: number, fn: (s: Solid) => void): void {
     const stamp = ++this.stamp;
-    const i0 = cellOf(x - r);
-    const i1 = cellOf(x + r);
-    const j1 = cellOf(z + r);
-    for (let j = cellOf(z - r); j <= j1; j++) {
+    const i0 = this.cellOf(x - r);
+    const i1 = this.cellOf(x + r);
+    const j1 = this.cellOf(z + r);
+    for (let j = this.cellOf(z - r); j <= j1; j++) {
       for (let i = i0; i <= i1; i++) {
-        for (const id of this.cells[j * CELLS + i]!) {
+        for (const id of this.cells[j * this.across + i]!) {
           if (this.seen[id] === stamp || this.state[id]) continue;
           this.seen[id] = stamp;
           fn(this.solids[id]!);
@@ -103,7 +112,7 @@ export class World {
   terrain(x: number, z: number): number {
     const h = this.plan.height(x, z);
     let top = 0;
-    for (const i of this.moundCells[cellOf(z) * CELLS + cellOf(x)]!) {
+    for (const i of this.moundCells[this.cellOf(z) * this.across + this.cellOf(x)]!) {
       const m = this.mounds[i]!;
       if (m.building >= 0 && this.buildingState[m.building]! < 3) continue;
       const edge = Math.min(m.hx, m.hz) * 0.75;
@@ -133,16 +142,16 @@ export class World {
     let best = solidsOnly ? max : this.rayGround(ox, oy, oz, dx, dy, dz, max);
     let hit: RayHit | null = best < max ? { t: best, id: -1, nx: 0, ny: 1, nz: 0 } : null;
     const stamp = ++this.stamp;
-    let i = cellOf(ox);
-    let j = cellOf(oz);
+    let i = this.cellOf(ox);
+    let j = this.cellOf(oz);
     const si = dx > 0 ? 1 : -1;
     const sj = dz > 0 ? 1 : -1;
     const ti = dx !== 0 ? CELL / Math.abs(dx) : Infinity;
     const tj = dz !== 0 ? CELL / Math.abs(dz) : Infinity;
-    let ni = dx !== 0 ? (ORIGIN + (i + (dx > 0 ? 1 : 0)) * CELL - ox) / dx : Infinity;
-    let nj = dz !== 0 ? (ORIGIN + (j + (dz > 0 ? 1 : 0)) * CELL - oz) / dz : Infinity;
+    let ni = dx !== 0 ? (this.origin + (i + (dx > 0 ? 1 : 0)) * CELL - ox) / dx : Infinity;
+    let nj = dz !== 0 ? (this.origin + (j + (dz > 0 ? 1 : 0)) * CELL - oz) / dz : Infinity;
     for (let entered = 0; entered <= best; ) {
-      for (const id of this.cells[j * CELLS + i]!) {
+      for (const id of this.cells[j * this.across + i]!) {
         if (this.seen[id] === stamp || this.state[id]) continue;
         this.seen[id] = stamp;
         const s = this.solids[id]!;
@@ -162,7 +171,7 @@ export class World {
         nj += tj;
         j += sj;
       }
-      if (i < 0 || j < 0 || i >= CELLS || j >= CELLS) break;
+      if (i < 0 || j < 0 || i >= this.across || j >= this.across) break;
     }
     return hit;
   }
@@ -212,9 +221,6 @@ export class World {
   }
 }
 
-function cellOf(v: number): number {
-  return clamp(Math.floor((v - ORIGIN) / CELL), 0, CELLS - 1);
-}
 
 function rayBox(s: Solid, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, max: number): Omit<RayHit, 'id'> | null {
   const rx = ox - s.x;
