@@ -127,6 +127,7 @@ export class Hud {
     make('mag', 'mag', sight);
     make('sightShell', 'sshell', sight);
     make('look', 'look');
+    make('aside', 'aside');
     const gun = make('gun', 'gun');
     gun.innerHTML = '<svg viewBox="-24 -24 48 48"><circle class="back" r="15"/><circle class="load" r="15" pathLength="100" transform="rotate(-90)"/><circle class="dot" r="1.6"/></svg>';
     this.reload = gun.querySelector('.load')!;
@@ -416,7 +417,7 @@ export class Hud {
       bad('.p-gun', (p & Part.Gun) !== 0);
       cells.parts!.set(own.arms.repair > 0 ? `REPAIRING ${Math.round(own.arms.repair * 100)}%` : p & Part.Fire ? 'ENGINE ON FIRE' : p ? (g.input.touch ? 'HOLD REPAIR' : 'DAMAGED · HOLD E') : own.protect > 0 ? 'PROTECTED' : own.hp < SPECS[own.body.cls]!.hp * 0.5 && own.arms.mends > 0 && own.arms.repairWait === 0 ? (g.input.touch ? 'HOLD REPAIR' : 'LOW · HOLD E') : '');
       cells.parts!.flag('good', own.arms.repair > 0 || (!p && own.protect > 0));
-      const turn = -(g.drawn.yaw - rig.yaw);
+      const turn = -(g.drawn.yaw - rig.heading);
       this.hull.setAttribute('transform', `rotate(${((turn * 180) / Math.PI).toFixed(1)})`);
       this.turret.setAttribute('transform', `rotate(${(((turn - g.drawn.turret) * 180) / Math.PI).toFixed(1)})`);
 
@@ -455,7 +456,17 @@ export class Hud {
         this.notice('HULL CRITICAL', 'bad');
       }
     }
-    if (this.place(cells.gun!, g.gunPoint, !own || g.menu)) this.circle(dt);
+    const seen = this.place(cells.gun!, g.gunPoint, !own || g.menu);
+    if (seen) this.circle(dt);
+    // The driver looks ahead, so the gun may point somewhere out of the picture.
+    const aside = own && !g.menu && !g.over && rig.driving && (!seen || Math.abs(this.v.x) > 0.96);
+    cells.aside!.flag('on', !!aside);
+    if (aside) {
+      const left = g.drawn.turret > 0;
+      const angle = `${Math.round(Math.abs((g.drawn.turret * 180) / Math.PI))}°`;
+      cells.aside!.set(left ? `◀ GUN ${angle}` : `GUN ${angle} ▶`);
+      cells.aside!.flag('port', left);
+    }
     this.place(cells.look!, rig.look, rig.inSight || !own || g.menu);
     cells.mark!.style('opacity', String(clamp((this.hitUntil - now) / 260, 0, 1).toFixed(2)));
 
@@ -629,7 +640,7 @@ export class Hud {
         this.hurts.splice(i, 1);
         continue;
       }
-      const a = wrapAngle(Math.atan2(h.fx, h.fz) - this.g.rig.yaw);
+      const a = wrapAngle(Math.atan2(h.fx, h.fz) - this.g.rig.heading);
       h.e.style.transform = `rotate(${((-a * 180) / Math.PI).toFixed(1)}deg)`;
       h.e.style.opacity = String(Math.min(1, left / 700));
     }
@@ -642,7 +653,7 @@ export class Hud {
     c.clearRect(0, 0, w, 34);
     c.textAlign = 'center';
     c.font = '600 13px "Bahnschrift", "Roboto Condensed", "Arial Narrow", sans-serif';
-    const x = (a: number): number => w / 2 - (wrapAngle(a - g.rig.yaw) / 1.15) * (w / 2);
+    const x = (a: number): number => w / 2 - (wrapAngle(a - g.rig.heading) / 1.15) * (w / 2);
     // North is towards -z, unless the map is turned.
     const north = Math.PI + (g.net.world.plan.turn ?? 0);
     const names: Record<number, string> = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
@@ -699,7 +710,7 @@ export class Hud {
     this.chart.update();
     c.translate(n / 2, n / 2);
     // Up on the map is where the player looks. World +x lies to the left when looking along +z.
-    c.rotate(g.rig.yaw);
+    c.rotate(g.rig.heading);
     c.scale(-k, -k);
     c.translate(-g.drawn.x, -g.drawn.z);
     c.imageSmoothingEnabled = true;
@@ -711,7 +722,7 @@ export class Hud {
     c.fillStyle = sight;
     c.beginPath();
     c.moveTo(g.drawn.x, g.drawn.z);
-    c.arc(g.drawn.x, g.drawn.z, 95, Math.PI / 2 - g.rig.yaw - 0.55, Math.PI / 2 - g.rig.yaw + 0.55);
+    c.arc(g.drawn.x, g.drawn.z, 95, Math.PI / 2 - g.rig.heading - 0.55, Math.PI / 2 - g.rig.heading + 0.55);
     c.closePath();
     c.fill();
     // It lies in a dark tank, so it must not outshine the street.
@@ -729,7 +740,7 @@ export class Hud {
       k,
       rim,
       upright: () => {
-        c.rotate(-g.rig.yaw);
+        c.rotate(-g.rig.heading);
         c.scale(-1 / k, -1 / k);
       },
     });
@@ -744,7 +755,7 @@ export class Hud {
     c.stroke();
     // North, as on the compass.
     const q = n / 2 - 17;
-    const off = g.rig.yaw - (g.net.world.plan.turn ?? 0);
+    const off = g.rig.heading - (g.net.world.plan.turn ?? 0);
     const nx = n / 2 - Math.sin(off) * q;
     const ny = n / 2 + Math.cos(off) * q;
     c.fillStyle = 'rgba(8,10,12,.9)';

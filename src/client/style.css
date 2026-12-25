@@ -219,6 +219,10 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .hud .sight .mag { position: absolute; left: calc(50% + 26vmin); top: calc(50% + 24vmin); color: #ffc26a; font-size: 18px; }
 .hud .sight .sshell { position: absolute; right: calc(50% + 26vmin); top: calc(50% + 24vmin); color: #ffc26a; font-size: 18px; }
 .hud.insight .look { display: none; }
+.hud .aside { position: absolute; left: 74%; top: 36%; transform: translate(-50%, -50%); visibility: hidden; padding: 5px 11px; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; background: var(--glass); border: 1px solid var(--line); color: var(--warm); }
+.hud .aside.port { left: 26%; }
+.hud .aside.on { visibility: visible; }
+.hud.mapped .aside { visibility: hidden; }
 .hud.insight .feed, .hud.insight .says { opacity: .75; }
 
 /* The large map */

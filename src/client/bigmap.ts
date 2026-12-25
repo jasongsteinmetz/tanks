@@ -272,7 +272,7 @@ export class BigMap {
     c.fillStyle = sight;
     c.beginPath();
     c.moveTo(drawn.x, drawn.z);
-    c.arc(drawn.x, drawn.z, 95, Math.PI / 2 - rig.yaw - 0.55, Math.PI / 2 - rig.yaw + 0.55);
+    c.arc(drawn.x, drawn.z, 95, Math.PI / 2 - rig.heading - 0.55, Math.PI / 2 - rig.heading + 0.55);
     c.closePath();
     c.fill();
     const old = this.named;

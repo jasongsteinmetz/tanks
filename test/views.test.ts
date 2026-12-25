@@ -60,3 +60,24 @@ for (const cls of DRIVABLE) test(`the gun never swings through the head of the d
     }
   }
 });
+
+test("the driver looks ahead along the hull and leans with it, while the gun aims elsewhere", () => {
+  const rig = new Rig();
+  rig.view = CameraView.Driver;
+  const own = { ...b, yaw: 0.7, pitch: 0.12, roll: 0.08, turret: 1.4 };
+  rig.yaw = own.yaw + 1.4;
+  rig.pitch = 0.02;
+  rig.update(1 / 60, own, m.world, camera);
+  rig.aim(own, m.world, () => 0, (_o, _d, max) => max);
+  const [ahead, up, at] = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }, new THREE.Vector3()];
+  hullToWorld(own, 0, 0, 1, ahead);
+  hullToWorld(own, 0, 1, 0, up);
+  assert.ok(camera.getWorldDirection(at).dot(new THREE.Vector3(ahead.x, ahead.y, ahead.z)) > 0.999);
+  assert.ok(new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).dot(new THREE.Vector3(up.x, up.y, up.z)) > 0.998);
+  assert.ok(Math.abs(rig.heading - own.yaw) < 0.03, `${rig.heading}`);
+  assert.ok(Math.abs(Math.atan2(rig.look.x - camera.position.x, rig.look.z - camera.position.z) - rig.yaw) < 0.01, 'the aim stays free');
+  // In the sight, the picture follows the gun again.
+  rig.setSight(true, own);
+  rig.update(1 / 60, own, m.world, camera);
+  assert.equal(rig.heading, rig.yaw);
+});
