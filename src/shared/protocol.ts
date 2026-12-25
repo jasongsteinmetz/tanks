@@ -1,6 +1,7 @@
 // Messages between a browser and a match. Position updates and controls are compact
 // binary, everything else is JSON. Nothing here depends on WebSockets.
 
+import type { Goal, Stage } from './goals.ts';
 import type { Arms } from './arms.ts';
 import { BTN_MASK, type MapId, type Mode, type TankClass, type Team } from './config.ts';
 import type { GameEvent, SeatInfo, SmokeInfo, WreckInfo } from './events.ts';
@@ -75,6 +76,8 @@ export interface MatchStart {
   sites: number[];
   /** How each streetcar moves. */
   trams: Run[];
+  goal: Goal;
+  stage: Stage;
 }
 
 export type ServerMessage =

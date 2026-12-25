@@ -2,12 +2,15 @@
 // marked places. The map in the corner and the large one share it, so both know the same.
 
 import { AIR_LONG, AIR_WIDE } from '../shared/airstrike.ts';
+import { HILL } from '../shared/goals.ts';
 import type { Game } from './game.ts';
 import { env } from './gfx/env.ts';
 import { TEAM_CSS } from './hud.ts';
 
 /** Color of the way out of a maze, unlike that of anything else on the map. */
 export const EXIT_CSS = '#c9a2ff';
+/** Color of the hill to hold. */
+export const HILL_CSS = '#ffe14a';
 
 /** Metres from the player to the edge of the map in the corner. Enemies further away are on neither map. */
 export const MINIMAP = 125;
@@ -57,6 +60,34 @@ export function drawMarks(c: CanvasRenderingContext2D, g: Game, { k, upright, ri
       c.fillRect(-3, -3, 6, 6);
     });
   });
+  const { hill, last } = net.stage;
+  for (const p of last) {
+    const [x, z] = rim(p.x, p.z);
+    if (x !== p.x || z !== p.z || Math.hypot(x - g.drawn.x, z - g.drawn.z) > MINIMAP) at(x, z, () => {
+      c.fillStyle = '#0a0d10';
+      c.fillRect(-8, -8, 16, 16);
+      c.fillStyle = TEAM_CSS[2]!;
+      c.fillRect(-6, -6, 12, 12);
+    });
+  }
+  if (hill) {
+    at(hill.x, hill.z, () => {
+      c.beginPath();
+      c.arc(0, 0, Math.max(7, HILL * k), 0, 7);
+      c.fillStyle = 'rgba(255,225,74,.28)';
+      c.fill();
+      c.lineWidth = 2.5;
+      c.strokeStyle = HILL_CSS;
+      c.stroke();
+    });
+    const [x, z] = rim(hill.x, hill.z);
+    if (x !== hill.x || z !== hill.z) at(x, z, () => {
+      c.fillStyle = '#0a0d10';
+      c.fillRect(-9, -9, 18, 18);
+      c.fillStyle = HILL_CSS;
+      c.fillRect(-7, -7, 14, 14);
+    });
+  }
   const { exit } = net.world;
   const inner = (x: number, z: number): [number, number] => {
     const m = net.world.half - 26 / k;

@@ -129,6 +129,7 @@ export class Game {
     this.rig.face(spawn.yaw);
     env.dark.value = start.destroyed / COMMAND_TANKS;
     if (world.exit) this.preview = PREVIEW;
+    view.point(world, start.stage.hill);
   }
 
   /** The model of another tank, if it is on screen. */
@@ -342,6 +343,9 @@ export class Game {
         return;
       case 'wake':
         sound.play('wake', e.x, world.terrain(e.x, e.z) + 2, e.z, 1.3);
+        return;
+      case 'stage':
+        if (hud.stage(e.stage)) sound.ui('won');
         return;
       case 'command':
         hud.command(e);

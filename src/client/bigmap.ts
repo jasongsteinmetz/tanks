@@ -7,7 +7,8 @@ import type { PlaceName } from '../shared/layout.ts';
 import type { Chart } from './chart.ts';
 import type { Game } from './game.ts';
 import { TEAM_CSS } from './hud.ts';
-import { drawMarks, EXIT_CSS } from './marks.ts';
+import { Goal } from '../shared/goals.ts';
+import { drawMarks, EXIT_CSS, HILL_CSS } from './marks.ts';
 
 /** Names for buildings on maps that bring no names of their own. */
 const KNOWN: Partial<Record<Style, string>> = {
@@ -101,7 +102,8 @@ export class BigMap {
     row('tank', '#f4efe2', 'You');
     if (g.net.seats.filter((s) => s.team === g.net.team).length > 1) row('tank', TEAM_CSS[g.net.team], 'Your team');
     if (g.net.world.exit) row('box', EXIT_CSS, 'Exit');
-    else row('site', TEAM_CSS[2], 'Command tank');
+    else if (g.net.stage.hill) row('box', HILL_CSS, 'Hill');
+    else if (g.net.start.goal === Goal.Command) row('site', TEAM_CSS[2], 'Command tank');
     row('dot', TEAM_CSS[g.net.team === 0 && g.net.mode === 1 ? 1 : 2], 'Spotted enemy nearby');
     row('box', '#ffa030', 'Ammunition');
     row('box', '#30e090', 'Repairs');

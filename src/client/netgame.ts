@@ -1,6 +1,7 @@
 // The browser's side of a match: predicts the player's own tank, smooths everyone
 // else, and keeps its copy of the city in step. It draws nothing itself.
 
+import type { Stage } from '../shared/goals.ts';
 import { Act, type Arms, MEND_BELOW, newArms, stepArms } from '../shared/arms.ts';
 import { DT, Mode, SPECS, type TankClass, Team, TICK_RATE } from '../shared/config.ts';
 import type { GameEvent, SeatInfo, SmokeInfo, WreckInfo } from '../shared/events.ts';
@@ -68,6 +69,8 @@ export class NetGame {
   score: [number, number];
   destroyed: number;
   sitesDown: number[];
+  /** How far the goal of the match is, where it is not about command tanks. */
+  stage: Stage;
   contacts: Contact[] = [];
   /** How each streetcar moves. */
   private readonly trams: Run[];
@@ -115,6 +118,7 @@ export class NetGame {
     this.score = start.score;
     this.destroyed = start.destroyed;
     this.sitesDown = [...start.sites];
+    this.stage = start.stage;
     this.latest = start.tick;
     this.trams = [...start.trams];
     // Broken ones too: they lie where they were hit.
@@ -227,6 +231,9 @@ export class NetGame {
           break;
         case 'seats':
           this.seats = e.seats;
+          break;
+        case 'stage':
+          this.stage = e.stage;
           break;
         case 'command':
           this.score = e.score;

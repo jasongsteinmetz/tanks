@@ -2,6 +2,7 @@
 
 import type { Outcome } from './ballistics.ts';
 import type { Shell, TankClass, Team } from './config.ts';
+import type { Stage } from './goals.ts';
 import type { Run } from './tram.ts';
 
 export const Cause = { Crush: 0, Shell: 1, Blast: 2, Mg: 3, Collapse: 4 } as const;
@@ -71,6 +72,7 @@ export type GameEvent =
   | { k: 'pushed'; id: number; x: number; y: number; z: number; yaw: number; pitch: number; roll: number }
   | { k: 'kill'; victim: string; victimTeam: Team; cls: TankClass; by: string; byTeam: Team; rack: boolean }
   | { k: 'supply'; id: number; ready: boolean; by: number }
+  | { k: 'stage'; stage: Stage }
   | { k: 'wake'; id: number; x: number; z: number }
   | { k: 'command'; site: number; team: Team; score: [number, number]; left: number }
   | { k: 'seats'; seats: SeatInfo[] }

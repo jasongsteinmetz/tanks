@@ -23,7 +23,7 @@ import { Menu } from './menu.ts';
 import { forget, remember } from './mymaps.ts';
 import { Online } from './online.ts';
 import { keep, type Loss, Losses, nextTry, note, story, WAITS } from './rescue.ts';
-import { change, firstVisit, mapNow, Play, settings, skyFor, skyIn } from './settings.ts';
+import { change, firstVisit, goalNow, mapNow, Play, settings, skyFor, skyIn } from './settings.ts';
 import { View } from './view.ts';
 import { WorkerLink } from './workerlink.ts';
 
@@ -49,6 +49,7 @@ async function start(): Promise<void> {
   } else if (gone) forget(id);
   settings.map = made ? MapId.Made : mapOf(query.get('map') ?? settings.map);
   if (query.has('maze')) Object.assign(settings, { play: Play.Maze, maze: mazeNo(query.get('maze')) });
+  else if (query.has('play')) settings.play = query.get('play') === 'waves' ? Play.Waves : query.get('play') === 'hill' ? Play.Hill : Play.Battle;
   else if (made || query.has('map')) settings.play = Play.Battle;
   setMaze(settings.maze);
   if (query.has('time') || query.has('weather')) settings.skies[planOf(mapNow()).key] = skyOf(planOf(mapNow()), skyIn(query));
@@ -275,7 +276,7 @@ async function start(): Promise<void> {
         input.release();
         g.menu = true;
         g.hud.hide(true);
-        menu.end(e, g.net.mode, g.net.team, g.net.score, g.net.start.you, g.net.time, g.net.destroyed);
+        menu.end(e, g.net.mode, g.net.team, g.net.score, g.net.start.you, g.net.time, g.net.destroyed, g.net.stage);
       }, g.net.mode === Mode.Solo && e.winner !== Team.A ? 1500 : 3200);
     };
     menu.show('none');
@@ -353,7 +354,7 @@ async function start(): Promise<void> {
       if (game.net.mode === Mode.Solo) link?.close();
     }
     return new Promise((done) => {
-      const l = new WorkerLink(seed, mapNow(), skyFor(mapNow()), settings.name || 'You', settings.level, settings.mates, settings.tank, settings.maze, mapNow() === MapId.Made ? made : undefined);
+      const l = new WorkerLink(seed, mapNow(), skyFor(mapNow()), settings.name || 'You', settings.level, settings.mates, settings.tank, settings.maze, goalNow(), mapNow() === MapId.Made ? made : undefined);
       l.onMessage = (data) => {
         if (typeof data !== 'string') {
           if (link === l) game?.receiveState(data);

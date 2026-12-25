@@ -28,7 +28,7 @@ self.onmessage = (e: MessageEvent<ArrayBuffer | ClientMessage | WorkerCommand>) 
     case 'begin':
       if (msg.made) addMade(msg.made);
       setMaze(msg.maze);
-      session = new Session({ seed: msg.seed, map: msg.map, sky: msg.sky, mode: Mode.Solo, level: msg.level });
+      session = new Session({ seed: msg.seed, map: msg.map, sky: msg.sky, mode: Mode.Solo, level: msg.level, goal: msg.goal });
       seat = session.match.addSeat(1, msg.name, Team.A, true, msg.tank);
       addMates(session.match, msg.mates);
       session.watch(seat, post);

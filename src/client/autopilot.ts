@@ -73,12 +73,13 @@ export class Autopilot {
 
     // Drive to the nearest living command tank and stop to fight.
     const { exit } = net.world;
-    const sites = exit ? [exit] : net.world.commandSites;
+    const { hill } = net.stage;
+    const sites = exit ? [exit] : hill ? [hill] : net.world.commandSites;
     let goal = -1;
     let best = Infinity;
     sites.forEach((s, i) => {
       const d = Math.hypot(s.x - b.x, s.z - b.z);
-      if (!net.sitesDown.includes(i) && d < best) [best, goal] = [d, i];
+      if ((net.start.goal !== 0 || !net.sitesDown.includes(i)) && d < best) [best, goal] = [d, i];
     });
     if (goal < 0) return;
     if (goal !== this.goal || now > this.planAt) {

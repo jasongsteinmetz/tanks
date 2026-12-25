@@ -1,6 +1,7 @@
 // The authoritative match. It runs on the server for online play and in a worker
 // inside the browser for single player, with exactly the same rules.
 
+import { Goal, Goals } from './goals.ts';
 import { Act, type Arms, MEND_BELOW, MEND_FADE, newArms, resupply, stepArms } from './arms.ts';
 import { type Brain, newBrain, runBrain } from './ai.ts';
 import { flyShell, Outcome, type Pose, type Projectile, rayTank, resolveHit } from './ballistics.ts';
@@ -114,6 +115,8 @@ export interface MatchOptions {
   seconds?: number;
   /** Difficulty of single player. */
   level?: Level;
+  /** What single player is about. */
+  goal?: Goal;
 }
 
 export class Match {
@@ -123,6 +126,8 @@ export class Match {
   readonly mode: Mode;
   readonly seed: number;
   readonly limit: number;
+  readonly goal: Goal;
+  readonly goals: Goals;
   readonly level: (typeof LEVELS)[number] | typeof ONLINE;
   tick = 0;
   tanks: Tank[] = [];
@@ -160,6 +165,8 @@ export class Match {
     this.hp = Float32Array.from(this.world.solids, (s) => RULES[s.kind]!.hp);
     this.supplies = this.world.supplies.map(() => ({ ready: true, wait: 0 }));
     for (const b of this.world.buildings) if (b.hollow) this.panelsLeft.set(b.id, b.count);
+    this.goal = opt.goal ?? Goal.Command;
+    this.goals = new Goals(this);
     this.placeMachines();
   }
 
@@ -262,7 +269,8 @@ export class Match {
   }
 
   private placeMachines(): void {
-    this.world.commandSites.forEach((site, i) => {
+    if (this.goal === Goal.Waves) return;
+    if (this.goal === Goal.Command) this.world.commandSites.forEach((site, i) => {
       const p = this.nav.snap(site.x, site.z);
       const boss = this.addMachine(TankClass.Command, p.x, p.z, site.yaw);
       boss.site = i;
@@ -299,6 +307,25 @@ export class Match {
     return null;
   }
 
+  /** Brings a machine to somewhere near the players, but out of their sight. */
+  arrive(cls: TankClass): Tank | null {
+    const at = this.lead?.tank?.body;
+    if (!at) return null;
+    for (let n = 0; n < 24; n++) {
+      const a = this.rng.range(0, Math.PI * 2);
+      const r = this.rng.range(110, 260);
+      const x = at.x + Math.sin(a) * r;
+      const z = at.z + Math.cos(a) * r;
+      if (Math.max(Math.abs(x), Math.abs(z)) > this.world.half * 0.95) continue;
+      const p = this.nav.snap(x, z);
+      if (!this.roomFor(p.x, p.z, 90)) continue;
+      // Not in a closed yard.
+      const end = this.nav.path(p.x, p.z, at.x, at.z).at(-1);
+      if (end && Math.hypot(end.x - at.x, end.z - at.z) < 12) return this.addMachine(cls, p.x, p.z, a + Math.PI);
+    }
+    return null;
+  }
+
   private spawnHounds(away: number): void {
     const a = this.spawnMachine(TankClass.Hound, away);
     if (!a) return;
@@ -323,6 +350,7 @@ export class Match {
   }
 
   private reinforce(): void {
+    if (this.goal === Goal.Waves) return;
     this.spawnWait -= DT;
     if (this.spawnWait > 0) return;
     this.spawnWait = (11 - this.anger * 5) / this.wide;
@@ -440,6 +468,7 @@ export class Match {
     this.stepSupplies();
     while (this.smokes.length && this.tick - this.smokes[0]!.born > SMOKE_SECONDS * TICK_RATE) this.smokes.shift();
     this.reinforce();
+    if (this.goal !== Goal.Command) this.goals.step();
     this.judge();
     if (this.seatsDirty) {
       this.seatsDirty = false;
@@ -468,7 +497,7 @@ export class Match {
   private stepSeat(seat: Seat): void {
     if (!seat.tank) {
       seat.respawn -= DT;
-      if (seat.respawn <= 0 && !(this.mode === Mode.Solo && seat === this.lead)) {
+      if (seat.respawn <= 0 && !(this.oneLife && seat === this.lead)) {
         this.spawnSeat(seat);
         this.seatsDirty = true;
       }
@@ -965,7 +994,7 @@ export class Match {
       t.seat.tank = null;
       t.seat.respawn = RESPAWN_SECONDS;
       if (this.mode === Mode.Solo) {
-        if (t.seat === this.lead) this.finish(Team.Machines, 'Your tank was destroyed');
+        if (this.oneLife && t.seat === this.lead) this.finish(Team.Machines, this.goals.stage.wave ? `Your tank was destroyed in wave ${this.goals.stage.wave}` : 'Your tank was destroyed');
       }
       else if (this.mode === Mode.Versus && this.sudden && t.lastTeam !== Team.Machines && t.lastTeam !== t.team) this.finish(t.lastTeam, 'Decided by the last kill');
     }
@@ -988,6 +1017,16 @@ export class Match {
     } else if (this.destroyed === COMMAND_TANKS) {
       this.finish(Team.A, 'All command tanks destroyed');
     }
+  }
+
+  /** Alone, one tank has to do, except on the hill. */
+  private get oneLife(): boolean {
+    return this.mode === Mode.Solo && this.goal !== Goal.Hill;
+  }
+
+  /** Fills all supply points. */
+  restock(): void {
+    for (const s of this.supplies) s.wait = 0;
   }
 
   private stepSupplies(): void {
@@ -1042,7 +1081,7 @@ export class Match {
     }
   }
 
-  private finish(winner: Team | -1, reason: string): void {
+  finish(winner: Team | -1, reason: string): void {
     if (this.over) return;
     this.over = true;
     this.winner = winner;

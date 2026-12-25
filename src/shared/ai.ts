@@ -268,6 +268,18 @@ function contested(m: Match): Tank | null {
   return best;
 }
 
+/** Drives to where the goal of the match draws the machines. False when there is no such place. */
+function drawn(m: Match, t: Tank, b: Brain): boolean {
+  const at = m.goals.lure(t);
+  if (!at) return false;
+  b.slow = false;
+  if (b.goal && b.step < b.path.length && Math.hypot(b.goal.x - at.x, b.goal.z - at.z) < 40) return true;
+  if (Math.hypot(at.x - t.body.x, at.z - t.body.z) < 12) return true;
+  const p = m.nav.snap(at.x + m.rng.range(-10, 10), at.z + m.rng.range(-10, 10));
+  go(m, t, p.x, p.z);
+  return true;
+}
+
 function wander(m: Match, t: Tank, b: Brain): void {
   if (b.step < b.path.length) return;
   if (b.rest > 0) {
@@ -338,6 +350,7 @@ function objective(m: Match, t: Tank, b: Brain): void {
     if (best) return go(m, t, (best as Point).x, (best as Point).z);
   }
   if (lead) return escort(m, t, lead);
+  if (drawn(m, t, t.brain!)) return;
   let boss: Tank | null = null;
   let bossD = Infinity;
   for (const o of m.tanks) {
@@ -396,6 +409,8 @@ function think(m: Match, t: Tank, b: Brain): void {
       if (!target) return setMood(m, b, 'patrol');
       // Team mates keep up with the player and fire on the way.
       if (lead && Math.hypot(lead.body.x - me.x, lead.body.z - me.z) > LEASH * 1.2) return escort(m, t, lead);
+      // Whoever is to take the hill does not stop to fight, but fires on the way.
+      if (m.goals.stage.hill && drawn(m, t, b)) return;
       const d = Math.hypot(target.body.x - me.x, target.body.z - me.z);
       if (!b.visible) {
         if (m.tick - b.lastSeen > TICK_RATE * 2.5) {
@@ -493,8 +508,7 @@ function think(m: Match, t: Tank, b: Brain): void {
         }
         return;
       }
-      if (cls === TankClass.Command) return;
-      if (cls === TankClass.Sleeper) return;
+      if (drawn(m, t, b) || cls === TankClass.Command || cls === TankClass.Sleeper) return;
       b.slow = cls === TankClass.Drifter;
       wander(m, t, b);
     }
@@ -546,7 +560,7 @@ function stalk(m: Match, t: Tank, b: Brain, target: Tank | undefined): void {
         b.lastSeen = Math.max(b.lastSeen, m.tick - TICK_RATE);
       } else {
         setMood(m, b, 'patrol');
-        wander(m, t, b);
+        if (!drawn(m, t, b)) wander(m, t, b);
       }
   }
 }

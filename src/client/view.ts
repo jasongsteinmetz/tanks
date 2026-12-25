@@ -1,6 +1,7 @@
 // The scene on screen: map, sky, lights and tanks. Menus and matches both use it.
 
 import * as THREE from 'three/webgpu';
+import { HILL } from '../shared/goals.ts';
 import { MapId, TankClass, Team } from '../shared/config.ts';
 import { type Sky as Air, sameSky } from '../shared/sky.ts';
 import type { World } from '../shared/world.ts';
@@ -16,7 +17,7 @@ import { Spectacle } from './gfx/spectacle.ts';
 import { type Quality, Stage, tierOf } from './gfx/stage.ts';
 import { settings } from './settings.ts';
 import { Effects } from './gfx/effects.ts';
-import { Beams, markerMaterial, markerShape, Supply, supplyShapes } from './gfx/extras.ts';
+import { Beams, beacon, markerMaterial, markerShape, Supply, supplyShapes } from './gfx/extras.ts';
 import { Labyrinth } from './gfx/labyrinth.ts';
 import { Rain } from './gfx/rain.ts';
 import { TankMaterials, TankModel } from './gfx/tankmodel.ts';
@@ -38,7 +39,8 @@ export class View {
   supplies: Supply[] = [];
   private readonly crates = supplyShapes();
   private readonly column = markerShape();
-  private readonly columnMats = [markerMaterial(0xffa030), markerMaterial(0x30e090), markerMaterial(0xb070ff)];
+  private readonly columnMats = [markerMaterial(0xffa030), markerMaterial(0x30e090)];
+  private sign: THREE.Group | null = null;
   /** The map with everything on it. */
   city: Scenery | null = null;
   survivors: Survivors | null = null;
@@ -163,13 +165,27 @@ export class View {
     });
     if (world.exit) {
       const { x, z } = world.exit;
-      const out = new THREE.Mesh(this.column, this.columnMats[2]!);
+      const out = beacon(0x9a5cff, 9, 9);
       out.position.set(x, world.ground(x, z, 2), z);
-      out.scale.set(4.5, 1.4, 4.5);
       this.city.group.add(out);
       this.lights.add(x, out.position.y + 4, z, 0xb070ff, 420, 40);
     }
     return this.city;
+  }
+
+  /** Stands a column of light on the hill to hold, or takes it away. */
+  point(world: World, p: { x: number; z: number } | null): void {
+    this.sign?.removeFromParent();
+    this.sign = null;
+    if (!p) return;
+    const y = world.ground(p.x, p.z, 2);
+    this.sign = new THREE.Group();
+    // The ring reaches into the ground, which is not level everywhere.
+    const ring = beacon(0xffc81e, HILL, 7);
+    ring.position.y = -2.5;
+    this.sign.add(beacon(0xffc81e, 2.5, 34), ring);
+    this.sign.position.set(p.x, y, p.z);
+    this.city!.group.add(this.sign);
   }
 
   /** Takes a tank model out of the garage, or builds one. */

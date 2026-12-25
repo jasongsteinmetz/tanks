@@ -1,6 +1,7 @@
 // One short line at a time for somebody who has never played. Each line waits until it is
 // useful, goes away once the player has done what it says, and never comes back.
 
+import { Goal } from '../shared/goals.ts';
 import { Btn, Mode, SPECS } from '../shared/config.ts';
 import type { Game } from './game.ts';
 import { settings } from './settings.ts';
@@ -30,7 +31,9 @@ const HINTS: Hint[] = [
   { id: 'sight', text: 'Scroll in, or hold the right mouse button, for the gun sight', touch: 'Tap  SIGHT  to look through the gun sight', doing: (g) => g.rig.inSight, enough: 0.8 },
   { id: 'fire', text: 'Left mouse button to fire', touch: () => (settings.aimStick ? 'Let go of the right stick, then tap it to fire' : 'Tap anywhere on the right to fire'), doing: (g) => own(g).arms.reload > 0.5, enough: 0 },
   { id: 'maze', text: 'Drive to the exit. A violet light marks it', when: (g) => g.net.world.exit !== null, enough: 6 },
-  { id: 'goal', when: (g) => g.net.world.exit === null, text: 'Destroy the command tanks. Red diamonds on the compass show the way', enough: 7 },
+  { id: 'hill', when: (g) => g.net.stage.hill !== null, text: 'Drive to the yellow light and stay there. Seconds only count while no machine is on the hill', enough: 7 },
+  { id: 'waves', when: (g) => g.net.start.goal === Goal.Waves, text: 'Hold out as long as you can. After each wave your shells are refilled', enough: 7 },
+  { id: 'goal', when: (g) => g.net.world.exit === null && g.net.start.goal === Goal.Command, text: 'Destroy the command tanks. Red diamonds on the compass show the way', enough: 7 },
   { id: 'explored', text: 'M  opens a map of the parts where you have been', touch: 'Tap the small map for a large one of the parts where you have been', when: (g) => g.net.world.exit !== null, doing: (g) => g.hud.mapped, enough: 0 },
   { id: 'map', when: (g) => g.net.world.exit === null, text: 'M  opens a map of the whole place', touch: 'Tap the small map to open a large one', doing: (g) => g.hud.mapped, enough: 0 },
   { id: 'mg', text: 'Hold  Space  for the machine gun, for light machines', touch: 'Hold  MG  for the machine gun, for light machines', doing: (g) => held(g, Btn.Mg), enough: 0.3 },

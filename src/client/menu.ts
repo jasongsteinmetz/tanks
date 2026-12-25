@@ -3,6 +3,7 @@
 import { DRIVABLE, type Level, MapId, Mode, SPECS, Team } from '../shared/config.ts';
 import type { GameEvent } from '../shared/events.ts';
 import { mapOf, MAPS, planOf, setMaze } from '../shared/maps.ts';
+import { HOLD, type Stage } from '../shared/goals.ts';
 import { MAZES, mazeNo, mazeSize } from '../shared/maze.ts';
 import { gather, hasCode, idIn, mine } from './mymaps.ts';
 import { type Sky, Time, TIMES, WEATHERS } from '../shared/sky.ts';
@@ -64,6 +65,11 @@ const TOUCHES: readonly (readonly [string, string])[] = [
 
 /** Remembers a map together with its sky. */
 const choose = (map: MapId, sky: Sky): void => change({ ...(map !== MapId.Maze && { map }), skies: { ...settings.skies, [planOf(map).key]: sky } });
+/** Lines on the start screen for what is not told by the map. */
+const STORY: Partial<Record<Play, string>> = {
+  [Play.Waves]: 'Wave after wave of machines comes for you, each one larger. How long can you hold out?',
+  [Play.Hill]: `Take the hill and keep the machines off it. Whoever holds it for ${HOLD} seconds first wins. A lost tank comes back.`,
+};
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export class Menu {
@@ -76,7 +82,7 @@ export class Menu {
   private code: string | null = null;
   /** Whether a new lobby goes on the public list. */
   private openLobby = false;
-  private over: { e: Over; mode: Mode; team: Team; score: [number, number]; you: number; time: number; destroyed: number } | null = null;
+  private over: { e: Over; mode: Mode; team: Team; score: [number, number]; you: number; time: number; destroyed: number; stage: Stage } | null = null;
   private pausable = true;
   private mazeWait = 0;
   /** The match that ended was the fastest way out of its maze so far. */
@@ -122,14 +128,20 @@ export class Menu {
     this.show('pause');
   }
 
-  end(e: Over, mode: Mode, team: Team, score: [number, number], you: number, time: number, destroyed: number): void {
-    this.over = { e, mode, team, score, you, time, destroyed };
+  end(e: Over, mode: Mode, team: Team, score: [number, number], you: number, time: number, destroyed: number, stage: Stage): void {
+    this.over = { e, mode, team, score, you, time, destroyed, stage };
     this.record = false;
     this.lab = mode === Mode.Solo && settings.play === Play.Maze ? settings.maze : 0;
     if (mode === Mode.Solo && settings.play === Play.Maze && e.winner === team) {
       const best = settings.times[settings.maze];
       this.record = best === undefined || time < best;
       if (this.record) change({ times: { ...settings.times, [settings.maze]: Math.round(time * 10) / 10 } });
+    }
+    if (stage.wave) {
+      const { key } = planOf(settings.map);
+      const beaten = stage.wave - (stage.left ? 1 : 0);
+      this.record = beaten > (settings.waves[key] ?? 0);
+      if (this.record) change({ waves: { ...settings.waves, [key]: beaten } });
     }
     this.show('end');
   }
@@ -187,7 +199,7 @@ export class Menu {
   private start(): HTMLElement {
     return h('div', { class: 'title' },
       h('h1', {}, 'TANKS'),
-      h('p', {}, planOf(mapNow()).story),
+      h('p', {}, STORY[settings.play] ?? planOf(mapNow()).story),
       h('div', { class: 'stack' },
         this.button('Single player', this.act.solo, 'big'), this.plays(), this.maps(), this.levels(), this.mates(),
         this.button('Join a lobby', () => this.show('name'), 'big')),
@@ -311,14 +323,15 @@ export class Menu {
   }
 
   private ended(): HTMLElement {
-    const { e, mode, team, score, you, time, destroyed } = this.over!;
+    const { e, mode, team, score, you, time, destroyed, stage } = this.over!;
+    const beaten = stage.wave - (stage.left ? 1 : 0);
     const won = e.winner === team;
     const solo = mode === Mode.Solo;
     const maze = solo ? this.lab : 0;
     return h('div', { class: 'panel wide end' },
-      h('h1', { class: won ? 'won' : 'lost' }, won ? 'VICTORY' : e.winner === -1 ? 'DRAW' : 'DEFEAT'),
+      h('h1', { class: won ? 'won' : 'lost' }, stage.wave ? `WAVE ${stage.wave}` : won ? 'VICTORY' : e.winner === -1 ? 'DRAW' : 'DEFEAT'),
       maze ? h('p', {}, won ? `${e.reason} of maze ${maze} in ${clock(time)}. ${this.record ? 'That is your best time' : `Your best time is ${clock(settings.times[maze]!)}`}.` : `${e.reason} in maze ${maze} after ${clock(time)}.`)
-        : h('p', {}, `${e.reason}. ${mode === Mode.Versus ? `${score[0]} to ${score[1]}` : `${destroyed} of 5 command tanks`} in ${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}.`),
+        : h('p', {}, `${e.reason}. ${mode === Mode.Versus ? `${score[0]} to ${score[1]}` : stage.hill ? `${stage.held[0]} seconds to ${stage.held[1]}` : stage.wave ? `You beat ${beaten} ${beaten === 1 ? 'wave' : 'waves'}${this.record ? ', your best on this map,' : ''}` : `${destroyed} of 5 command tanks`} in ${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}.`),
       scoreTable(e.seats, mode, score, you),
       solo && this.tanks(),
       solo && this.plays(),
@@ -378,7 +391,7 @@ export class Menu {
 
   /** What the next single-player match is about. */
   private plays(): HTMLElement {
-    return h('div', { class: 'choice levels', role: 'group', 'aria-label': 'Kind of match' }, ...([['Battle', Play.Battle], ['Maze', Play.Maze]] as const).map(([name, play]) => this.button(name, () => {
+    return h('div', { class: 'choice levels', role: 'group', 'aria-label': 'Kind of match' }, ...([['Battle', Play.Battle], ['Maze', Play.Maze], ['Survival', Play.Waves], ['Hill', Play.Hill]] as const).map(([name, play]) => this.button(name, () => {
       if (settings.play === play) return;
       change({ play });
       this.act.map();
