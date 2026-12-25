@@ -39,6 +39,11 @@ final class Page {
         return "https".equals(url.getScheme()) && HOST.equals(url.getHost());
     }
 
+    /** The game and the map maker. Everything else opens in the browser. */
+    static boolean inside(Uri url) {
+        return ours(url) && ("/".equals(url.getPath()) || "/maker".equals(url.getPath()));
+    }
+
     /** Runs on a thread of the web view, never on the main one. Null leaves the request to the web view. */
     WebResourceResponse answer(WebResourceRequest request) {
         Uri url = request.getUrl();

@@ -133,7 +133,13 @@ public final class GameActivity extends Activity {
         }
         web.evaluateJavascript("!!window.tanksBack?.()", (done) -> {
             Log.i(TAG, "Back, used by the page: " + done);
-            if ("true".equals(done)) return;
+            if ("true".equals(done) || web == null) return;
+            // The map maker is a page of its own, one step away from the game.
+            String at = web.getUrl();
+            if (at != null && !"/".equals(Uri.parse(at).getPath()) && web.canGoBack()) {
+                web.goBack();
+                return;
+            }
             long now = SystemClock.uptimeMillis();
             if (now - backAt < TWICE_MS) finish();
             else Toast.makeText(this, R.string.leave, Toast.LENGTH_SHORT).show();
@@ -220,7 +226,7 @@ public final class GameActivity extends Activity {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri url = request.getUrl();
-            if (Page.ours(url) && "/".equals(url.getPath())) return false;
+            if (Page.inside(url)) return false;
             // Everything that is not the game belongs in the browser.
             if ("https".equals(url.getScheme())) {
                 try {

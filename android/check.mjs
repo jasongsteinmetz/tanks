@@ -104,6 +104,28 @@ const LIGHT = `(() => {
 const open = (query) => sh(`am start -W -n ${APP}/.GameActivity -a android.intent.action.VIEW -d 'https://go.playyourmap.com/?${query}seed=7&q=-1&time=day&weather=clear'`);
 const showing = (name) => `document.querySelector('.menu.${name}') && !document.querySelector('.loading:not(.done)')`;
 
+// A map that does not exist shows that the way there works, and the game falls back to its own maps.
+async function elsewhere(online) {
+  console.log(online ? '\nMade maps and the map maker' : '\nA made map without the internet');
+  sh(`am force-stop ${APP}`);
+  open('');
+  const page = await attach();
+  await until(page, showing('start'), 'the start screen appears', 240);
+  if (online) {
+    check((await page.run(`fetch('./made/aaaa.json').then((r) => r.status)`)) === 404, 'the website is asked for made maps');
+    await page.run(`setTimeout(() => { const a = document.createElement('a'); a.href = './maker'; document.body.append(a); a.click(); }) && 1`);
+    await until(page, `location.pathname === '/maker' && document.querySelector('main h1')`, 'the map maker opens in the app', 60);
+    await sleep(2000);
+    shot('8-maker');
+    sh('input keyevent KEYCODE_BACK');
+    await until(page, `location.pathname === '/' && ${showing('start')}`, 'Back returns to the game', 240);
+  }
+  await page.run(`setTimeout(() => { location.search = '?made=aaaa'; }) && 1`);
+  await until(page, `location.search === '?made=aaaa' && ${showing('start')}`, 'a made map opens in the app', 240);
+  shot(online ? '9-made' : '9-made-offline');
+  page.close();
+}
+
 console.log(sh('dumpsys webviewupdate | grep -i "current webview"'));
 adb('install', '-r', apk);
 sh('settings put secure immersive_mode_confirmations confirmed');
@@ -115,6 +137,7 @@ sh('wm density 210');
 for (let i = 0; i < 60 && !sh('dumpsys connectivity').includes('VALIDATED'); i++) await sleep(1000);
 try {
   for (const online of [true, false]) {
+    if (!online) await elsewhere(true);
     console.log(online ? '\nWith the internet' : '\nWithout the internet');
     sh(`am force-stop ${APP}`);
     adb('logcat', '-c');
@@ -165,6 +188,8 @@ try {
     await until(page, showing('none'), 'and Back goes on', 15);
     page.close();
   }
+
+  await elsewhere(false);
 
   // The test page does not pause by itself, so this is the game as players get it.
   console.log('\nLeaving and coming back, without the internet');
