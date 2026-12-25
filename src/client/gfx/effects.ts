@@ -82,6 +82,8 @@ export class Effects {
   readonly marks: Marks;
   /** Pieces that Rapier moves. Null until the engine has arrived, or when they are turned off. */
   debris: Debris | null = null;
+  /** When something last blew up, for the report after a lost picture. */
+  lastBlast = -Infinity;
   private readonly loose: Loose;
   private pieces = 0;
   readonly shells: FlyingShell[] = [];
@@ -340,6 +342,7 @@ export class Effects {
 
   /** `size` 1 is a fuel tank, 2.4 a tanker or a filling station. */
   blast(x: number, y: number, z: number, size: number, wall: readonly [number, number, number] | null = [0, 1, 0]): void {
+    this.lastBlast = performance.now();
     const p = this.particles;
     const d = this.far(x, y, z);
     const ground = this.world?.terrain(x, z) ?? 0;

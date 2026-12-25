@@ -17,6 +17,7 @@ import { cloudsOf, lightOf } from './light.ts';
 import { lite, repaint } from './lite.ts';
 import { setExtraTargets } from './overlay.ts';
 import { Reflections } from './reflect.ts';
+import type { Loss } from '../rescue.ts';
 
 /** -1 is for tablets with small graphics chips. */
 export type Quality = -1 | 0 | 1 | 2 | 3;
@@ -43,7 +44,13 @@ const TIERS: readonly Tier[] = [
 export const tierOf = (q: Quality): Tier => TIERS[q + 1]!;
 
 export class Stage {
-  readonly renderer: THREE.WebGPURenderer;
+  renderer: THREE.WebGPURenderer;
+  /** The graphics chip dropped the picture. Nothing is drawn until `restart`. */
+  onLost: (loss: Loss) => void = () => {};
+  /** Name of the graphics chip, as far as the browser tells. */
+  chip = '';
+  /** Draws and triangles of the last frame. */
+  last = [0, 0];
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(62, 1, 0.12, 1800);
   /** Moonlight normally, and the sky's flashes during storms and blasts. */
@@ -71,11 +78,7 @@ export class Stage {
 
   constructor(canvas: HTMLCanvasElement, quality: Quality, forceWebGL: boolean) {
     this.quality = quality;
-    this.renderer = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL, powerPreference: 'high-performance' });
-    this.renderer.toneMapping = THREE.AgXToneMapping;
-    this.renderer.toneMappingExposure = 1.9;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer = this.make(canvas, forceWebGL);
     this.scene.add(this.sun, this.sun.target, this.hemisphere);
     const c = this.sun.shadow.camera;
     c.left = c.bottom = -70;
@@ -90,9 +93,55 @@ export class Stage {
     return (this.renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'WebGPU' : 'WebGL 2';
   }
 
+  private make(canvas: HTMLCanvasElement, forceWebGL: boolean): THREE.WebGPURenderer {
+    const r = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL, powerPreference: 'high-performance' });
+    r.toneMapping = THREE.AgXToneMapping;
+    r.toneMappingExposure = this.renderer?.toneMappingExposure ?? 1.9;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    return r;
+  }
+
   async init(): Promise<void> {
-    await this.renderer.init();
+    const { renderer } = this;
+    await renderer.init();
+    let told = false;
+    const lost = (api: string, message: string, reason: string): void => {
+      if (told || renderer !== this.renderer) return;
+      told = true;
+      this.onLost({ api, message, reason });
+    };
+    const usual = renderer.onDeviceLost.bind(renderer) as (info: unknown) => void;
+    renderer.onDeviceLost = (info: { api: string; message: string; reason: string | null }) => {
+      usual(info);
+      lost(info.api, info.message, info.reason ?? '');
+    };
+    const { device, gl } = renderer.backend as { device?: { lost: Promise<{ message: string; reason: string }>; adapterInfo?: { vendor: string; architecture: string } }; gl?: WebGL2RenderingContext };
+    // three.js says nothing when the browser itself ended the device.
+    void device?.lost.then((i) => lost('WebGPU', i.message, i.reason));
+    if (gl) {
+      const names = gl.getExtension('WEBGL_debug_renderer_info');
+      this.chip = String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    } else this.chip = `${device?.adapterInfo?.vendor ?? ''} ${device?.adapterInfo?.architecture ?? ''}`.trim();
     this.apply();
+  }
+
+  /** Draws the same scene with a new renderer. The old one is lost with everything it held. */
+  async restart(canvas: HTMLCanvasElement, quality: Quality, forceWebGL: boolean): Promise<void> {
+    const { lighting } = this.renderer;
+    // These belong to the old renderer, which can no longer be asked to clean up.
+    this.pipeline = null;
+    this.mirror = null;
+    this.scene.traverse((o) => {
+      const { shadow } = o as THREE.DirectionalLight;
+      if (shadow?.map) shadow.map = null;
+    });
+    this.quality = quality;
+    this.auto = 1;
+    this.frameAvg = 16;
+    this.renderer = this.make(canvas, forceWebGL);
+    this.renderer.lighting = lighting;
+    await this.init();
   }
 
   setQuality(q: Quality): void {
@@ -275,6 +324,11 @@ export class Stage {
     this.resize(this.width, this.height);
   }
 
+  /** Milliseconds for one frame, on average. */
+  get frameMs(): number {
+    return this.frameAvg;
+  }
+
   /** Whether the picture is slow although it cannot get any smaller. */
   get struggling(): boolean {
     return this.auto <= 0.5 && this.frameAvg > 36;
@@ -323,5 +377,7 @@ export class Stage {
     if (this.resized) this.fit();
     this.mirror?.update(this.camera, this.renderer.domElement.width, this.renderer.domElement.height);
     this.pipeline!.render();
+    const { drawCalls, triangles } = this.renderer.info.render;
+    if (drawCalls) this.last = [drawCalls, triangles];
   }
 }

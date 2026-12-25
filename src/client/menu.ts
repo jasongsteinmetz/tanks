@@ -7,6 +7,7 @@ import { type Sky, Time, TIMES, WEATHERS } from '../shared/sky.ts';
 import type { Quality } from './gfx/stage.ts';
 import { scoreTable, TEAM_CSS, TEAM_NAME } from './hud.ts';
 import type { Online } from './online.ts';
+import { reports } from './rescue.ts';
 import { change, settings, skyFor } from './settings.ts';
 
 type Over = Extract<GameEvent, { k: 'over' }>;
@@ -115,10 +116,10 @@ export class Menu {
     this.show('end');
   }
 
-  toast(text: string): void {
+  toast(text: string, ms = 4500): void {
     const t = h('div', {}, text);
     this.toastBox.append(t);
-    setTimeout(() => t.remove(), 4500);
+    setTimeout(() => t.remove(), ms);
   }
 
   /** Redraws when the lobby changed. Keeps the focus and the text that is being typed. */
@@ -374,6 +375,11 @@ export class Menu {
       tick('Lower the resolution when the picture gets slow', 'auto'), tick('Show the frame rate', 'fps'),
       slide('Volume', 'volume', 1), slide('Music', 'music', 1), slide(this.act.touch() ? 'Aiming speed' : 'Mouse speed', 'sensitivity', 3), slide('Camera shake', 'shake', 1.5),
       tick(this.act.touch() ? 'Dragging up looks down' : 'Mouse up looks down', 'invert'), tick('Reduce flashing lights', 'calmFlashes'),
-      h('div', { class: 'row' }, this.button('Back', () => this.open(''), 'main')));
+      h('div', { class: 'row' }, this.button('Back', () => this.open(''), 'main'), reports() ? this.button('Copy graphics report', () => {
+        const text = reports();
+        const show = (): void => void window.prompt('Graphics report', text);
+        if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => this.toast('Report copied. It only holds details about the graphics and this device.'), show);
+        else show();
+      }) : ''));
   }
 }

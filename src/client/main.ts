@@ -20,12 +20,13 @@ import { fingers, weak } from './touch.ts';
 import { badLine, type Link } from './link.ts';
 import { Menu } from './menu.ts';
 import { Online } from './online.ts';
+import { keep, type Loss, Losses, nextTry } from './rescue.ts';
 import { change, firstVisit, settings, skyFor, skyIn } from './settings.ts';
 import { View } from './view.ts';
 import { WorkerLink } from './workerlink.ts';
 
 const query = new URLSearchParams(location.search);
-const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
+let canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const ui = document.querySelector<HTMLElement>('#ui')!;
 const testing = query.has('debug');
 
@@ -57,7 +58,7 @@ async function start(): Promise<void> {
   // Automated players neither draw nor make sounds, so that many of them fit on one computer.
   const still = query.has('norender');
   const sound = new Sound(still);
-  const view = new View(canvas, settings.quality, query.has('gl'));
+  const view = new View(canvas, settings.quality, query.has('gl') || settings.gl);
   view.blind = still;
   try {
     await view.init();
@@ -78,6 +79,8 @@ async function start(): Promise<void> {
   let endTimer = 0;
   let building = 0;
   let quitting = false;
+  /** Longest frame of the last seconds, in milliseconds. */
+  let longest = 0;
   const pickSeed = (): number => Number(query.get('seed')) || 1 + Math.floor(Math.random() * 2 ** 30);
   let world = new World(pickSeed(), settings.map, skyFor(settings.map));
 
@@ -113,6 +116,66 @@ async function start(): Promise<void> {
     ready: () => fill(),
     touch: () => input.touch,
   });
+
+  const losses = new Losses();
+  /** Losses in the background say nothing about how much this device can draw. */
+  const asleep = new Losses();
+  let lostAgain: Loss | null = null;
+  let shownAt = performance.now();
+  document.addEventListener('visibilitychange', () => { shownAt = performance.now(); });
+
+  /** What somebody needs to know to find out why the picture went away. */
+  function describe(loss: Loss, next: string): string {
+    const { stage, effects } = view;
+    const { memory } = stage.renderer.info as unknown as { memory: { total?: number } };
+    const { width, height } = stage.renderer.domElement;
+    const blast = (performance.now() - effects.lastBlast) / 1000;
+    return [`Lost picture, ${new Date().toISOString()}`, `${loss.api}: ${loss.message}${loss.reason ? ` (${loss.reason})` : ''}`,
+      `Chip: ${stage.chip || 'unknown'}. Memory of the device: ${(navigator as { deviceMemory?: number }).deviceMemory ?? '?'} GB`,
+      `Map ${MAPS[world.map]!.key}, ${game ? `${Math.round(game.net.time)} s into the match` : 'behind the menu'}, page open for ${Math.round(performance.now() / 1000)} s${document.hidden ? ', in the background' : ''}`,
+      `Quality ${settings.quality}, ${width} x ${height}, resolution ${Math.round(stage.auto * 100)}%, ${Math.round(stage.frameMs)} ms per frame, longest lately ${Math.round(longest)} ms`,
+      `${stage.last[0]} draws, ${stage.last[1]} triangles, ${Math.round((memory.total ?? 0) / 1e6)} MB for graphics, ${effects.debris?.pieces.length ?? 0} loose pieces, last explosion ${Number.isFinite(blast) ? `${blast.toFixed(1)} s before` : 'none'}`,
+      `Then: ${next}`, navigator.userAgent].join('\n');
+  }
+
+  /** The graphics chip dropped the picture. The match goes on, so it has to come back quickly. */
+  async function rescue(loss: Loss): Promise<void> {
+    if (view.away) {
+      lostAgain = loss;
+      return;
+    }
+    view.away = true;
+    const background = document.hidden || performance.now() - shownAt < 3000 && shownAt > 3000;
+    const plan = nextTry((background ? asleep : losses).add(performance.now()), { gl: view.stage.backend !== 'WebGPU', quality: settings.quality }, input.touch, background);
+    keep(describe(loss, plan ? `${plan.gl ? 'WebGL 2' : 'WebGPU'}, quality ${plan.quality}` : 'gave up'));
+    if (game?.net.mode === Mode.Solo && !game.over) pause();
+    if (!plan) {
+      menu.toast('This device keeps dropping the picture. Close other apps, then load the page again.', 60_000);
+      return;
+    }
+    menu.toast('The device dropped the picture. Bringing it back');
+    // A page in the background would only lose the new one too.
+    if (document.hidden) await new Promise<void>((done) => document.addEventListener('visibilitychange', () => done(), { once: true }));
+    try {
+      const fresh = canvas.cloneNode() as HTMLCanvasElement;
+      canvas.replaceWith(fresh);
+      canvas = fresh;
+      input.listen(canvas);
+      if (input.touch && (plan.gl !== settings.gl || plan.quality !== settings.quality)) change({ gl: plan.gl, quality: plan.quality });
+      else settings.quality = plan.quality;
+      await view.restart(canvas, plan.quality, plan.gl);
+      menu.backend = view.stage.backend;
+      resize();
+    } catch (err) {
+      console.error(err);
+      lostAgain = { api: 'Restart', message: String(err), reason: '' };
+    }
+    view.away = false;
+    const again = lostAgain;
+    lostAgain = null;
+    if (again) void rescue(again);
+    else menu.toast('The picture is back');
+  }
 
   /** A phone or tablet has no room to spare for the browser's own bars. Works only right after a tap. */
   function fill(): void {
@@ -296,6 +359,8 @@ async function start(): Promise<void> {
     menu.toast('The connection was gone for too long. Your place went to a computer driver.');
   };
 
+  view.stage.onLost = (loss) => void rescue(loss);
+
   // Prepare everything once behind the loading screen, so that nothing stutters later.
   await breathe();
   resize();
@@ -348,7 +413,8 @@ async function start(): Promise<void> {
     if (game) game.frame(dt * speed);
     else idle(dt * speed);
     seen++;
-    if (settings.auto && !still) view.stage.adapt(dt * 1000);
+    longest = Math.max(longest * 0.995, dt * 1000);
+    if (settings.auto && !still && !view.away) view.stage.adapt(dt * 1000);
   };
   const tick = (now: number): void => {
     requestAnimationFrame(tick);

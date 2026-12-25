@@ -67,6 +67,23 @@ export class View {
   /** Skips drawing, for automated players. */
   blind = false;
 
+  /** True while there is nothing to draw with. */
+  away = false;
+
+  /** Shows the same scene on a new canvas after the graphics chip dropped the old one. */
+  async restart(canvas: HTMLCanvasElement, quality: Quality, forceWebGL: boolean): Promise<void> {
+    await this.stage.restart(canvas, quality, forceWebGL);
+    this.setQuality(quality);
+    if (this.blind) return;
+    this.effects.reveal(true);
+    try {
+      await this.stage.renderer.compileAsync(this.stage.scene, this.stage.camera);
+    } catch (err) {
+      console.warn('shaders could not be prepared', err);
+    }
+    this.effects.reveal(false);
+  }
+
   setQuality(q: Quality): void {
     this.stage.setQuality(q);
     this.lights.grid.perCell = tierOf(q).lights;
@@ -179,7 +196,7 @@ export class View {
   }
 
   render(): void {
-    if (!this.blind) this.stage.render();
+    if (!this.blind && !this.away) this.stage.render();
     this.effects.marks.sent();
   }
 }

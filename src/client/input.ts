@@ -39,7 +39,7 @@ export class Input {
   onTouch: () => void = () => {};
   private readonly keys = new Set<string>();
   private fire = false;
-  private readonly canvas: HTMLCanvasElement;
+  private canvas: HTMLCanvasElement;
   private grabbedAt = 0;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -48,16 +48,7 @@ export class Input {
     addEventListener('keyup', (e) => this.key(e, false));
     addEventListener('blur', () => this.clear());
     addEventListener('pointerdown', (e) => this.useTouch(e.pointerType === 'touch'), true);
-    canvas.addEventListener('mousedown', (e) => {
-      if (!this.enabled) return;
-      e.preventDefault();
-      if (!this.grabbed) {
-        this.grab();
-        return;
-      }
-      if (e.button === 0) this.fire = true;
-      if (e.button === 2) this.sight = true;
-    });
+    this.listen(canvas);
     addEventListener('mouseup', (e) => {
       if (e.button === 0) this.fire = false;
       if (e.button === 2) this.sight = false;
@@ -79,6 +70,21 @@ export class Input {
       if (this.grabbed) this.grabbedAt = performance.now();
       else if (this.enabled && this.grabbedAt) this.onRelease();
       if (!this.grabbed) this.clear();
+    });
+  }
+
+  /** Takes the mouse from this canvas from now on. */
+  listen(canvas: HTMLCanvasElement): void {
+    this.canvas = canvas;
+    canvas.addEventListener('mousedown', (e) => {
+      if (!this.enabled) return;
+      e.preventDefault();
+      if (!this.grabbed) {
+        this.grab();
+        return;
+      }
+      if (e.button === 0) this.fire = true;
+      if (e.button === 2) this.sight = true;
     });
   }
 

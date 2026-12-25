@@ -32,10 +32,12 @@ export interface Settings {
   view: number;
   /** Shows the frame rate during a match. */
   fps: boolean;
+  /** Draws with WebGL 2, because this device dropped a WebGPU picture before. */
+  gl: boolean;
 }
 
 const KEY = 'tanks.settings';
-const defaults: Settings = { name: '', quality: 2, level: Level.Normal, mates: 0, map: MapId.Village, edition: 2, skies: {}, auto: true, volume: 0.8, music: 0.6, sensitivity: 1, invert: false, shake: 1, calmFlashes: false, debris: 2, view: 0, fps: false };
+const defaults: Settings = { name: '', quality: 2, level: Level.Normal, mates: 0, map: MapId.Village, edition: 2, skies: {}, auto: true, volume: 0.8, music: 0.6, sensitivity: 1, invert: false, shake: 1, calmFlashes: false, debris: 2, view: 0, fps: false, gl: false };
 
 function read(): Settings {
   try {
