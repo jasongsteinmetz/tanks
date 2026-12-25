@@ -123,6 +123,10 @@ the app follows every deploy by itself and always fits the match server. Without
 starts a copy of the page that is packed into it, and single player works. That copy is as old as
 the app, so make a new app now and then.
 
+Links to a lobby or a map open in the app once the website names it in `/.well-known/assetlinks.json`,
+with the fingerprint of the signing key. Until then, switch it on in the app's settings on the phone,
+under "Open by default".
+
 The workflow "Android app" builds it after a change in `android`, or when started by hand, and plays
 on two emulated phones. The result is at the bottom of the run's page on GitHub. Sign it with
 `android/sign.sh`, always with the same key, which is not in this repository. To build it here instead:
