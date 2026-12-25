@@ -1,11 +1,16 @@
-# Builds the Android app and tries it on emulators. The release is not signed: see android/sign.sh.
+# Builds the Android app and tries it on emulators. The app, the pictures and the device logs go to a
+# draft release, which only people who can change this repository see. The app there is not signed:
+# see android/sign.sh.
 name: Android app
 on:
   workflow_dispatch:
   push:
     paths: ['android/**', '.github/workflows/android.yml']
 permissions:
-  contents: read
+  contents: write
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
@@ -33,6 +38,10 @@ jobs:
           name: apk
           path: android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
+      - name: Keep it in the draft release
+        run: |
+          gh release view android-build > /dev/null 2>&1 || gh release create android-build --draft --latest=false --title 'Android test builds' --notes 'The last build of the Android app, not signed.'
+          gh release upload android-build android/app/build/outputs/apk/release/app-release-unsigned.apk --clobber
   try:
     needs: build
     runs-on: ubuntu-24.04
@@ -60,11 +69,13 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
           timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
-      - run: node android/check.mjs debug/app-debug.apk shots
+      - name: Play on it
+        shell: bash
+        run: |
+          mkdir -p shots
+          node android/check.mjs debug/app-debug.apk shots 2>&1 | tee shots/check.txt
       - if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: shots-${{ matrix.api }}
-          path: |
-            shots
-            emulator.log
+        run: |
+          cp emulator.log shots/ || true
+          (cd shots && zip -qr ../try-${{ matrix.api }}.zip .)
+          gh release upload android-build try-${{ matrix.api }}.zip --clobber
