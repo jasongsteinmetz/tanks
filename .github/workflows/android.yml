@@ -60,6 +60,9 @@ jobs:
           name: apk
       - name: Start a phone
         run: |
+          mkdir -p shots "$HOME/.android/avd"
+          # The tool that makes a phone and the one that runs it disagree on where phones are kept.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
@@ -67,15 +70,20 @@ jobs:
           yes | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
           echo no | "$tools/avdmanager" create avd --name phone --device pixel_7 --package "$image"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
-          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > shots/emulator.log 2>&1 &
+          phone=$!
+          for i in $(seq 100); do
+            [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2> /dev/null)" = 1 ] && exit 0
+            kill -0 $phone || break
+            sleep 3
+          done
+          tail -40 shots/emulator.log
+          exit 1
       - name: Play on it
         shell: bash
         run: |
-          mkdir -p shots
           node android/check.mjs debug/app-debug.apk shots 2>&1 | tee shots/check.txt
       - if: always()
         run: |
-          cp emulator.log shots/ || true
           (cd shots && zip -qr ../try-${{ matrix.api }}.zip .)
           gh release upload android-build try-${{ matrix.api }}.zip --clobber
