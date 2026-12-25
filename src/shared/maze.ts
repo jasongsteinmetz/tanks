@@ -66,6 +66,14 @@ const ORDER: readonly number[] = [
   60, 48, 38, 77, 53, 54, 82, 96, 65, 67, 61, 64, 80, 87, 100, 75, 86, 73, 79, 85,
   50, 99, 81, 74, 84, 76, 98, 91, 92, 94, 88, 58, 93, 70, 63, 72, 90, 83, 95, 89,
 ];
+/** Longest time in seconds for three stars, in the same order and from the same tool, because making all mazes takes long. */
+const THREE: readonly number[] = [
+  210, 230, 190, 295, 245, 270, 220, 245, 225, 380, 255, 285, 205, 325, 260, 405, 320, 300, 380, 275,
+  235, 345, 325, 300, 395, 220, 210, 285, 225, 395, 350, 255, 485, 455, 435, 395, 370, 370, 365, 285,
+  265, 515, 425, 330, 395, 465, 535, 455, 395, 535, 480, 315, 555, 670, 360, 340, 375, 580, 445, 505,
+  510, 450, 405, 600, 480, 485, 625, 695, 545, 555, 530, 545, 620, 655, 725, 605, 660, 600, 625, 660,
+  485, 735, 645, 610, 655, 625, 740, 705, 710, 715, 695, 535, 720, 600, 570, 615, 710, 680, 745, 715,
+];
 export const mazeId = (no: number): number => ORDER[no - 1]!;
 const sizeOf = (id: number): number => Math.round((SMALL + ((BIG - SMALL) * (id - 1)) / (MAZES - 1)) / 10) * 10;
 export const mazeSize = (no: number): number => sizeOf(mazeId(no));
@@ -161,6 +169,16 @@ export function byId(id: number): Maze {
   }
   kept.set(id, best!);
   return best!;
+}
+
+/** Longest times in seconds for three stars and for two. */
+export const starTimes = (no: number): readonly [three: number, two: number] => [THREE[no - 1]!, THREE[no - 1]! * 2];
+
+/** Stars for a time, from one to three, or 0 for a maze that is not finished. */
+export function stars(no: number, time: number | undefined): number {
+  if (time === undefined) return 0;
+  const [three, two] = starTimes(no);
+  return time <= three ? 3 : time <= two ? 2 : 1;
 }
 
 /** Middle of a cell. */
@@ -302,8 +320,7 @@ class MazeLayout extends Layout {
       else if (roll < 0.54) put(Kind.Car, 0.92, 2.25, 1.45);
       else if (roll < 0.62) put(Kind.Humvee, 1.08, 2.29, 1.85);
       else if (roll < 0.74) for (let k = 0; k < 2; k++) put(Kind.Barrier, 1.6, 0.4, 0.95);
-      else if (roll < 0.9) put(Kind.Lamp, 0.14, 0.14, 8);
-      else {
+      else if (roll >= 0.9) {
         const [px, pz] = [x + side(), z + side()];
         w.fires.push({ x: px, z: pz, size: r.range(0.8, sand ? 1.6 : 1.3) });
       }

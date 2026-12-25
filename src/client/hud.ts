@@ -1,6 +1,7 @@
 // Everything drawn over the match: tank state, map, compass, messages and the gunner's sight.
 
 import * as THREE from 'three/webgpu';
+import { isMaze, starTimes } from '../shared/maze.ts';
 import { Outcome } from '../shared/ballistics.ts';
 import { COMMAND_TANKS, MATCH_SECONDS, Mode, overtimeOf, Part, Shell, SPECS, START_SMOKE, Team, VERSUS_TARGET } from '../shared/config.ts';
 import { type GameEvent, SAY_LINES, type SeatInfo } from '../shared/events.ts';
@@ -432,7 +433,9 @@ export class Hud {
     } else if (net.world.exit) {
       cells.scoreA!.style('display', 'none');
       cells.scoreB!.style('display', 'none');
-      cells.goal!.set('Find the exit');
+      const { plan } = net.world;
+      const [three, two] = isMaze(plan) ? starTimes(plan.maze.no) : [0, 0];
+      cells.goal!.set(`Find the exit${net.time <= three ? ` · 3 stars until ${clock(three)}` : net.time <= two ? ` · 2 stars until ${clock(two)}` : ''}`);
     } else if (net.stage.hill) {
       cells.scoreA!.set(String(net.stage.held[0]));
       cells.scoreB!.set(String(net.stage.held[1]));

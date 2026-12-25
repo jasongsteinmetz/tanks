@@ -4,7 +4,7 @@ import { DRIVABLE, type Level, MapId, Mode, SPECS, Team } from '../shared/config
 import type { GameEvent } from '../shared/events.ts';
 import { mapOf, MAPS, planOf, setMaze } from '../shared/maps.ts';
 import { Goal, HOLD, type Stage } from '../shared/goals.ts';
-import { mazeId, MAZES, mazeNo, mazeSize } from '../shared/maze.ts';
+import { mazeId, MAZES, mazeNo, mazeSize, stars, starTimes } from '../shared/maze.ts';
 import { gather, hasCode, idIn, mine } from './mymaps.ts';
 import { type Sky, Time, TIMES, WEATHERS } from '../shared/sky.ts';
 import type { Quality } from './gfx/stage.ts';
@@ -72,13 +72,23 @@ const STORY: Partial<Record<Play, string>> = {
 };
 const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+/** Three stars, of which some are lit. */
+const starRow = (lit: number): HTMLElement => h('span', { class: 'stars', role: 'img', 'aria-label': `${lit} of 3 stars` }, ...[1, 2, 3].map((k) => h('i', { class: k <= lit ? 'lit' : '' })));
+
+/** What the next star of a maze takes, or nothing with all three. */
+const nextStar = (no: number, time: number): string => {
+  const [three, two] = starTimes(no);
+  const got = stars(no, time);
+  return got === 3 ? '' : got === 2 ? `Three stars take ${clock(three)} or less.` : `Two stars take ${clock(two)} or less, three ${clock(three)}.`;
+};
+
 export class Menu {
   private readonly box = h('div', { class: 'menu' });
   private readonly toastBox = h('div', { class: 'toasts' });
   private readonly online: Online;
   private readonly act: Actions;
   private screen: Screen = 'none';
-  private sub: '' | 'settings' | 'controls' | 'mine' = '';
+  private sub: '' | 'settings' | 'controls' | 'mine' | 'mazes' = '';
   private code: string | null = null;
   /** Whether a new lobby goes on the public list. */
   private openLobby = false;
@@ -183,7 +193,7 @@ export class Menu {
     this.drawnKey = key;
     this.box.className = `menu ${this.screen}${this.sub ? ' sub' : ''}`;
     if (this.screen === 'none') return this.box.replaceChildren();
-    const view = this.sub === 'settings' ? this.settings() : this.sub === 'controls' ? this.controls() : this.sub === 'mine' ? this.mine()
+    const view = this.sub === 'settings' ? this.settings() : this.sub === 'controls' ? this.controls() : this.sub === 'mine' ? this.mine() : this.sub === 'mazes' ? this.allMazes()
       : { start: () => this.start(), name: () => this.name(), list: () => this.list(), room: () => this.room(), pause: () => this.paused(), end: () => this.ended(), none: () => h('div') }[this.screen]();
     this.box.replaceChildren(view);
     this.box.querySelector<HTMLElement>('[autofocus]')?.focus();
@@ -333,6 +343,7 @@ export class Menu {
       h('h1', { class: won ? 'won' : 'lost' }, stage.wave ? `WAVE ${stage.wave}` : won ? 'VICTORY' : e.winner === -1 ? 'DRAW' : 'DEFEAT'),
       maze ? h('p', {}, won ? `${e.reason} of maze ${maze} in ${clock(time)}. ${this.record ? 'That is your best time' : `Your best time is ${clock(settings.times[mazeId(maze)]!)}`}.` : `${e.reason} in maze ${maze} after ${clock(time)}.`)
         : h('p', {}, `${e.reason}. ${mode === Mode.Versus ? `${score[0]} to ${score[1]}` : stage.hill ? `${stage.held[0]} seconds to ${stage.held[1]}` : stage.wave ? `You beat ${beaten} ${beaten === 1 ? 'wave' : 'waves'}${this.record ? ', your best on this map,' : ''}` : `${destroyed} of 5 command tanks`} in ${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}.`),
+      maze > 0 && won && h('div', { class: 'earned' }, starRow(stars(maze, Math.round(time * 10) / 10)), h('small', {}, nextStar(maze, Math.round(time * 10) / 10))),
       scoreTable(e.seats, mode, score, you),
       solo && this.tanks(),
       solo && this.plays(),
@@ -419,8 +430,30 @@ export class Menu {
     const on = all.find((k) => k > no && mazeOpen(k));
     return h('div', { class: 'choice mazes', role: 'group', 'aria-label': 'Maze' },
       h('button', { type: 'button', 'aria-label': 'Maze before', disabled: !back, onclick: () => this.pickMaze(back!) }, '‹'),
-      h('span', {}, h('b', {}, `Maze ${no} of ${MAZES}`), h('small', {}, `${mazeSize(no).toLocaleString('en-US')} m${best !== undefined ? ` · best ${clock(best)}` : no < MAZES ? ' · finish it to open the next' : ''}`)),
-      h('button', { type: 'button', 'aria-label': 'Next maze', disabled: !on, onclick: () => this.pickMaze(on!) }, '›'));
+      h('span', {}, h('b', {}, `Maze ${no} of ${MAZES}`, best !== undefined && starRow(stars(no, best))), h('small', {}, `${mazeSize(no).toLocaleString('en-US')} m${best !== undefined ? ` · best ${clock(best)}` : no < MAZES ? ' · finish it to open the next' : ''}`)),
+      h('button', { type: 'button', 'aria-label': 'Next maze', disabled: !on, onclick: () => this.pickMaze(on!) }, '›'),
+      this.button('All', () => this.open('mazes')));
+  }
+
+  /** Every maze with its stars and best time. */
+  private allMazes(): HTMLElement {
+    const { maze: now, times } = settings;
+    const all = Array.from({ length: MAZES }, (_, i) => i + 1);
+    const got = all.map((no) => stars(no, times[mazeId(no)]));
+    const done = got.filter((n) => n > 0).length;
+    return h('div', { class: 'panel wide' },
+      h('div', { class: 'row top' }, h('h2', {}, 'Mazes'), h('span', { class: 'dim' }, `${done} of ${MAZES} finished · ${got.reduce((a, b) => a + b, 0)} of ${MAZES * 3} stars`), this.button('Back', () => this.open(''))),
+      h('div', { class: 'choice grid', role: 'group', 'aria-label': 'All mazes' }, ...all.map((no, i) => {
+        const best = times[mazeId(no)];
+        const open = mazeOpen(no);
+        const b = h('button', { type: 'button', class: no === now ? 'on' : '', disabled: !open, onclick: () => {
+          this.act.click('click');
+          this.sub = '';
+          this.pickMaze(no);
+        } }, h('b', {}, String(no)), starRow(got[i]!), h('small', {}, best !== undefined ? clock(best) : open ? 'Next' : 'Locked'));
+        if (open) b.title = `Three stars: ${clock(starTimes(no)[0])}. Two stars: ${clock(starTimes(no)[1])}`;
+        return b;
+      })));
   }
 
   /** Map of the next single-player match. */
