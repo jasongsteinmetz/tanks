@@ -112,6 +112,9 @@ async function elsewhere(online) {
   const page = await attach();
   await until(page, showing('start'), 'the start screen appears', 240);
   if (online) {
+    await press(page, 'My maps', `document.querySelector('.menu.sub .mine')`, 'My maps opens', 15);
+    sh('input keyevent KEYCODE_BACK');
+    await until(page, `!document.querySelector('.mine') && ${showing('start')}`, 'Back closes My maps', 15);
     check((await page.run(`fetch('./made/aaaa.json').then((r) => r.status)`)) === 404, 'the website is asked for made maps');
     await page.run(`setTimeout(() => { const a = document.createElement('a'); a.href = './maker'; document.body.append(a); a.click(); }) && 1`);
     await until(page, `location.pathname === '/maker' && document.querySelector('main h1')`, 'the map maker opens in the app', 60);
