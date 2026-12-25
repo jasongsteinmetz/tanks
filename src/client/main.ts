@@ -23,7 +23,7 @@ import { Menu } from './menu.ts';
 import { forget, remember } from './mymaps.ts';
 import { Online } from './online.ts';
 import { keep, type Loss, Losses, nextTry, note, story, WAITS } from './rescue.ts';
-import { change, firstVisit, goalNow, mapNow, Play, settings, skyFor, skyIn } from './settings.ts';
+import { change, firstVisit, goalNow, mapNow, mazeNext, mazeOpen, Play, settings, skyFor, skyIn } from './settings.ts';
 import { View } from './view.ts';
 import { WorkerLink } from './workerlink.ts';
 
@@ -48,7 +48,11 @@ async function start(): Promise<void> {
     remember({ id, place: made.place });
   } else if (gone) forget(id);
   settings.map = made ? MapId.Made : mapOf(query.get('map') ?? settings.map);
-  if (query.has('maze')) Object.assign(settings, { play: Play.Maze, maze: mazeNo(query.get('maze')) });
+  if (query.has('maze')) {
+    const no = mazeNo(query.get('maze'));
+    // The address does not open a maze before its turn, except for tests.
+    Object.assign(settings, { play: Play.Maze, maze: mazeOpen(no) || query.has('debug') ? no : mazeNext() });
+  }
   else if (query.has('play')) settings.play = query.get('play') === 'waves' ? Play.Waves : query.get('play') === 'hill' ? Play.Hill : Play.Battle;
   else if (made || query.has('map')) settings.play = Play.Battle;
   setMaze(settings.maze);

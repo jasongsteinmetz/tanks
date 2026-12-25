@@ -4,14 +4,14 @@ import { DRIVABLE, type Level, MapId, Mode, SPECS, Team } from '../shared/config
 import type { GameEvent } from '../shared/events.ts';
 import { mapOf, MAPS, planOf, setMaze } from '../shared/maps.ts';
 import { Goal, HOLD, type Stage } from '../shared/goals.ts';
-import { MAZES, mazeNo, mazeSize } from '../shared/maze.ts';
+import { mazeId, MAZES, mazeNo, mazeSize } from '../shared/maze.ts';
 import { gather, hasCode, idIn, mine } from './mymaps.ts';
 import { type Sky, Time, TIMES, WEATHERS } from '../shared/sky.ts';
 import type { Quality } from './gfx/stage.ts';
 import { scoreTable, TEAM_CSS, TEAM_NAME } from './hud.ts';
 import type { Online } from './online.ts';
 import { reports } from './rescue.ts';
-import { change, mapNow, Play, settings, skyFor } from './settings.ts';
+import { change, mapNow, mazeNext, mazeOpen, Play, settings, skyFor } from './settings.ts';
 import { FACTS, marks } from './tanks.ts';
 
 type Over = Extract<GameEvent, { k: 'over' }>;
@@ -133,9 +133,9 @@ export class Menu {
     this.record = false;
     this.lab = mode === Mode.Solo && settings.play === Play.Maze ? settings.maze : 0;
     if (mode === Mode.Solo && settings.play === Play.Maze && e.winner === team) {
-      const best = settings.times[settings.maze];
+      const best = settings.times[mazeId(settings.maze)];
       this.record = best === undefined || time < best;
-      if (this.record) change({ times: { ...settings.times, [settings.maze]: Math.round(time * 10) / 10 } });
+      if (this.record) change({ times: { ...settings.times, [mazeId(settings.maze)]: Math.round(time * 10) / 10 } });
     }
     if (stage.wave) {
       const { key } = planOf(settings.map);
@@ -328,9 +328,10 @@ export class Menu {
     const won = e.winner === team;
     const solo = mode === Mode.Solo;
     const maze = solo ? this.lab : 0;
+    const after = mazeOpen(maze + 1) ? maze + 1 : mazeNext();
     return h('div', { class: 'panel wide end' },
       h('h1', { class: won ? 'won' : 'lost' }, stage.wave ? `WAVE ${stage.wave}` : won ? 'VICTORY' : e.winner === -1 ? 'DRAW' : 'DEFEAT'),
-      maze ? h('p', {}, won ? `${e.reason} of maze ${maze} in ${clock(time)}. ${this.record ? 'That is your best time' : `Your best time is ${clock(settings.times[maze]!)}`}.` : `${e.reason} in maze ${maze} after ${clock(time)}.`)
+      maze ? h('p', {}, won ? `${e.reason} of maze ${maze} in ${clock(time)}. ${this.record ? 'That is your best time' : `Your best time is ${clock(settings.times[mazeId(maze)]!)}`}.` : `${e.reason} in maze ${maze} after ${clock(time)}.`)
         : h('p', {}, `${e.reason}. ${mode === Mode.Versus ? `${score[0]} to ${score[1]}` : stage.hill ? `${stage.held[0]} seconds to ${stage.held[1]}` : stage.wave ? `You beat ${beaten} ${beaten === 1 ? 'wave' : 'waves'}${this.record ? ', your best on this map,' : ''}` : `${destroyed} of 5 command tanks`} in ${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}.`),
       scoreTable(e.seats, mode, score, you),
       solo && this.tanks(),
@@ -338,8 +339,8 @@ export class Menu {
       solo && this.maps(),
       solo && this.levels(), solo && this.mates(),
       h('div', { class: 'row' },
-        maze > 0 && won && maze < MAZES && this.button('Next maze', () => {
-          this.pickMaze(maze + 1, false);
+        maze > 0 && won && after !== maze && this.button('Next maze', () => {
+          this.pickMaze(after, false);
           this.act.restart();
         }, 'main big'),
         solo ? this.button('Play again', this.act.restart, 'main big') : this.button('Back to the lobby', () => {
@@ -412,12 +413,14 @@ export class Menu {
   /** Number of the next maze. */
   private mazes(): HTMLElement {
     const { maze: no, times } = settings;
-    const best = times[no];
+    const best = times[mazeId(no)];
+    const all = Array.from({ length: MAZES }, (_, i) => i + 1);
+    const back = all.findLast((k) => k < no && mazeOpen(k));
+    const on = all.find((k) => k > no && mazeOpen(k));
     return h('div', { class: 'choice mazes', role: 'group', 'aria-label': 'Maze' },
-      h('button', { type: 'button', 'aria-label': 'Maze before', disabled: no <= 1, onclick: () => this.pickMaze(no - 1) }, '‹'),
-      h('span', {}, h('b', {}, `Maze ${no} of ${MAZES}`), h('small', {}, `${mazeSize(no).toLocaleString('en-US')} m${best === undefined ? '' : ` · best ${clock(best)}`}`)),
-      h('button', { type: 'button', 'aria-label': 'Next maze', disabled: no >= MAZES, onclick: () => this.pickMaze(no + 1) }, '›'),
-      this.button('Random', () => this.pickMaze(1 + ((no - 1 + 1 + Math.floor(Math.random() * (MAZES - 1))) % MAZES))));
+      h('button', { type: 'button', 'aria-label': 'Maze before', disabled: !back, onclick: () => this.pickMaze(back!) }, '‹'),
+      h('span', {}, h('b', {}, `Maze ${no} of ${MAZES}`), h('small', {}, `${mazeSize(no).toLocaleString('en-US')} m${best !== undefined ? ` · best ${clock(best)}` : no < MAZES ? ' · finish it to open the next' : ''}`)),
+      h('button', { type: 'button', 'aria-label': 'Next maze', disabled: !on, onclick: () => this.pickMaze(on!) }, '›'));
   }
 
   /** Map of the next single-player match. */

@@ -3,18 +3,36 @@ import { test } from 'node:test';
 import { MapId, Mode, Team } from '../src/shared/config.ts';
 import { mapOf } from '../src/shared/maps.ts';
 import { Match } from '../src/shared/match.ts';
-import { EXIT, maze, MAZES, mazeNo, mazePlan, middle, sight, walls } from '../src/shared/maze.ts';
+import { EXIT, maze, MAZES, mazeId, mazeNo, mazePlan, mazeSize, middle, sight, walls } from '../src/shared/maze.ts';
 import { Nav } from '../src/shared/nav.ts';
 import { World } from '../src/shared/world.ts';
+import { mazeNext, mazeOpen } from '../src/client/settings.ts';
+import { order } from '../tools/maze-order.ts';
 
 const every = Array.from({ length: MAZES }, (_, i) => maze(i + 1));
 
-test('a hundred mazes grow from 800 to 1,400 m, and no two are alike', () => {
-  assert.equal(every[0]!.size, 800);
-  assert.equal(every.at(-1)!.size, 1400);
-  for (let i = 1; i < MAZES; i++) assert.ok(every[i]!.size >= every[i - 1]!.size);
+test('a hundred mazes from 800 to 1,400 m, and no two are alike', () => {
+  assert.deepEqual([Math.min(...every.map((m) => m.size)), Math.max(...every.map((m) => m.size))], [800, 1400]);
+  assert.equal(new Set(every.map((m) => m.id)).size, MAZES);
+  for (const [i, m] of every.entries()) assert.deepEqual([m.no, m.size], [i + 1, mazeSize(i + 1)]);
   assert.equal(new Set(every.map((m) => `${m.n} ${m.east.join('')} ${m.south.join('')}`)).size, MAZES);
   assert.deepEqual([mazeNo('7'), mazeNo('x'), mazeNo(900), mazeNo(-3)], [7, 1, 100, 1]);
+});
+
+test('mazes stand in the order of their difficulty', () => {
+  assert.deepEqual(every.map((m) => m.id), order());
+});
+
+test('finishing a maze opens the next, and finished ones stay open', () => {
+  const of = (...list: number[]) => Object.fromEntries(list.map((no) => [mazeId(no), 100]));
+  const open = (times: Record<string, number>): number[] => every.map((m) => m.no).filter((no) => mazeOpen(no, times));
+  assert.deepEqual(open({}), [1]);
+  assert.deepEqual(open(of(1, 2)), [1, 2, 3]);
+  // Finished before the mazes had an order.
+  assert.deepEqual(open(of(7)), [1, 7]);
+  assert.deepEqual(open(of(1, 7)), [1, 2, 7]);
+  assert.equal(open(of(...every.map((m) => m.no))).length, MAZES);
+  assert.equal(mazeNext(of(...every.map((m) => m.no))), MAZES);
 });
 
 test('every cell can be reached, and the way out is neither short nor endless', () => {

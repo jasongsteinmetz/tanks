@@ -1,6 +1,6 @@
-// One hundred mazes, worked out from their numbers alone. Number 1 is the smallest with 800 m along each side
-// and number 100 the largest with 1,400 m. The walls are always the same for a number. The seed of the match only
-// decides what stands about between them.
+// One hundred mazes, each worked out from its id alone. Id 1 is the smallest with 800 m along each side and id 100
+// the largest with 1,400 m. Players know them by number, from the easiest to the hardest. The walls are always the
+// same for an id. The seed of the match only decides what stands about between them.
 
 import { MapId } from './config.ts';
 import { Layout } from './layout.ts';
@@ -21,7 +21,10 @@ export const THICK = 1.5;
 export const EXIT = 13;
 
 export interface Maze {
+  /** Place among all mazes by difficulty, from 1. */
   readonly no: number;
+  /** What it is made from. Best times are kept under it, so that they last when the order changes. */
+  readonly id: number;
   /** Metres along each side, and of one cell. */
   readonly size: number;
   readonly cell: number;
@@ -55,7 +58,17 @@ const LOOKS: readonly MazeLook[] = [
 ];
 
 export const mazeNo = (v: unknown): number => clamp(Math.round(Number(v)) || 1, 1, MAZES);
-export const mazeSize = (no: number): number => Math.round((SMALL + ((BIG - SMALL) * (no - 1)) / (MAZES - 1)) / 10) * 10;
+/** Ids from the easiest maze to the hardest, as measured by tools/maze-order.ts. */
+const ORDER: readonly number[] = [
+  6, 10, 1, 25, 14, 20, 7, 13, 8, 45, 15, 22, 3, 31, 16, 49, 28, 24, 42, 18,
+  9, 33, 29, 23, 44, 4, 2, 19, 5, 43, 32, 11, 62, 56, 51, 41, 37, 36, 35, 17,
+  12, 66, 46, 27, 40, 55, 69, 52, 39, 68, 57, 21, 71, 97, 30, 26, 34, 78, 47, 59,
+  60, 48, 38, 77, 53, 54, 82, 96, 65, 67, 61, 64, 80, 87, 100, 75, 86, 73, 79, 85,
+  50, 99, 81, 74, 84, 76, 98, 91, 92, 94, 88, 58, 93, 70, 63, 72, 90, 83, 95, 89,
+];
+export const mazeId = (no: number): number => ORDER[no - 1]!;
+const sizeOf = (id: number): number => Math.round((SMALL + ((BIG - SMALL) * (id - 1)) / (MAZES - 1)) / 10) * 10;
+export const mazeSize = (no: number): number => sizeOf(mazeId(no));
 
 /** The four neighbours of a cell: step, and whether the wall between belongs to this cell or to the other. */
 function* doors(n: number, c: number): Generator<readonly [next: number, side: 'east' | 'south', owner: number]> {
@@ -66,8 +79,11 @@ function* doors(n: number, c: number): Generator<readonly [next: number, side: '
   if (j > 0) yield [c - n, 'south', c - n];
 }
 
+/** Neighbours that can be reached from a cell. */
+export const ways = (m: Pick<Maze, 'n' | 'east' | 'south'>, c: number): number[] => [...doors(m.n, c)].filter(([, side, owner]) => !m[side][owner]).map(([d]) => d);
+
 /** Steps from a cell to every other. */
-function steps(m: Pick<Maze, 'n' | 'east' | 'south'>, from: number): Int32Array {
+export function steps(m: Pick<Maze, 'n' | 'east' | 'south'>, from: number): Int32Array {
   const far = new Int32Array(m.n * m.n).fill(-1);
   const queue = [from];
   far[from] = 0;
@@ -113,14 +129,16 @@ function carve(n: number, r: Rng): Pick<Maze, 'n' | 'east' | 'south'> {
 
 const kept = new Map<number, Maze>();
 
-export function maze(no: number): Maze {
-  const old = kept.get(no);
+export const maze = (no: number): Maze => byId(mazeId(no));
+
+export function byId(id: number): Maze {
+  const old = kept.get(id);
   if (old) return old;
-  const size = mazeSize(no);
-  const rng = new Rng(hashInt(no, 40507));
+  const size = sizeOf(id);
+  const rng = new Rng(hashInt(id, 40507));
   const n = Math.round(size / rng.range(30, 36));
   // Of several mazes, the one whose way out is closest to a good length: about two minutes at the start and seven at the end.
-  const goal = (1500 + (3300 * (no - 1)) / (MAZES - 1)) / (size / n);
+  const goal = (1500 + (3300 * (id - 1)) / (MAZES - 1)) / (size / n);
   let best: Maze | null = null;
   let off = Infinity;
   for (let k = 0; k < 14; k++) {
@@ -139,9 +157,9 @@ export function maze(no: number): Maze {
       const c = way[0]!;
       way.unshift([...doors(n, c)].find(([d, side, owner]) => !m[side][owner] && far[d] === far[c]! - 1)![0]);
     }
-    best = { ...m, no, size, cell: size / n, start, exit, way, look: LOOKS[(no - 1) % LOOKS.length]! };
+    best = { ...m, no: ORDER.indexOf(id) + 1, id, size, cell: size / n, start, exit, way, look: LOOKS[(id - 1) % LOOKS.length]! };
   }
-  kept.set(no, best!);
+  kept.set(id, best!);
   return best!;
 }
 
@@ -150,7 +168,7 @@ export const middle = (m: Maze, c: number): P => [((c % m.n) + 0.5) * m.cell - m
 
 /** Cells with only one way in. */
 export const deadEnds = (m: Maze): number[] =>
-  Array.from({ length: m.n * m.n }, (_, c) => c).filter((c) => [...doors(m.n, c)].filter(([, side, owner]) => !m[side][owner]).length === 1);
+  Array.from({ length: m.n * m.n }, (_, c) => c).filter((c) => ways(m, c).length === 1);
 
 /** Walls as boxes along the axes, each up to four cells long. */
 export function walls(m: Maze): { x: number; z: number; hx: number; hz: number }[] {
@@ -226,7 +244,7 @@ class MazeLayout extends Layout {
   private readonly m: Maze;
 
   constructor(w: World, m: Maze) {
-    super(w, hashInt(w.seed, 5081 + m.no));
+    super(w, hashInt(w.seed, 5081 + m.id));
     this.m = m;
   }
 
