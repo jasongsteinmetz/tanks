@@ -92,6 +92,16 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .mazes button[aria-label] { font-size: 24px; line-height: 1; min-width: 46px; }
 .mazes span { flex: 1; display: grid; place-content: center; text-align: center; line-height: 1.2; }
 .mazes small { color: var(--dim); font-size: 13px; }
+.mazes b .stars { margin-left: 8px; }
+.stars, .mazes .stars { display: inline-flex; gap: 3px; flex: none; }
+.stars i { width: 1em; height: 1em; background: rgba(255, 255, 255, .2); clip-path: polygon(50% 2%, 63% 36%, 98% 38%, 70% 60%, 80% 95%, 50% 75%, 20% 95%, 30% 60%, 2% 38%, 37% 36%); }
+.stars i.lit { background: var(--warm); }
+.earned { display: flex; align-items: center; gap: 14px; }
+.earned .stars { font-size: 34px; }
+.earned small { color: var(--dim); font-size: 15px; }
+.choice.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.grid button { display: grid; justify-items: center; gap: 4px; padding: 8px 4px; }
+.grid small { color: var(--dim); font-size: 13px; }
 .tanks { display: grid; gap: 8px; }
 .tanks .choice button { flex: 1; font-size: 15px; text-align: center; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 .tanks .facts { display: grid; grid-template-columns: 1fr 210px; gap: 6px 24px; align-items: start; }

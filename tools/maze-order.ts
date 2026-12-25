@@ -1,4 +1,5 @@
-// Works out how hard each maze is and prints them from the easiest to the hardest, for ORDER in src/shared/maze.ts.
+// Works out how hard each maze is and prints them from the easiest to the hardest, for ORDER in src/shared/maze.ts,
+// with the times for three stars below, for THREE.
 // Run with: node tools/maze-order.ts
 
 import { hashInt, Rng } from '../src/shared/math.ts';
@@ -54,9 +55,19 @@ export const order = (): number[] => {
   return hard.sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(([id]) => id);
 };
 
+/**
+ * Longest time in seconds for three stars. The slowest tanks need about way / 11.5 without a fight or a wrong turn, so
+ * this leaves room for some of both, and for more of them in the harder mazes.
+ */
+export const three = (id: number, no: number): number => {
+  const m = byId(id);
+  return Math.ceil((((m.way.length - 1) * m.cell) / 10) * (1.25 + (0.35 * (no - 1)) / (MAZES - 1)) / 5) * 5;
+};
+
 if (process.argv[1]?.endsWith('maze-order.ts')) {
   const ids = order();
   console.log(ids.join(', '));
+  console.log(ids.map((id, i) => three(id, i + 1)).join(', '));
   for (const i of [0, 9, 24, 49, 74, 99]) {
     const m = byId(ids[i]!);
     console.log(`${i + 1}: ${m.size} m, way ${Math.round((m.way.length - 1) * m.cell)} m, driven ${Math.round(toil(m))} m`);

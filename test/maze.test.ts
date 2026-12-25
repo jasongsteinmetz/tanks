@@ -3,11 +3,12 @@ import { test } from 'node:test';
 import { MapId, Mode, Team } from '../src/shared/config.ts';
 import { mapOf } from '../src/shared/maps.ts';
 import { Match } from '../src/shared/match.ts';
-import { EXIT, maze, MAZES, mazeId, mazeNo, mazePlan, mazeSize, middle, sight, walls } from '../src/shared/maze.ts';
+import { EXIT, maze, MAZES, mazeId, mazeNo, mazePlan, mazeSize, middle, sight, stars, starTimes, walls } from '../src/shared/maze.ts';
 import { Nav } from '../src/shared/nav.ts';
 import { World } from '../src/shared/world.ts';
 import { mazeNext, mazeOpen } from '../src/client/settings.ts';
-import { order } from '../tools/maze-order.ts';
+import { Kind } from '../src/shared/things.ts';
+import { order, three } from '../tools/maze-order.ts';
 
 const every = Array.from({ length: MAZES }, (_, i) => maze(i + 1));
 
@@ -21,6 +22,19 @@ test('a hundred mazes from 800 to 1,400 m, and no two are alike', () => {
 
 test('mazes stand in the order of their difficulty', () => {
   assert.deepEqual(every.map((m) => m.id), order());
+  assert.deepEqual(every.map((m) => starTimes(m.no)[0]), every.map((m) => three(m.id, m.no)));
+});
+
+test('a faster time earns more stars, and every tank can earn all three', () => {
+  for (const m of every) {
+    const [a, b] = starTimes(m.no);
+    assert.deepEqual([undefined, 1, a, a + 0.1, b, b + 0.1, 9999].map((t) => stars(m.no, t)), [0, 3, 3, 2, 2, 1, 1]);
+    assert.ok(((m.way.length - 1) * m.cell) / a < 8.1, `maze ${m.no}`);
+  }
+});
+
+test('no light poles stand in the mazes', () => {
+  for (const no of [1, 50, 100]) assert.ok(!new World(3, mazePlan(no)).solids.some((s) => s.kind === Kind.Lamp));
 });
 
 test('finishing a maze opens the next, and finished ones stay open', () => {
