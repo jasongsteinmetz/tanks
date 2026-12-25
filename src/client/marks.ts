@@ -6,6 +6,9 @@ import type { Game } from './game.ts';
 import { env } from './gfx/env.ts';
 import { TEAM_CSS } from './hud.ts';
 
+/** Color of the way out of a maze, unlike that of anything else on the map. */
+export const EXIT_CSS = '#c9a2ff';
+
 /** Metres from the player to the edge of the map in the corner. Enemies further away are on neither map. */
 export const MINIMAP = 125;
 
@@ -29,7 +32,7 @@ export function drawMarks(c: CanvasRenderingContext2D, g: Game, { k, upright, ri
     c.restore();
   };
   net.world.supplies.forEach((s, i) => {
-    if (!net.supplies[i]) return;
+    if (!net.supplies[i] || !g.hud.known(s.x, s.z)) return;
     at(s.x, s.z, () => {
       c.fillStyle = s.type ? '#30e090' : '#ffa030';
       c.fillRect(-7, -7, 14, 14);
@@ -54,6 +57,24 @@ export function drawMarks(c: CanvasRenderingContext2D, g: Game, { k, upright, ri
       c.fillRect(-3, -3, 6, 6);
     });
   });
+  const { exit } = net.world;
+  const inner = (x: number, z: number): [number, number] => {
+    const m = net.world.half - 26 / k;
+    return [Math.max(-m, Math.min(m, x)), Math.max(-m, Math.min(m, z))];
+  };
+  const sign = (x: number, z: number, text: string, color: string): void => at(...inner(x, z), () => {
+    c.font = '800 13px sans-serif';
+    c.textAlign = 'center';
+    const wide = c.measureText(text).width / 2 + 7;
+    c.fillStyle = '#0a0d10';
+    c.fillRect(-wide - 2, -13, wide * 2 + 4, 26);
+    c.fillStyle = color;
+    c.fillRect(-wide, -11, wide * 2, 22);
+    c.fillStyle = '#0a0d10';
+    c.fillText(text, 0, 5);
+  });
+  if (exit && g.hud.known(exit.x, exit.z)) sign(exit.x, exit.z, 'EXIT', EXIT_CSS);
+  if (exit && g.preview > 0) sign(net.world.spawns[0][0]!.x, net.world.spawns[0][0]!.z, 'YOU', '#f4efe2');
   for (const o of net.contacts) {
     if (Math.hypot(o.x - g.drawn.x, o.z - g.drawn.z) > MINIMAP) continue;
     at(o.x, o.z, () => {
@@ -133,5 +154,5 @@ export function drawMarks(c: CanvasRenderingContext2D, g: Game, { k, upright, ri
     const [x, z] = rim(r.now.x, r.now.z);
     tank(x, z, r.now.yaw, r.now.turret, TEAM_CSS[net.team], false);
   }
-  if (net.own) tank(g.drawn.x, g.drawn.z, g.drawn.yaw, g.drawn.turret, '#f4efe2', true);
+  if (net.own && g.preview <= 0) tank(g.drawn.x, g.drawn.z, g.drawn.yaw, g.drawn.turret, '#f4efe2', true);
 }

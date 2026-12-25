@@ -32,6 +32,9 @@ type Over = Extract<GameEvent, { k: 'over' }>;
 const FLAMMABLE = new Set<number>([Kind.Car, Kind.Van, Kind.Humvee, Kind.Bus, Kind.Tram, Kind.Cart, Kind.Hay]);
 const BIG = new Set<number>([Kind.Brick, Kind.Bus, Kind.Tram, Kind.Tanker, Kind.Column, Kind.Metal, Kind.Barrier, Kind.Plank]);
 
+/** Seconds to look at the whole map of a maze. */
+const PREVIEW = 5;
+
 /** Steps of 0.09 s in which the path of the next shell is followed, enough for 450 metres. */
 const STEPS = 24;
 
@@ -45,6 +48,9 @@ export class Game {
   readonly director: Director;
   over: Over | null = null;
   paused = false;
+  /** Seconds for which a maze is still shown as a whole before the match begins. */
+  preview = 0;
+  onReady: () => void = () => {};
   /** True while a menu covers the match. The tank then ignores the controls. */
   menu = false;
   /** Where a shell fired now would land. */
@@ -122,6 +128,7 @@ export class Game {
     this.rig.view = (VIEW_NAMES[settings.view] ? settings.view : 0) as CameraView;
     this.rig.face(spawn.yaw);
     env.dark.value = start.destroyed / COMMAND_TANKS;
+    if (world.exit) this.preview = PREVIEW;
   }
 
   /** The model of another tank, if it is on screen. */
@@ -572,6 +579,12 @@ export class Game {
     const { camera } = view.stage;
     this.frameMs = lerp(this.frameMs, dt * 1000, 0.08);
     if (this.paused) {
+      if (this.preview > 0 && !this.menu) {
+        // A slow first picture must not eat up the time.
+        this.preview -= Math.min(dt, 0.1);
+        this.hud.preview(this.preview);
+        if (this.preview <= 0) this.onReady();
+      }
       input.dx = input.dy = 0;
       view.update(0);
       view.render();

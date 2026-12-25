@@ -5,6 +5,7 @@
 import * as THREE from 'three/webgpu';
 import { normalWorldGeometry, vec3 } from 'three/tsl';
 import { MapId } from '../../shared/config.ts';
+import { isMaze } from '../../shared/maze.ts';
 import { hashInt } from '../../shared/math.ts';
 import { Kind, type Solid, Style, type World } from '../../shared/world.ts';
 import { snowed } from './cover.ts';
@@ -18,7 +19,7 @@ const nearOf = (world: World): number => (world.map === MapId.Rothenburg ? 110 :
 export const closer = (camera: THREE.Camera): number => Math.min(1, Math.tan((((camera as THREE.PerspectiveCamera).fov ?? 62) * Math.PI) / 360) / 0.6);
 
 /** Up to where a mesh is drawn that is normally seen for `far` metres. `out` is true beyond the edge of the map. */
-export const reach = (world: World, far: number, out: boolean): number => (far >= 1000 ? far : far >= 400 ? nearOf(world) * (out ? 1.7 : 1) : far * 0.55);
+export const reach = (world: World, far: number, out: boolean): number => (far >= 1000 ? far : far >= 400 ? (nearOf(world) + (world.map === MapId.Maze ? 60 : 0)) * (out ? 1.7 : 1) : far * 0.55);
 
 // Every surface asks its material how it answers to light. The plain way costs a fraction of the shiny one.
 const own = THREE.MeshStandardNodeMaterial.prototype as unknown as { setupLightingModel(b: unknown): unknown; customProgramCacheKey(): string };
@@ -80,9 +81,10 @@ export class Faraway {
       if (snow) tiles.lerp(pale, 0.8);
       this.list.push({ x: b.x, z: b.z, building: b.id, solid: -1, boxes, roof, wall: new THREE.Color(wall[(r >>> 3) % wall.length]!), tiles });
     }
+    const tone = new THREE.Color(isMaze(world.plan) ? world.plan.maze.look.tone : 0x9a8f7e);
     for (const s of world.solids) {
       if (s.building >= 0 || !tall(s) || (s.kind !== Kind.Mass && s.kind !== Kind.Collapse && s.kind !== Kind.Brick && s.kind !== Kind.Container)) continue;
-      this.list.push({ x: s.x, z: s.z, building: -1, solid: s.id, boxes: [box(s.x, s.y0, s.z, s.hx, s.y1 - s.y0, s.hz, s.yaw)], roof: null, wall: new THREE.Color(0x9a8f7e), tiles: pale });
+      this.list.push({ x: s.x, z: s.z, building: -1, solid: s.id, boxes: [box(s.x, s.y0, s.z, s.hx, s.y1 - s.y0, s.hz, s.yaw)], roof: null, wall: tone, tiles: pale });
     }
     const cube = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
     const gable = new THREE.BufferGeometry();

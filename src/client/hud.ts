@@ -189,6 +189,7 @@ export class Hud {
     make('mg', 'bar', heat);
     this.root.append(mid);
     make('hint', 'hint');
+    make('count', 'count');
 
     this.map.width = this.map.height = 460;
     const right = el('div', 'right');
@@ -209,6 +210,24 @@ export class Hud {
     this.chart = new Chart(g.net.world);
     this.big = new BigMap(g, this.chart);
     this.root.append(this.big.root);
+  }
+
+  /** Whether the player may know what is at a place on the map. */
+  known(x: number, z: number): boolean {
+    return this.chart.known(x, z);
+  }
+
+  /** The whole map of a maze, for as long as the player may look at it. Then it is covered. */
+  preview(left: number): void {
+    const on = left > 0;
+    this.root.classList.toggle('preview', on);
+    this.cells.count!.set(on ? String(Math.ceil(left)) : '');
+    if (on) return this.showMap(true);
+    this.showMap(false);
+    this.chart.veil();
+    this.chart.explore(this.g.drawn.x, this.g.drawn.z);
+    this.hints.hold(5.5);
+    this.banner('FIND THE EXIT', this.g.input.touch ? 'The small map shows where you have been' : 'M  shows where you have been');
   }
 
   /** Puts a layer below everything else but the sight, which blackens the screen. */
@@ -375,6 +394,10 @@ export class Hud {
       cells.scoreA!.set(String(net.score[0]));
       cells.scoreB!.set(String(net.score[1]));
       cells.goal!.set(net.sudden ? 'NEXT KILL WINS' : `First to ${VERSUS_TARGET} command tanks`);
+    } else if (net.world.exit) {
+      cells.scoreA!.style('display', 'none');
+      cells.scoreB!.style('display', 'none');
+      cells.goal!.set('Find the exit');
     } else {
       cells.scoreA!.set(`${net.destroyed}/${COMMAND_TANKS}`);
       cells.scoreB!.style('display', 'none');
@@ -386,6 +409,7 @@ export class Hud {
 
     // The tank.
     if (own) {
+      this.chart.explore(g.drawn.x, g.drawn.z);
       const spec = SPECS[own.body.cls]!;
       const hp = saturate(own.hp / spec.hp);
       cells.hpBar!.style('transform', `scaleX(${hp.toFixed(3)})`);

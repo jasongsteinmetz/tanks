@@ -2,8 +2,9 @@
 
 import * as THREE from 'three/webgpu';
 import { MapId, Mode, Team } from '../shared/config.ts';
-import { addMade, mapOf, MAPS } from '../shared/maps.ts';
+import { addMade, mapOf, planOf, setMaze } from '../shared/maps.ts';
 import { clamp } from '../shared/math.ts';
+import { mazeNo } from '../shared/maze.ts';
 import type { PlaceData } from '../shared/place.ts';
 import type { MatchStart, ServerMessage } from '../shared/protocol.ts';
 import { sameSky, type Sky, skyOf } from '../shared/sky.ts';
@@ -22,7 +23,7 @@ import { Menu } from './menu.ts';
 import { forget, remember } from './mymaps.ts';
 import { Online } from './online.ts';
 import { keep, type Loss, Losses, nextTry, note, story, WAITS } from './rescue.ts';
-import { change, firstVisit, settings, skyFor, skyIn } from './settings.ts';
+import { change, firstVisit, mapNow, Play, settings, skyFor, skyIn } from './settings.ts';
 import { View } from './view.ts';
 import { WorkerLink } from './workerlink.ts';
 
@@ -47,11 +48,14 @@ async function start(): Promise<void> {
     remember({ id, place: made.place });
   } else if (gone) forget(id);
   settings.map = made ? MapId.Made : mapOf(query.get('map') ?? settings.map);
-  if (query.has('time') || query.has('weather')) settings.skies[MAPS[settings.map]!.key] = skyOf(MAPS[settings.map]!, skyIn(query));
+  if (query.has('maze')) Object.assign(settings, { play: Play.Maze, maze: mazeNo(query.get('maze')) });
+  else if (made || query.has('map')) settings.play = Play.Battle;
+  setMaze(settings.maze);
+  if (query.has('time') || query.has('weather')) settings.skies[planOf(mapNow()).key] = skyOf(planOf(mapNow()), skyIn(query));
   const loading = document.createElement('div');
   loading.className = 'loading';
   loading.innerHTML = '<span></span><div class="pulse"></div>';
-  loading.querySelector('span')!.textContent = `Entering ${MAPS[settings.map]!.place}`;
+  loading.querySelector('span')!.textContent = `Entering ${planOf(mapNow()).place}`;
   ui.append(loading);
   /** Lets the browser draw before long work begins. */
   const breathe = (): Promise<void> => new Promise((done) => setTimeout(done, 30));
@@ -90,7 +94,7 @@ async function start(): Promise<void> {
   /** Longest frame of the last seconds, in milliseconds. */
   let longest = 0;
   const pickSeed = (): number => Number(query.get('seed')) || 1 + Math.floor(Math.random() * 2 ** 30);
-  let world = new World(pickSeed(), settings.map, skyFor(settings.map));
+  let world = new World(pickSeed(), mapNow(), skyFor(mapNow()));
 
   const menu = new Menu(ui, online, {
     solo: () => {
@@ -145,7 +149,7 @@ async function start(): Promise<void> {
     const blast = (performance.now() - effects.lastBlast) / 1000;
     return [`Lost picture, ${new Date().toISOString()}`, `${loss.api}: ${loss.message}${loss.reason ? ` (${loss.reason})` : ''}`,
       `Chip: ${stage.chip || 'unknown'}. Memory of the device: ${(navigator as { deviceMemory?: number }).deviceMemory ?? '?'} GB`,
-      `Map ${MAPS[world.map]!.key}, ${game ? `${Math.round(game.net.time)} s into the match` : 'behind the menu'}, page open for ${Math.round(performance.now() / 1000)} s${document.hidden ? ', in the background' : ''}`,
+      `Map ${world.plan.key}, ${game ? `${Math.round(game.net.time)} s into the match` : 'behind the menu'}, page open for ${Math.round(performance.now() / 1000)} s${document.hidden ? ', in the background' : ''}`,
       `Quality ${settings.quality}, ${width} x ${height}, resolution ${Math.round(stage.auto * 100)}%, ${Math.round(stage.frameMs)} ms per frame, longest lately ${Math.round(longest)} ms`,
       `${stage.last[0]} draws, ${stage.last[1]} triangles, ${Math.round((memory.total ?? 0) / 1e6)} MB for graphics, ${effects.debris?.pieces.length ?? 0} loose pieces, last explosion ${Number.isFinite(blast) ? `${blast.toFixed(1)} s before` : 'none'}`,
       `Before: ${story(performance.now()) || 'nothing special'}`, `Then: ${next}`, navigator.userAgent].join('\n');
@@ -216,8 +220,8 @@ async function start(): Promise<void> {
   addEventListener('resize', resize);
 
   /** The map of the next match: the one of the lobby, or the one chosen for single player. */
-  const wanted = (): { seed: number; map: MapId; sky: Sky } => online.lobby ?? { seed: world.seed, map: settings.map, sky: skyFor(settings.map) };
-  const outdated = (): boolean => wanted().seed !== world.seed || wanted().map !== world.map || !sameSky(wanted().sky, world.sky);
+  const wanted = (): { seed: number; map: MapId; sky: Sky } => online.lobby ?? { seed: world.seed, map: mapNow(), sky: skyFor(mapNow()) };
+  const outdated = (): boolean => wanted().seed !== world.seed || planOf(wanted().map) !== world.plan || !sameSky(wanted().sky, world.sky);
 
   /** Builds the next map behind the menus, for example while people get ready. */
   function prepare(): void {
@@ -275,7 +279,20 @@ async function start(): Promise<void> {
       }, g.net.mode === Mode.Solo && e.winner !== Team.A ? 1500 : 3200);
     };
     menu.show('none');
-    input.enabled = true;
+    if (game.preview > 0) {
+      // The match waits while the player looks at the map.
+      const g = game;
+      g.paused = true;
+      (link as WorkerLink).command({ t: 'pause', on: true });
+      g.onReady = () => {
+        g.paused = false;
+        g.net.resumed();
+        (link as WorkerLink).command({ t: 'pause', on: false });
+        input.enabled = true;
+        input.clear();
+      };
+    }
+    input.enabled = !game.paused;
     input.clear();
     canvas.focus();
     input.grab();
@@ -299,14 +316,16 @@ async function start(): Promise<void> {
   function resume(): void {
     if (!game) return;
     game.menu = false;
-    if (game.paused) {
+    const looking = game.preview > 0;
+    if (looking) sound.pause(false);
+    else if (game.paused) {
       game.paused = false;
       game.net.resumed();
       (link as WorkerLink).command({ t: 'pause', on: false });
       sound.pause(false);
     }
     menu.show('none');
-    input.enabled = true;
+    input.enabled = !looking;
     input.clear();
     input.grab();
   }
@@ -334,7 +353,7 @@ async function start(): Promise<void> {
       if (game.net.mode === Mode.Solo) link?.close();
     }
     return new Promise((done) => {
-      const l = new WorkerLink(seed, settings.map, skyFor(settings.map), settings.name || 'You', settings.level, settings.mates, settings.tank, settings.map === MapId.Made ? made : undefined);
+      const l = new WorkerLink(seed, mapNow(), skyFor(mapNow()), settings.name || 'You', settings.level, settings.mates, settings.tank, settings.maze, mapNow() === MapId.Made ? made : undefined);
       l.onMessage = (data) => {
         if (typeof data !== 'string') {
           if (link === l) game?.receiveState(data);

@@ -106,6 +106,7 @@ export function applyScene(m: Match, seat: Seat, name: Scene): void {
       me.body.parts = 1 | 4;
       break;
     case 'win':
+      if (world.exit) go(world.exit);
       for (const t of [...m.tanks]) if (t.site >= 0) m.hurt(t, 99999, me, me.team, false);
       break;
     case 'lose':

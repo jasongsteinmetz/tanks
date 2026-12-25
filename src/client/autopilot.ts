@@ -72,7 +72,8 @@ export class Autopilot {
     }
 
     // Drive to the nearest living command tank and stop to fight.
-    const sites = net.world.commandSites;
+    const { exit } = net.world;
+    const sites = exit ? [exit] : net.world.commandSites;
     let goal = -1;
     let best = Infinity;
     sites.forEach((s, i) => {

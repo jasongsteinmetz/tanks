@@ -2,14 +2,15 @@
 
 import { DRIVABLE, type Level, MapId, Mode, SPECS, Team } from '../shared/config.ts';
 import type { GameEvent } from '../shared/events.ts';
-import { mapOf, MAPS } from '../shared/maps.ts';
+import { mapOf, MAPS, planOf, setMaze } from '../shared/maps.ts';
+import { MAZES, mazeNo, mazeSize } from '../shared/maze.ts';
 import { gather, hasCode, idIn, mine } from './mymaps.ts';
 import { type Sky, Time, TIMES, WEATHERS } from '../shared/sky.ts';
 import type { Quality } from './gfx/stage.ts';
 import { scoreTable, TEAM_CSS, TEAM_NAME } from './hud.ts';
 import type { Online } from './online.ts';
 import { reports } from './rescue.ts';
-import { change, settings, skyFor } from './settings.ts';
+import { change, mapNow, Play, settings, skyFor } from './settings.ts';
 import { FACTS, marks } from './tanks.ts';
 
 type Over = Extract<GameEvent, { k: 'over' }>;
@@ -62,7 +63,8 @@ const TOUCHES: readonly (readonly [string, string])[] = [
 ];
 
 /** Remembers a map together with its sky. */
-const choose = (map: MapId, sky: Sky): void => change({ map, skies: { ...settings.skies, [MAPS[map]!.key]: sky } });
+const choose = (map: MapId, sky: Sky): void => change({ ...(map !== MapId.Maze && { map }), skies: { ...settings.skies, [planOf(map).key]: sky } });
+const clock = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 export class Menu {
   private readonly box = h('div', { class: 'menu' });
@@ -76,6 +78,11 @@ export class Menu {
   private openLobby = false;
   private over: { e: Over; mode: Mode; team: Team; score: [number, number]; you: number; time: number; destroyed: number } | null = null;
   private pausable = true;
+  private mazeWait = 0;
+  /** The match that ended was the fastest way out of its maze so far. */
+  private record = false;
+  /** Number of the maze in which the match ended, or 0. The choice below the scores may already be another. */
+  private lab = 0;
   private drawnKey = '';
   backend = '';
 
@@ -117,6 +124,13 @@ export class Menu {
 
   end(e: Over, mode: Mode, team: Team, score: [number, number], you: number, time: number, destroyed: number): void {
     this.over = { e, mode, team, score, you, time, destroyed };
+    this.record = false;
+    this.lab = mode === Mode.Solo && settings.play === Play.Maze ? settings.maze : 0;
+    if (mode === Mode.Solo && settings.play === Play.Maze && e.winner === team) {
+      const best = settings.times[settings.maze];
+      this.record = best === undefined || time < best;
+      if (this.record) change({ times: { ...settings.times, [settings.maze]: Math.round(time * 10) / 10 } });
+    }
     this.show('end');
   }
 
@@ -173,9 +187,9 @@ export class Menu {
   private start(): HTMLElement {
     return h('div', { class: 'title' },
       h('h1', {}, 'TANKS'),
-      h('p', {}, MAPS[settings.map]!.story),
+      h('p', {}, planOf(mapNow()).story),
       h('div', { class: 'stack' },
-        this.button('Single player', this.act.solo, 'big'), this.maps(), this.levels(), this.mates(),
+        this.button('Single player', this.act.solo, 'big'), this.plays(), this.maps(), this.levels(), this.mates(),
         this.button('Join a lobby', () => this.show('name'), 'big')),
       this.tanks(),
       this.extras());
@@ -300,14 +314,21 @@ export class Menu {
     const { e, mode, team, score, you, time, destroyed } = this.over!;
     const won = e.winner === team;
     const solo = mode === Mode.Solo;
+    const maze = solo ? this.lab : 0;
     return h('div', { class: 'panel wide end' },
       h('h1', { class: won ? 'won' : 'lost' }, won ? 'VICTORY' : e.winner === -1 ? 'DRAW' : 'DEFEAT'),
-      h('p', {}, `${e.reason}. ${mode === Mode.Versus ? `${score[0]} to ${score[1]}` : `${destroyed} of 5 command tanks`} in ${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}.`),
+      maze ? h('p', {}, won ? `${e.reason} of maze ${maze} in ${clock(time)}. ${this.record ? 'That is your best time' : `Your best time is ${clock(settings.times[maze]!)}`}.` : `${e.reason} in maze ${maze} after ${clock(time)}.`)
+        : h('p', {}, `${e.reason}. ${mode === Mode.Versus ? `${score[0]} to ${score[1]}` : `${destroyed} of 5 command tanks`} in ${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}.`),
       scoreTable(e.seats, mode, score, you),
       solo && this.tanks(),
+      solo && this.plays(),
       solo && this.maps(),
       solo && this.levels(), solo && this.mates(),
       h('div', { class: 'row' },
+        maze > 0 && won && maze < MAZES && this.button('Next maze', () => {
+          this.pickMaze(maze + 1, false);
+          this.act.restart();
+        }, 'main big'),
         solo ? this.button('Play again', this.act.restart, 'main big') : this.button('Back to the lobby', () => {
           this.act.quit();
         }, 'main big'),
@@ -316,11 +337,15 @@ export class Menu {
 
   /** Map, time of day and weather. Only weather that fits the place is offered. */
   private pickMap(now: MapId, sky: Sky, pick: (id: MapId, sky: Sky) => void, off = false, own = false): HTMLElement {
-    const { source, weathers } = MAPS[now]!;
+    const { source, weathers } = planOf(now);
     const row = <T extends number>(label: string, kind: string, list: readonly T[], names: readonly string[], is: T, set: (v: T) => Sky): HTMLElement =>
       h('div', { class: `choice ${kind}`, role: 'group', 'aria-label': label }, ...list.map((v) => this.button(names[v]!, () => {
         if (v !== is) pick(now, set(v));
       }, v === is ? 'on' : '', off)));
+    const skies = [
+      row('Time of day', 'times', Object.values(Time), TIMES, sky.time, (time) => ({ ...sky, time })),
+      row('Weather', 'weathers', weathers, WEATHERS, sky.weather, (weather) => ({ ...sky, weather }))];
+    if (now === MapId.Maze) return h('div', { class: 'pick' }, this.mazes(), ...skies);
     return h('div', { class: 'pick' }, h('div', { class: 'choice maps', role: 'group', 'aria-label': 'Map' }, ...MAPS.map((m) => this.button(m.name, () => {
       if (m.id !== now) pick(m.id, skyFor(m.id));
     }, m.id === now ? 'on' : '', off)), own && this.button('My maps…', () => {
@@ -328,8 +353,7 @@ export class Menu {
       // New maps may have been made meanwhile.
       if (hasCode()) void this.collect();
     })),
-      row('Time of day', 'times', Object.values(Time), TIMES, sky.time, (time) => ({ ...sky, time })),
-      row('Weather', 'weathers', weathers, WEATHERS, sky.weather, (weather) => ({ ...sky, weather })),
+      ...skies,
       source && h('a', { class: 'source', href: source.url, target: '_blank', rel: 'noopener' }, source.text));
   }
 
@@ -352,9 +376,40 @@ export class Menu {
         }))));
   }
 
+  /** What the next single-player match is about. */
+  private plays(): HTMLElement {
+    return h('div', { class: 'choice levels', role: 'group', 'aria-label': 'Kind of match' }, ...([['Battle', Play.Battle], ['Maze', Play.Maze]] as const).map(([name, play]) => this.button(name, () => {
+      if (settings.play === play) return;
+      change({ play });
+      this.act.map();
+      this.draw(true);
+    }, settings.play === play ? 'on' : '')));
+  }
+
+  private pickMaze(no: number, show = true): void {
+    change({ maze: mazeNo(no) });
+    setMaze(settings.maze);
+    if (!show) return;
+    this.draw(true);
+    // Somebody who leafs through them does not wait for each one to be built.
+    clearTimeout(this.mazeWait);
+    this.mazeWait = window.setTimeout(() => this.act.map(), 450);
+  }
+
+  /** Number of the next maze. */
+  private mazes(): HTMLElement {
+    const { maze: no, times } = settings;
+    const best = times[no];
+    return h('div', { class: 'choice mazes', role: 'group', 'aria-label': 'Maze' },
+      h('button', { type: 'button', 'aria-label': 'Maze before', disabled: no <= 1, onclick: () => this.pickMaze(no - 1) }, '‹'),
+      h('span', {}, h('b', {}, `Maze ${no} of ${MAZES}`), h('small', {}, `${mazeSize(no).toLocaleString('en-US')} m${best === undefined ? '' : ` · best ${clock(best)}`}`)),
+      h('button', { type: 'button', 'aria-label': 'Next maze', disabled: no >= MAZES, onclick: () => this.pickMaze(no + 1) }, '›'),
+      this.button('Random', () => this.pickMaze(1 + ((no - 1 + 1 + Math.floor(Math.random() * (MAZES - 1))) % MAZES))));
+  }
+
   /** Map of the next single-player match. */
   private maps(): HTMLElement {
-    return this.pickMap(settings.map, skyFor(settings.map), (map, sky) => {
+    return this.pickMap(mapNow(), skyFor(mapNow()), (map, sky) => {
       choose(map, sky);
       this.act.map();
       this.draw(true);

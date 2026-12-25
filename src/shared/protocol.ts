@@ -10,7 +10,7 @@ import type { Sky } from './sky.ts';
 import type { Body } from './tank.ts';
 import type { Run } from './tram.ts';
 
-export const PROTOCOL = 9;
+export const PROTOCOL = 10;
 const MSG_INPUT = 1;
 const MSG_STATE = 2;
 

@@ -10,6 +10,7 @@ import {
 } from './config.ts';
 import { Cause, type GameEvent, Met, type SeatInfo, type SmokeInfo, type WreckInfo } from './events.ts';
 import { clamp, hashInt, Rng } from './math.ts';
+import { EXIT } from './maze.ts';
 import type { Plan } from './layout.ts';
 import type { Sky } from './sky.ts';
 import { Nav } from './nav.ts';
@@ -1021,7 +1022,10 @@ export class Match {
   }
 
   private judge(): void {
-    if (this.over || this.limit === Infinity) return;
+    if (this.over) return;
+    const { exit } = this.world;
+    if (exit && this.tanks.some((t) => t.seat?.human && t.team === Team.A && Math.hypot(t.body.x - exit.x, t.body.z - exit.z) < EXIT)) return this.finish(Team.A, 'You found the way out');
+    if (this.limit === Infinity) return;
     if (this.mode === Mode.Coop) {
       if (this.time >= this.limit) this.finish(Team.Machines, 'Time ran out');
     } else if (this.sudden) {

@@ -3,6 +3,7 @@
 
 import { MapId } from '../shared/config.ts';
 import { lookOf } from '../shared/lots.ts';
+import { isMaze, type Maze, middle, sight, walls } from '../shared/maze.ts';
 import { isPlace, points } from '../shared/place.ts';
 import { STREAM_LINE } from '../shared/village.ts';
 import { Kind, type Patch, Style, type World } from '../shared/world.ts';
@@ -12,6 +13,9 @@ const STEP = 3;
 const RISE = 1.5;
 
 const INK = '#2a241b';
+/** Parts of a maze where the player has not been, and how far a tank uncovers it, in metres. */
+const VEIL = '#2f2a22';
+const SIGHT = 75;
 const COVER: Record<Patch['cover'], string> = {
   square: '#b9ae97', yard: '#ab9d80', plough: '#a08d6b', stubble: '#b3a26f', orchard: '#93a072', wood: '#74895a', grave: '#a3a78c', runway: '#cfc8b6', pad: '#c2b9a4', oil: '#3b332b', salt: '#d9d2bf',
 };
@@ -38,11 +42,20 @@ export class Chart {
   readonly scale: number;
   /** Half the side of what is drawn, in metres. */
   readonly half: number;
+  /** The whole map of a maze while the player sees only what was explored. */
+  private whole: HTMLCanvasElement | null = null;
+  private readonly maze: Maze | null;
+  private readonly lookedFrom = { x: Infinity, z: Infinity };
+  /** Counts the changes, so that every picture made from this drawing knows whether it is still right. */
+  edition = 0;
+  /** Cells of a maze whose middle was seen. */
+  private readonly been = new Set<number>();
   /** State of each building as it is drawn. */
   private readonly drawn: Uint8Array;
 
   constructor(w: World) {
     this.w = w;
+    this.maze = isMaze(w.plan) ? w.plan.maze : null;
     this.drawn = new Uint8Array(w.buildings.length);
     this.half = w.half + 8;
     const scale = Math.min(3.2, 2000 / (this.half * 2));
@@ -60,18 +73,55 @@ export class Chart {
     this.houses();
   }
 
-  /** Redraws the buildings that have fallen since the last call. True when there were any. */
-  update(): boolean {
+  /** Redraws the buildings that have fallen since the last call. */
+  update(): void {
     const now = this.w.buildingState;
-    let fell = false;
     for (let i = 0; i < this.drawn.length; i++) {
       if (this.drawn[i] === now[i]) continue;
       this.drawn[i] = now[i]!;
       if (now[i]! < 3) continue;
       this.ruin(i);
-      fell = true;
+      this.edition++;
     }
-    return fell;
+  }
+
+  /** Covers a maze until the player has been there. */
+  veil(): void {
+    if (!this.maze || this.whole) return;
+    const { canvas, c } = this;
+    this.whole = document.createElement('canvas');
+    this.whole.width = this.whole.height = canvas.width;
+    this.whole.getContext('2d')!.drawImage(canvas, 0, 0);
+    c.fillStyle = VEIL;
+    c.fillRect(-this.half, -this.half, this.half * 2, this.half * 2);
+    this.edition++;
+  }
+
+  /** Uncovers what a tank at this place sees. Walls hide what is behind them. */
+  explore(x: number, z: number): void {
+    const { maze, whole, c, half, lookedFrom: last } = this;
+    if (!maze || !whole || Math.hypot(x - last.x, z - last.z) < 2.5) return;
+    Object.assign(last, { x, z });
+    c.save();
+    c.beginPath();
+    for (const [px, pz] of sight(maze, x, z, SIGHT)) c.lineTo(px, pz);
+    c.closePath();
+    c.clip();
+    c.drawImage(whole, -half, -half, half * 2, half * 2);
+    c.restore();
+    this.edition++;
+    for (let i = 0; i < maze.n * maze.n; i++) if (!this.been.has(i)) {
+      const [cx, cz] = middle(maze, i);
+      if (Math.hypot(cx - x, cz - z) < SIGHT && c.isPointInPath((cx + half) * this.scale, (cz + half) * this.scale)) this.been.add(i);
+    }
+  }
+
+  /** Whether the player may know what is at a place. */
+  known(x: number, z: number): boolean {
+    const { maze, whole } = this;
+    if (!maze || !whole) return true;
+    const at = (v: number): number => Math.max(0, Math.min(maze.n - 1, Math.floor((v + maze.size / 2) / maze.cell)));
+    return this.been.has(at(z) * maze.n + at(x));
   }
 
   private line(points: Line, color: string, width: number, dash: number[] = []): void {
@@ -248,7 +298,12 @@ export class Chart {
   }
 
   private houses(): void {
-    const { c, w } = this;
+    const { c, w, maze } = this;
+    if (maze) {
+      c.fillStyle = '#3f342b';
+      for (const s of walls(maze)) c.fillRect(s.x - s.hx - 0.7, s.z - s.hz - 0.7, s.hx * 2 + 1.4, s.hz * 2 + 1.4);
+      return;
+    }
     if (isPlace(w.plan)) return this.blocks();
     for (const b of w.buildings) turned(c, { ...b, x: b.x + 1.2, z: b.z + 1.2 }, () => {
       c.fillStyle = 'rgba(30,24,16,.4)';
