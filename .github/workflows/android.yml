@@ -50,13 +50,6 @@ jobs:
       fail-fast: false
       matrix:
         api: [34, 36]
-        gpu: [swiftshader_indirect]
-        script: [check]
-        include:
-          - { api: 34, gpu: swiftshader_indirect, script: look }
-          - { api: 34, gpu: swangle_indirect, script: look }
-          - { api: 34, gpu: lavapipe, script: look }
-          - { api: 36, gpu: swangle_indirect, script: look }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -77,7 +70,8 @@ jobs:
           yes | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
           echo no | "$tools/avdmanager" create avd --name phone --device pixel_7 --package "$image"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu ${{ matrix.gpu }} -memory 4096 -cores 4 > shots/emulator.log 2>&1 &
+          # With swiftshader_indirect the game's picture stays black, in Chrome as well.
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swangle_indirect -memory 4096 -cores 4 > shots/emulator.log 2>&1 &
           phone=$!
           for i in $(seq 100); do
             [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2> /dev/null)" = 1 ] && exit 0
@@ -89,8 +83,8 @@ jobs:
       - name: Play on it
         shell: bash
         run: |
-          node android/${{ matrix.script }}.mjs debug/app-debug.apk shots 2>&1 | tee shots/check.txt
+          node android/check.mjs debug/app-debug.apk shots 2>&1 | tee shots/check.txt
       - if: always()
         run: |
-          (cd shots && zip -qr ../try-${{ matrix.api }}-${{ matrix.gpu }}-${{ matrix.script }}.zip .)
-          gh release upload android-build try-${{ matrix.api }}-${{ matrix.gpu }}-${{ matrix.script }}.zip --clobber
+          (cd shots && zip -qr ../try-${{ matrix.api }}.zip .)
+          gh release upload android-build try-${{ matrix.api }}.zip --clobber

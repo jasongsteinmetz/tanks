@@ -154,7 +154,7 @@ try {
     sh('input keyevent KEYCODE_BACK');
     await until(page, showing('none'), 'and Back goes on', 15);
     sh('input keyevent KEYCODE_HOME');
-    await sleep(3000);
+    await until(page, 'document.hidden', 'Home leaves the app', 20);
     shot('4-home');
     sh(`am start -W -n ${APP}/.GameActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER`);
     await until(page, showing('pause'), 'leaving the app pauses the match, and coming back finds it there', 20);

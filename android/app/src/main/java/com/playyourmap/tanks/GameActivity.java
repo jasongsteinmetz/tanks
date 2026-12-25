@@ -132,6 +132,7 @@ public final class GameActivity extends Activity {
             return;
         }
         web.evaluateJavascript("!!window.tanksBack?.()", (done) -> {
+            Log.i(TAG, "Back, used by the page: " + done);
             if ("true".equals(done)) return;
             long now = SystemClock.uptimeMillis();
             if (now - backAt < TWICE_MS) finish();
