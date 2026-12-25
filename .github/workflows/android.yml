@@ -42,10 +42,6 @@ jobs:
       fail-fast: false
       matrix:
         api: [34, 36]
-        script: [check]
-        include:
-          - { api: 36, script: look }
-          - { api: 34, script: look }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -79,11 +75,11 @@ jobs:
       - name: Play on it
         shell: bash
         run: |
-          node android/${{ matrix.script }}.mjs debug/app-debug.apk shots 2>&1 | tee shots/check.txt
+          node android/check.mjs debug/app-debug.apk shots 2>&1 | tee shots/check.txt
       - if: failure()
         run: grep -E "Tanks +:|AndroidRuntime|am_crash|am_anr|Process com.playyourmap|has died" shots/log*.txt | tail -60
       - if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: phone-${{ matrix.api }}-${{ matrix.script }}
+          name: phone-${{ matrix.api }}
           path: shots

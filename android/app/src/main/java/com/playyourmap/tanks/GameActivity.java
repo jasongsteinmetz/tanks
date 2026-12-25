@@ -54,7 +54,6 @@ public final class GameActivity extends Activity {
         frame.setOnApplyWindowInsetsListener((v, insets) -> {
             // The page ends where the keyboard begins, so that the name being typed can be seen.
             v.setPadding(0, 0, 0, keyboard(insets));
-            Log.i(TAG, "Keyboard " + keyboard(insets) + " of " + v.getHeight());
             return insets;
         });
         setContentView(frame);

@@ -111,6 +111,8 @@ sh('settings put secure immersive_mode_confirmations confirmed');
 sh('settings put global hide_error_dialogs 1');
 sh('wm size 540x1200');
 sh('wm density 210');
+// A phone that has just started takes a while to get online.
+for (let i = 0; i < 60 && !sh('dumpsys connectivity').includes('VALIDATED'); i++) await sleep(1000);
 try {
   for (const online of [true, false]) {
     console.log(online ? '\nWith the internet' : '\nWithout the internet');
@@ -136,7 +138,8 @@ try {
     if (online) {
       await press(page, 'Join a lobby', showing('name'), 'Join a lobby asks for a name', 30);
       await until(page, `innerHeight < 380 && ((r) => r.top >= 0 && r.bottom <= innerHeight)(document.querySelector('.menu input').getBoundingClientRect())`, 'the name can be seen above the keyboard', 20);
-      await sleep(1500);
+      // The picture follows later than the page on a slow emulator.
+      await sleep(5000);
       shot('1-name');
       // The first press puts the keyboard away.
       sh('input keyevent KEYCODE_BACK');
