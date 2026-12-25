@@ -37,7 +37,7 @@ const RUBBER = 0x131314;
 const CLOSE = 85;
 
 /** Things that lose wheels and sheet metal. */
-const VEHICLES = new Set<number>([Kind.Car, Kind.Van, Kind.Humvee, Kind.Bus, Kind.Tanker]);
+const VEHICLES = new Set<number>([Kind.Car, Kind.Van, Kind.Humvee, Kind.Bus, Kind.Tanker, Kind.Tram]);
 
 /** A shell in flight, as it is drawn. */
 export interface FlyingShell {
@@ -425,8 +425,8 @@ export class Effects {
       for (let i = this.count(40, d); i > 0; i--) p.add({ x: x + spread(wide), y: y + rand(-1, 1.8), z: z + spread(wide), vx: dx * rand(1, 8) + spread(2), vy: rand(0, 3), vz: dz * rand(1, 8) + spread(2), fall: 10, drag: 0.7, life: rand(0.5, 1.4), size: 0.012, grow: 0.012, look: Look.Spark, color: [0.5, 0.62, 0.75], floor: ground });
     } else {
       if (VEHICLES.has(kind)) {
-        this.parts('wheel', kind === Kind.Bus || kind === Kind.Tanker ? 3 : 2, x, y - 0.3, z, wide * 0.7, dx, dz, Math.min(speed, 10), 3.5);
-        this.parts('sheet', 7, x, y, z, wide * 0.7, dx, dz, Math.min(speed, 10), 4);
+        this.parts('wheel', kind === Kind.Tram ? 5 : kind === Kind.Bus || kind === Kind.Tanker ? 3 : 2, x, y - 0.3, z, wide * 0.7, dx, dz, Math.min(speed, 10), 3.5);
+        this.parts('sheet', kind === Kind.Tram ? 18 : 7, x, y, z, wide * 0.7, dx, dz, Math.min(speed, 10), 4);
       } else if (kind === Kind.Metal) this.parts('sheet', 5, x, y, z, wide, dx, dz, Math.min(speed, 9), 2.5);
       for (let i = this.count(18, d); i > 0; i--) p.add({ x: x + spread(0.6), y: y + rand(-0.4, 0.6), z: z + spread(0.6), vx: dx * rand(1, 8) + spread(4), vy: rand(1, 6), vz: dz * rand(1, 8) + spread(4), fall: 11, drag: 0.9, life: rand(0.3, 1), size: 0.018, grow: 0.02, look: Look.Spark, color: HOT, floor: ground });
       for (let i = 0; i < 4; i++) p.add({ x: x + spread(0.8), y, z: z + spread(0.8), vx: spread(2), vy: rand(0.5, 2), vz: spread(2), drag: 2, life: rand(0.8, 1.8), size: 0.4, grow: 1.6, look: Look.Dust, color: DUST, alpha: 0.32, floor: ground - 0.3 });

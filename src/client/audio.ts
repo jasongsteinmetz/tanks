@@ -330,12 +330,24 @@ export class Sound {
     const name = kind === Kind.Glass || kind === Kind.Shelter ? 'glass'
       : kind === Kind.Brick || kind === Kind.Column || kind === Kind.Barrier ? 'brick'
       : kind === Kind.Tree || kind === Kind.Fence ? 'wood'
-      : kind === Kind.Car || kind === Kind.Van || kind === Kind.Humvee || kind === Kind.Bus ? 'car' : 'metal';
+      : kind === Kind.Car || kind === Kind.Van || kind === Kind.Humvee || kind === Kind.Bus || kind === Kind.Tram ? 'car' : 'metal';
     this.play(name, x, y, z, 0.9);
     if ((kind === Kind.Car || kind === Kind.Van) && !desert && Math.random() < 0.3 && this.alarms.length < 3 && this.ctx) {
       const loop = this.startLoop('alarm', this.world, [x, y, z]);
       if (loop) this.alarms.push({ loop, until: this.ctx.currentTime + 5 + Math.random() * 5 });
     }
+  }
+
+  /** Wheels of a streetcar on its rails. */
+  tram(i: number, x: number, y: number, z: number, v: number): void {
+    if (!this.ctx) return;
+    const d = Math.hypot(x - this.x, y - this.y, z - this.z);
+    this.hold(`tram${i}`, 'clatter', this.world, v > 0.1 && d < 160 ? (0.25 + v * 0.07) / (1 + (d / 18) ** 1.35) : 0, 0.35 + v * 0.05, 1500, [x, y, z]);
+  }
+
+  /** The foot gong of a streetcar. */
+  gong(x: number, y: number, z: number, strokes: number): void {
+    for (let i = 0; i < strokes; i++) this.play('bell', x, y, z, 0.7, 4.2, i * 0.28);
   }
 
   /** Things of the village are made of wood, straw and sand. Returns false for all others. */

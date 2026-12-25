@@ -15,6 +15,7 @@ import type { Sky } from './sky.ts';
 import { Nav } from './nav.ts';
 import { luckOf, scatter, spreadOf } from './aim.ts';
 import { applyRecoil, type Body, gunRay, type GunRay, newBody, type Obstacle, stepTank, type TankInput } from './tank.ts';
+import { type Block, follow, Motormen } from './tram.ts';
 import { Kind, RULES, type Solid, World } from './world.ts';
 
 export interface InputFrame extends TankInput {
@@ -138,6 +139,8 @@ export class Match {
   events: GameEvent[] = [];
   /** Damage still needed to break each solid. */
   private readonly hp: Float32Array;
+  /** Drives the streetcars, where there are any. */
+  readonly motormen: Motormen | null;
   private readonly panelsLeft = new Map<number, number>();
   private readonly timers: { at: number; run: () => void }[] = [];
   private nextId = 1;
@@ -150,6 +153,7 @@ export class Match {
     this.limit = opt.mode === Mode.Solo ? Infinity : (opt.seconds ?? MATCH_SECONDS);
     this.level = opt.mode === Mode.Solo ? LEVELS[opt.level ?? Level.Normal]! : ONLINE;
     this.world = new World(this.seed, opt.map, opt.sky);
+    this.motormen = this.world.line && new Motormen(this.world.line);
     this.nav = new Nav(this.world);
     this.rng = new Rng(hashInt(this.seed, 501));
     this.hp = Float32Array.from(this.world.solids, (s) => RULES[s.kind]!.hp);
@@ -409,6 +413,7 @@ export class Match {
       this.timers.splice(i, 1);
       t.run();
     }
+    this.runTrams();
     for (const seat of this.seats) this.stepSeat(seat);
     for (const t of [...this.tanks]) {
       if (t.dead) continue;
@@ -427,6 +432,24 @@ export class Match {
       this.seatsDirty = false;
       this.emit({ k: 'seats', seats: this.seatInfo() });
     }
+  }
+
+  /** Moves the streetcars. They ring and brake for whatever stands on the tracks. */
+  private runTrams(): void {
+    const { motormen, world } = this;
+    if (!motormen) return;
+    let blocks: Block[] | null = null;
+    world.trams.forEach((s, i) => {
+      if (world.state[s.id]) return;
+      blocks ??= [
+        ...this.tanks.map((t) => ({ x: t.body.x, z: t.body.z, r: SPECS[t.body.cls]!.hz * 0.8 })),
+        ...this.wrecks.map((w) => ({ x: w.x, z: w.z, r: SPECS[w.cls]!.hz * 0.8 })),
+      ];
+      const others = world.trams.flatMap((o) => (o === s ? [] : [-5, 0, 5].map((k) => ({ x: o.x + o.sin * k, z: o.z + o.cos * k, r: 0.4 }))));
+      const run = motormen.step(i, this.tick, [...blocks, ...others]);
+      if (run) this.emit({ k: 'tram', n: i, run });
+      world.moveTram(i, follow(motormen.runs[i]!, this.tick).u);
+    });
   }
 
   private stepSeat(seat: Seat): void {
@@ -860,6 +883,7 @@ export class Match {
 
   private breakSolid(s: Solid, dx: number, dz: number, speed: number, cause: Cause, by: Tank | null): void {
     if (this.world.state[s.id]) return;
+    if (s.kind === Kind.Tram) this.emit({ k: 'tram', n: s.variant, run: this.motormen!.wreck(s.variant, this.tick) });
     this.world.state[s.id] = 1;
     this.emit({ k: 'break', id: s.id, dx, dz, speed, cause });
     if (s.kind === Kind.Tanker || s.kind === Kind.Pump) {

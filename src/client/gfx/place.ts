@@ -3,7 +3,7 @@
 
 import * as THREE from 'three/webgpu';
 import { hashInt, Rng } from '../../shared/math.ts';
-import { CityTree, isPlace, type Land, type P, type PlaceData, points, QUAY } from '../../shared/place.ts';
+import { CityTree, isPlace, type Land, type P, type PlaceData, points, POST, QUAY } from '../../shared/place.ts';
 import { LANDMARKS } from '../../shared/landmarks.ts';
 import { Kind, type Solid, type World } from '../../shared/world.ts';
 import { sheetOf, startArt, type TemplateArt } from '../templates/art.ts';
@@ -21,6 +21,7 @@ import { type Broken, Panes } from './panes.ts';
 import { Move, type PieceBins } from './pieces.ts';
 import { along, PlaceGround } from './placeground.ts';
 import { blastWall, boom, OAK, oak, PALM, palm, railing } from './subtropic.ts';
+import { rails, wirePost } from './streetcar.ts';
 import type { Surfaces } from './textures.ts';
 
 /** Pictures of the last place, kept for a moment in case the same one is built again. */
@@ -104,6 +105,7 @@ export class Place extends City {
     this.show(loose.build(templateMaterial(art.facades, art.walls, noise, this.walls, this.state), templateMaterial(art.roofs, art.walls, noise, null, this.state)), 700);
     this.shore(still, land);
     this.bridges(still, land);
+    this.group.add(rails(world, s));
   }
 
   /** Paved strip and wall along the water. */
@@ -186,6 +188,14 @@ export class Place extends City {
       pieces.place(this.template(`railing${s.hz.toFixed(1)}`, () => railing(s.hz, 1.05)), matrixOf(s, land.under(s.x, s.z), m), s.id, 0, rnd);
       return true;
     }
+    if (s.kind === Kind.Lamp && s.hx === POST && land.tram) {
+      // The arm reaches over both tracks where they lie side by side.
+      const off = [land.tram.there, land.tram.back].map((r) => Math.min(...r.points.map((p) => Math.hypot(p[0] - s.x, p[1] - s.z)))).filter((d) => d < 8);
+      const arm = Math.round((Math.max(2.4, ...off) + 0.15) * 4) / 4;
+      state.define(s.id, ground, Move.Topple);
+      pieces.place(this.template(`post${arm}`, () => ({ geometry: wirePost(arm), loose: false })), matrixOf(s, ground, m), s.id, 0, rnd);
+      return true;
+    }
     if (s.kind !== Kind.Edge) return false;
     // Blast walls close the streets, and floats the river.
     const across = s.hx > s.hz;
@@ -194,6 +204,8 @@ export class Place extends City {
       const at = (i + 0.5) * 3 - n * 1.5;
       const in1 = world.half + 0.5;
       const [x, z] = across ? [s.x + at, Math.sign(s.z) * in1] : [Math.sign(s.x) * in1, s.z + at];
+      // The tracks go through between the blast walls.
+      if (land.tram && land.tram.gap(x, z) < 3) continue;
       const wet = land.afloat(x, z);
       m.makeRotationY(across ? 0 : Math.PI / 2).setPosition(x, wet ? land.water : land.heightAt(x, z), z);
       pieces.place(wet ? this.template('boom', boom) : this.template(`blast${(s.id + i) % 4}`, () => blastWall((s.id + i) % 4)), m, this.rubbleEntry, 0, rnd);

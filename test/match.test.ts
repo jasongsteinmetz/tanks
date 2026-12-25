@@ -220,7 +220,7 @@ for (const { id: map, name } of MAPS) test(`computer drivers fight whole matches
 });
 
 test('wider maps get larger teams and more machines, and nobody starts inside another tank', () => {
-  assert.deepEqual([292, 403, 570, 806, 3000].map(teamSize), [4, 4, 6, 8, 8]);
+  assert.deepEqual([292, 403, 570, 700, 806, 3000].map(teamSize), [4, 4, 6, 7, 8, 8]);
   const start = (id: MapId): Match => {
     const m = new Match({ seed: 5, map: id, mode: Mode.Versus });
     fillTeams(m, teamSize(m.world.half), ((n) => () => n++)(1));
@@ -228,7 +228,7 @@ test('wider maps get larger teams and more machines, and nobody starts inside an
   };
   const [small, wide] = [start(MapId.Rothenburg), start(MapId.Tampa)];
   const machines = (m: Match): Tank[] => m.tanks.filter((t) => t.team === Team.Machines);
-  assert.equal(wide.seats.length, 12);
+  assert.equal(wide.seats.length, 14);
   assert.ok(machines(wide).length > machines(small).length + 5);
   assert.ok(machines(wide).some((t) => Math.max(Math.abs(t.body.x), Math.abs(t.body.z)) > 420), 'machines also stand near the edge');
   const seated = wide.tanks.filter((t) => t.seat);

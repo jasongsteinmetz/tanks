@@ -4,6 +4,7 @@ import type { MapId } from './config.ts';
 import { Rng } from './math.ts';
 import type { Sky, Weather } from './sky.ts';
 import { Kind, type Solid, type Spot } from './things.ts';
+import type { TramLine } from './tram.ts';
 import type { World } from './world.ts';
 
 /** Good places to look from, for the menu and for prepared scenes. */
@@ -60,6 +61,8 @@ export interface Plan {
   wet(x: number, y: number, z: number): boolean;
   /** True under something other than a building that keeps the rain off. */
   covered(x: number, y: number, z: number): boolean;
+  /** The line on which streetcars run, if there is one. */
+  tram?(): TramLine | null;
   /** Puts everything into an empty world. */
   build(w: World): void;
 }

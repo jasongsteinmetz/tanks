@@ -9,6 +9,7 @@ import { clamp, hashInt, lerp, smoothstep } from './math.ts';
 import type { Model } from './shapes.ts';
 import { climate, Time, Weather } from './sky.ts';
 import { type Building, Kind, type Path, type Solid, type Spot, Style } from './things.ts';
+import { type TramData, TramLine } from './tram.ts';
 import type { World } from './world.ts';
 
 export type P = readonly [number, number];
@@ -108,6 +109,8 @@ export interface PlaceData {
   plazas: readonly Flat[];
   crossings: readonly Flat[];
   tracks: readonly Flat[];
+  /** The line on which streetcars run. */
+  tram?: TramData;
   /** Traffic lights: place in decimetres and angle. */
   signals: readonly Flat[];
   trees: Flat;
@@ -122,6 +125,8 @@ export interface PlaceData {
   views: Views;
 }
 
+/** Half the width of the posts that carry the wire of the streetcars, which tells them from street lamps. */
+export const POST = 0.15;
 /** Looks of trees in a city. */
 export const CityTree = { Oak: 0, Palm: 1 } as const;
 /** Half the width of the paved strip that lies along the water. */
@@ -166,6 +171,7 @@ export class Land {
   readonly reach: number;
   readonly water: number;
   readonly lines: readonly Path[];
+  readonly tram: TramLine | null;
   private readonly side: number;
   private readonly height: Float32Array;
   private readonly flags: Uint8Array;
@@ -180,6 +186,7 @@ export class Land {
     this.height = new Float32Array(this.side * this.side);
     this.flags = new Uint8Array(this.side * this.side);
     this.lines = data.streets.map((s) => ({ surface: 'asphalt' as const, half: s.half / 10, points: points(s.at) }));
+    this.tram = data.tram ? new TramLine(data.tram) : null;
     this.shape();
     this.below = new Float32Array(this.height);
     this.span();
@@ -305,10 +312,16 @@ class PlaceLayout extends LotLayout {
     this.land = land;
   }
 
+  /** Nothing is put on the tracks of the streetcars. */
+  protected override free(x: number, z: number, r: number): boolean {
+    return super.free(x, z, r) && !(this.land.tram && this.land.tram.gap(x, z) < r + 1.5);
+  }
+
   run(): void {
     const { w, land } = this;
     const { half } = w;
-    for (const l of land.lines) {
+    const rails = [...land.data.tracks.map(points), ...(land.tram ? [land.tram.there.points, land.tram.back.points] : [])].map((l): Path => ({ surface: 'rail', half: 1.35, points: l }));
+    for (const l of [...land.lines, ...rails]) {
       // Only what lies on the map counts for the match.
       let open: P[] = [];
       const close = (): void => {
@@ -330,6 +343,7 @@ class PlaceLayout extends LotLayout {
       const p = [x! / 10, z! / 10] as const;
       if (this.inside(...p, 6) && this.free(...p, 0.5)) this.add(Kind.Signal, ...p, 0.14, 0.14, 5.5, { yaw: yaw! / 1024 });
     }
+    this.wires();
     this.streets();
     this.parking();
     this.stores();
@@ -456,6 +470,28 @@ class PlaceLayout extends LotLayout {
     });
   }
 
+  /** Posts that carry the wire over the streetcar tracks. */
+  private wires(): void {
+    const { land } = this;
+    if (!land.tram) return;
+    const { points: line } = land.tram.there;
+    let last = -Infinity;
+    for (let i = 2; i < line.length - 2; i++) {
+      if (i - last < 9) continue;
+      const [ax, az] = line[i - 1]!;
+      const [bx, bz] = line[i + 1]!;
+      const len = Math.sqrt((bx - ax) ** 2 + (bz - az) ** 2) || 1;
+      for (const off of [2.7, -2.7, 3.3, -3.3]) {
+        const x = line[i]![0] + ((bz - az) / len) * off;
+        const z = line[i]![1] - ((bx - ax) / len) * off;
+        if (!this.inside(x, z, 2) || land.onStreet(x, z) || land.afloat(x, z) || !this.free(x, z, 0.4)) continue;
+        this.loose(Kind.Lamp, x, z, POST, POST, 6.6, heading(-(bz - az) * off, (bx - ax) * off));
+        last = i;
+        break;
+      }
+    }
+  }
+
   /** Cars left in the car parks. */
   private parking(): void {
     const r = this.rng;
@@ -541,6 +577,7 @@ export function placePlan(id: MapId, data: PlaceData): PlacePlan {
     rough: (x, z) => (land().onStreet(x, z) ? 0 : 1),
     wet: (x, y, z) => y < water + 0.4 && land().afloat(x, z),
     covered: () => false,
+    tram: () => land().tram,
     build: (w) => new PlaceLayout(w, hashInt(w.seed, 813), land()).run(),
   };
 }

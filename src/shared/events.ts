@@ -2,6 +2,7 @@
 
 import type { Outcome } from './ballistics.ts';
 import type { Shell, TankClass, Team } from './config.ts';
+import type { Run } from './tram.ts';
 
 export const Cause = { Crush: 0, Shell: 1, Blast: 2, Mg: 3, Collapse: 4 } as const;
 export type Cause = (typeof Cause)[keyof typeof Cause];
@@ -60,6 +61,7 @@ export type GameEvent =
   | { k: 'hit'; target: number; by: number; outcome: Outcome; damage: number; parts: number; x: number; y: number; z: number; fx: number; fz: number }
   | { k: 'break'; id: number; dx: number; dz: number; speed: number; cause: Cause }
   | { k: 'building'; id: number; state: number }
+  | { k: 'tram'; n: number; run: Run }
   | { k: 'boom'; x: number; y: number; z: number; size: number }
   | { k: 'smoke'; cloud: SmokeInfo }
   | { k: 'air'; seat: number; team: Team; x: number; z: number; dx: number; dz: number }

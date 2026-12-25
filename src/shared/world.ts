@@ -7,6 +7,7 @@ import type { Plan } from './layout.ts';
 import { MAPS } from './maps.ts';
 import { clamp, noise2, smoothstep } from './math.ts';
 import { type Sky, skyOf } from './sky.ts';
+import { firstRuns, placeTram, TRAM, type TramLine } from './tram.ts';
 import { type Building, type Deck, type FirePoint, type Hole, Kind, type Mound, type Patch, type Path, type Solid, type Spot, type SupplySpot } from './things.ts';
 
 export * from './things.ts';
@@ -14,7 +15,7 @@ export * from './things.ts';
 const CELL = 8;
 
 /** Vehicles that stay lying in the way as flat metal. */
-const FLATTENS = new Set<number>([Kind.Car, Kind.Van, Kind.Humvee, Kind.Bus, Kind.Tanker]);
+const FLATTENS = new Set<number>([Kind.Car, Kind.Van, Kind.Humvee, Kind.Bus, Kind.Tanker, Kind.Tram]);
 
 export interface RayHit {
   t: number;
@@ -46,6 +47,10 @@ export class World {
   /** 0 standing, 1 and 2 damaged, 3 collapsed. */
   buildingState = new Uint8Array(0);
 
+  /** Streetcars, which are solids that move, and their line. */
+  readonly trams: Solid[] = [];
+  readonly line: TramLine | null;
+
   /** Half the side of the map. */
   readonly half: number;
   private readonly across: number;
@@ -64,6 +69,13 @@ export class World {
     this.across = Math.ceil((this.half * 2 + 40) / CELL);
     this.origin = -(this.across * CELL) / 2;
     this.plan.build(this);
+    this.line = this.plan.tram?.() ?? null;
+    if (this.line) for (const r of firstRuns(this.line)) {
+      const s: Solid = { id: this.solids.length, kind: Kind.Tram, x: 0, z: 0, hx: TRAM.hx, hz: TRAM.hz, yaw: 0, sin: 0, cos: 1, y0: -60, y1: -59, building: -1, variant: this.trams.length };
+      this.solids.push(s);
+      this.trams.push(s);
+      this.moveTram(this.trams.length - 1, r.u);
+    }
     this.state = new Uint8Array(this.solids.length);
     this.buildingState = new Uint8Array(this.buildings.length);
     this.seen = new Int32Array(this.solids.length);
@@ -80,11 +92,16 @@ export class World {
       for (let j = this.cellOf(z - ez); j <= j1; j++) for (let i = i0; i <= i1; i++) into[j * this.across + i]!.push(id);
     };
     for (const s of this.solids) {
+      if (s.kind === Kind.Tram) continue;
       const ex = Math.abs(s.cos) * s.hx + Math.abs(s.sin) * s.hz;
       const ez = Math.abs(s.sin) * s.hx + Math.abs(s.cos) * s.hz;
       put(this.cells, s.id, s.x, s.z, ex, ez);
     }
     this.mounds.forEach((m, i) => put(this.moundCells, i, m.x, m.z, Math.abs(m.cos) * m.hx + Math.abs(m.sin) * m.hz, Math.abs(m.sin) * m.hx + Math.abs(m.cos) * m.hz));
+  }
+
+  moveTram(i: number, u: number): void {
+    placeTram(this.trams[i]!, this.line!, u, (x, z) => this.plan.height(x, z));
   }
 
   private cellOf(v: number): number {
@@ -110,6 +127,7 @@ export class World {
         }
       }
     }
+    for (const s of this.trams) if (!this.state[s.id] && Math.abs(s.x - x) < r + TRAM.hz && Math.abs(s.z - z) < r + TRAM.hz) fn(s);
   }
 
   /** Everything whose cell touches the square around a point, standing or broken. */
@@ -154,15 +172,15 @@ export class World {
   tread(x: number, z: number, y: number): number {
     const best = this.ground(x, z, y);
     let top = best;
-    for (const id of this.cells[this.cellOf(z) * this.across + this.cellOf(x)]!) {
-      if (!this.state[id]) continue;
-      const s = this.solids[id]!;
-      if (!FLATTENS.has(s.kind) || s.y0 > y + 1.3 || s.y0 < y - 3) continue;
+    const climb = (s: Solid): void => {
+      if (!FLATTENS.has(s.kind) || s.y0 > y + 1.3 || s.y0 < y - 3) return;
       const dx = x - s.x;
       const dz = z - s.z;
       const t = Math.min(s.hx - Math.abs(dx * s.cos - dz * s.sin), s.hz - Math.abs(dx * s.sin + dz * s.cos)) / 0.6;
       if (t > 0) top = Math.max(top, best + Math.min(0.38, (s.y1 - s.y0) * 0.26) * smoothstep(0, 1, t));
-    }
+    };
+    for (const id of this.cells[this.cellOf(z) * this.across + this.cellOf(x)]!) if (this.state[id]) climb(this.solids[id]!);
+    for (const s of this.trams) if (this.state[s.id]) climb(s);
     return top;
   }
 
@@ -201,6 +219,13 @@ export class World {
         j += sj;
       }
       if (i < 0 || j < 0 || i >= this.across || j >= this.across) break;
+    }
+    for (const s of this.trams) {
+      if (this.state[s.id] || skip?.(s)) continue;
+      const h = rayBox(s, ox, oy, oz, dx, dy, dz, best);
+      if (!h) continue;
+      best = h.t;
+      hit = { ...h, id: s.id };
     }
     return hit;
   }

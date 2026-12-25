@@ -95,7 +95,7 @@ export class Session {
     m.world.buildingState.forEach((s, i) => s && buildings.push([i, s]));
     return {
       t: 'start', seed: m.seed, map: m.world.map, sky: m.world.sky, mode: m.mode, tick: m.tick, limit: Number.isFinite(m.limit) ? m.limit : 0, you: seat.id, team: seat.team, broken, buildings,
-      wrecks: m.wrecks, smokes: m.smokes, supplies: m.supplies.map((s) => s.ready), seats: m.seatInfo(), score: m.score, destroyed: m.destroyed, sites: this.sitesDown,
+      wrecks: m.wrecks, smokes: m.smokes, supplies: m.supplies.map((s) => s.ready), seats: m.seatInfo(), score: m.score, destroyed: m.destroyed, sites: this.sitesDown, trams: m.motormen?.runs ?? [],
     };
   }
 

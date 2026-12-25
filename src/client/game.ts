@@ -23,12 +23,13 @@ import type { Link } from './link.ts';
 import { type LocalEvent, NetGame } from './netgame.ts';
 import { Rig, ZOOMS } from './rig.ts';
 import { settings } from './settings.ts';
+import { Streetcars } from './streetcars.ts';
 import type { View } from './view.ts';
 
 type Over = Extract<GameEvent, { k: 'over' }>;
 
-const FLAMMABLE = new Set<number>([Kind.Car, Kind.Van, Kind.Humvee, Kind.Bus, Kind.Cart, Kind.Hay]);
-const BIG = new Set<number>([Kind.Brick, Kind.Bus, Kind.Tanker, Kind.Column, Kind.Metal, Kind.Barrier, Kind.Plank]);
+const FLAMMABLE = new Set<number>([Kind.Car, Kind.Van, Kind.Humvee, Kind.Bus, Kind.Tram, Kind.Cart, Kind.Hay]);
+const BIG = new Set<number>([Kind.Brick, Kind.Bus, Kind.Tram, Kind.Tanker, Kind.Column, Kind.Metal, Kind.Barrier, Kind.Plank]);
 
 /** Steps of 0.09 s in which the path of the next shell is followed, enough for 450 metres. */
 const STEPS = 24;
@@ -86,6 +87,7 @@ export class Game {
   private readonly stood = new THREE.Vector3();
   private readonly spot = new THREE.Vector3();
   private closed = false;
+  private readonly trams: Streetcars | null;
 
   constructor(view: View, sound: Sound, input: Input, link: Link, start: MatchStart, ui: HTMLElement) {
     this.view = view;
@@ -99,6 +101,7 @@ export class Game {
     for (const [id, s] of start.buildings) city.building(id, s, 0.6, 0.8, true);
     for (const w of start.wrecks) this.wrecks.set(w.id, new Wreck(view, world, w, null, true));
     for (const c of start.smokes) if (start.tick - c.born < 14 * TICK_RATE) view.effects.smokeScreen(c);
+    this.trams = world.line && new Streetcars(view, sound, this.net);
     this.hud = new Hud(ui, this);
     this.director = new Director(view, sound, this.rig, world, (x, z) => this.tankNear(x, z));
     this.net.onEvents = (list) => {
@@ -236,12 +239,15 @@ export class Game {
       case 'break': {
         const s = world.solids[e.id]!;
         this.shatter(e.id, e.dx, e.dz, e.speed, e.cause);
-        if (FLAMMABLE.has(s.kind) && (e.cause === Cause.Shell || e.cause === Cause.Blast) && hashInt(e.id, 5) % 3 === 0) {
-          effects.fire(s.x, s.y0 + 0.9, s.z, s.kind === Kind.Bus ? 1.5 : 0.95, env.time.value + 25 + (hashInt(e.id, 9) % 25));
+        if (FLAMMABLE.has(s.kind) && (e.cause === Cause.Shell || e.cause === Cause.Blast) && (s.kind === Kind.Tram || hashInt(e.id, 5) % 3 === 0)) {
+          effects.fire(s.x, s.y0 + 0.9, s.z, s.kind === Kind.Bus || s.kind === Kind.Tram ? 1.5 : 0.95, env.time.value + 25 + (hashInt(e.id, 9) % 25));
           sound.play('ignite', s.x, s.y0 + 1, s.z, 0.8);
         }
         return;
       }
+      case 'tram':
+        this.trams?.ring(e.n, e.run);
+        return;
       case 'building': {
         const b = world.buildings[e.id]!;
         const a = (hashInt(e.id, 3) % 628) / 100;
@@ -623,6 +629,7 @@ export class Game {
     env.tank.value.set(this.drawn.x, this.drawn.y, this.drawn.z);
     this.sound.frame(dt, camera, this, this.own);
     for (let i = this.planes.length - 1; i >= 0; i--) if (!this.planes[i]!.update(dt, net.viewTime)) this.planes.splice(i, 1);
+    this.trams?.update(dt);
     this.measureLag();
     for (let i = this.pings.length - 1; i >= 0; i--) if (this.pings[i]!.until < env.time.value) this.pings.splice(i, 1);
     hud.update(dt);
@@ -802,6 +809,7 @@ export class Game {
     this.actors.clear();
     this.wrecks.clear();
     for (const p of this.planes.splice(0)) p.end();
+    this.trams?.end();
     this.sound.quiet();
     this.hud.close();
     this.director.close();

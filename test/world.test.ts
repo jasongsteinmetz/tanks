@@ -73,7 +73,7 @@ for (const { name, list } of all) {
   test(`${name}: stays small enough for the server`, () => {
     for (const w of list) {
       assert.ok(w.solids.length < 20 * w.half + 200, `${w.solids.length} solids`);
-      for (const s of w.solids) assert.ok(Math.abs(s.x) <= w.half + 6 && Math.abs(s.z) <= w.half + 6);
+      for (const s of w.solids) if (s.kind !== Kind.Tram) assert.ok(Math.abs(s.x) <= w.half + 6 && Math.abs(s.z) <= w.half + 6);
       assert.ok(w.solids.every((s, i) => s.id === i) && w.buildings.every((b, i) => b.id === i));
       // Rays do not look for ground above 18 m.
       for (let x = -w.half; x < w.half; x += 7) for (let z = -w.half; z < w.half; z += 7) assert.ok(w.plan.height(x, z) < 15);
@@ -109,7 +109,7 @@ test('Tampa: Plant Hall stands where OpenStreetMap has it, and its porches stop 
   const plan = MAPS[MapId.Tampa]!;
   assert.ok(isPlace(plan));
   const mark = plan.land().data.marks!.find((m) => m.key === 'plant-hall')!;
-  assert.ok(Math.hypot(mark.at[0]! / 10 + 379, mark.at[1]! / 10 - 249) < 2);
+  assert.ok(Math.hypot(mark.at[0]! / 10 + 479, mark.at[1]! / 10 - 99) < 2);
   const w = new World(1, plan);
   for (const [x, z] of mark.decks) {
     let found = false;

@@ -34,6 +34,7 @@ export const Kind = {
   Hedgehog: 26, // steel beams that stop a tank until they are shot away
   Hay: 27,
   Cart: 28,
+  Tram: 29, // streetcar on its tracks, which moves
 } as const;
 export type Kind = (typeof Kind)[keyof typeof Kind];
 
@@ -76,6 +77,7 @@ export const RULES: readonly KindRule[] = [
   { crush: never, drag: 1, hp: 240 },
   { crush: 1.2, drag: 0.2, hp: 60 },
   { crush: 0.6, drag: 0.08, hp: 25 },
+  { crush: 5, drag: 0.6, hp: 420 },
 ];
 
 /** Upright box that blocks tanks and shells until its state says it is broken. */

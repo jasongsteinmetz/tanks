@@ -9,6 +9,7 @@ import { clamp, lerp, lerpAngle } from '../shared/math.ts';
 import { type Contact, decodeState, encodeInput, type MatchStart, type Packed, roundAim, type StateMessage, type TankView } from '../shared/protocol.ts';
 import { luckOf, scatter, spreadOf } from '../shared/aim.ts';
 import { applyRecoil, type Body, gunRay, type GunRay, newBody, type Obstacle, stepTank, type Hulk } from '../shared/tank.ts';
+import { follow, type Run } from '../shared/tram.ts';
 import { World } from '../shared/world.ts';
 
 interface Sample {
@@ -68,6 +69,10 @@ export class NetGame {
   destroyed: number;
   sitesDown: number[];
   contacts: Contact[] = [];
+  /** How each streetcar moves. */
+  private readonly trams: Run[];
+  /** Metres by which each streetcar is drawn away from its true place, so that news about it does not make it jump. */
+  private readonly tramSlip: number[] = [];
   focus = -1;
   respawn = 0;
   sudden = false;
@@ -111,6 +116,9 @@ export class NetGame {
     this.destroyed = start.destroyed;
     this.sitesDown = [...start.sites];
     this.latest = start.tick;
+    this.trams = [...start.trams];
+    // Broken ones too: they lie where they were hit.
+    this.trams.forEach((r, i) => this.world.moveTram(i, follow(r, start.tick).u));
   }
 
   get seat(): SeatInfo | undefined {
@@ -199,6 +207,14 @@ export class NetGame {
           if (at) lay(e, at);
           break;
         }
+        case 'tram': {
+          const at = this.time / DT;
+          const slip = follow(this.trams[e.n]!, at).u + (this.tramSlip[e.n] ?? 0) - follow(e.run, at).u;
+          this.tramSlip[e.n] = Math.abs(slip) < 4 ? slip : 0;
+          this.trams[e.n] = e.run;
+          this.world.moveTram(e.n, follow(e.run, at).u);
+          break;
+        }
         case 'smoke':
           this.smokes.push(e.cloud);
           break;
@@ -228,6 +244,20 @@ export class NetGame {
       for (const w of this.wrecks) lay(this.lying.get(w.id)!, w);
       for (const id of [...this.guessed.keys()]) this.unguess(id);
     }
+  }
+
+  /** Puts the streetcars where they are now. Broken ones stay where they were hit. */
+  moveTrams(): void {
+    this.trams.forEach((r, i) => {
+      if (!this.world.state[this.world.trams[i]!.id]) this.world.moveTram(i, follow(r, this.time / DT).u);
+    });
+  }
+
+  /** Way and speed of a streetcar for drawing. */
+  tram(i: number, dt: number): { u: number; v: number } {
+    this.tramSlip[i] = (this.tramSlip[i] ?? 0) * Math.exp(-dt * 5);
+    const { u, v } = follow(this.trams[i]!, this.time / DT);
+    return { u: u + this.tramSlip[i]!, v };
   }
 
   // ---- own tank ----
@@ -328,6 +358,7 @@ export class NetGame {
   /** Runs one tick of the player's controls and returns the message to send. */
   tick(buttons: number, aimYaw: number, aimPitch: number): ArrayBuffer | null {
     const now = performance.now();
+    this.moveTrams();
     for (const [id, at] of this.guessed) {
       // The match never confirmed it, so the wall still stands.
       if (now - at < 1500 + this.ping) continue;

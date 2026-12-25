@@ -8,8 +8,9 @@ import type { InputFrame } from './match.ts';
 import { clamp, TAU } from './math.ts';
 import type { Sky } from './sky.ts';
 import type { Body } from './tank.ts';
+import type { Run } from './tram.ts';
 
-export const PROTOCOL = 5;
+export const PROTOCOL = 6;
 const MSG_INPUT = 1;
 const MSG_STATE = 2;
 
@@ -70,6 +71,8 @@ export interface MatchStart {
   destroyed: number;
   /** Command sites whose tank is gone. */
   sites: number[];
+  /** How each streetcar moves. */
+  trams: Run[];
 }
 
 export type ServerMessage =

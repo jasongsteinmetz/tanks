@@ -9,7 +9,7 @@ import { MARGIN, makePlace } from '../src/mapdata/make.ts';
 import { loadArea, manifest } from '../src/mapdata/store.ts';
 
 const PLACES = {
-  tampa: { lat: 27.94895, lon: -82.4604, half: 570, name: 'Tampa', place: 'downtown Tampa', story: 'Downtown Tampa. Five command tanks hold the streets on both sides of the Hillsborough River. Hunt them down.' },
+  tampa: { lat: 27.947603, lon: -82.459383, half: 700, name: 'Tampa', place: 'downtown Tampa', story: 'Downtown Tampa. Five command tanks hold the streets on both sides of the Hillsborough River. Hunt them down.', stops: [{ name: 'Dick Greco Plaza', lat: 27.942055, lon: -82.454622 }] },
 };
 
 const key = process.argv[2];

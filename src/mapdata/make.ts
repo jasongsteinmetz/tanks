@@ -10,6 +10,7 @@ import type { Entry } from '../landmarks/library.ts';
 import { type Landmark, LANDMARKS } from '../shared/landmarks.ts';
 import { type AirfieldData, type BridgeData, fillRing, type HouseData, Land, type MarkData, type P, type PlaceData, placePlan, points, QUAY, type StreetData } from '../shared/place.ts';
 import { Kind, type Spot, Style, World } from '../shared/world.ts';
+import type { TramData } from '../shared/tram.ts';
 import { type Area, projector, type Way } from './area.ts';
 import { coverFor, dry } from './open.ts';
 import { NOTICE, WORLD } from './terrain.ts';
@@ -23,6 +24,8 @@ export interface Request {
   lon: number;
   /** Half the side of the map in metres. */
   half: number;
+  /** Stops of a streetcar line, which then runs on its tracks. */
+  stops?: readonly { name: string; lat: number; lon: number }[];
   /** Finished models of famous buildings around here. */
   landmarks?: readonly Entry[];
 }
@@ -57,6 +60,85 @@ function toSegment(p: P, a: P, b: P): number {
   const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
   const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1)));
   return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t);
+}
+
+/**
+ * Joins the tracks of a streetcar line into a way in from the edge of the map to its terminus,
+ * and the way back. Where two tracks lie side by side, each direction has its own.
+ */
+function tramLine(rails: readonly Way[], half: number, stops: readonly { name: string; at: P }[]): TramData | undefined {
+  interface Link { a: number; b: number; points: P[] }
+  const ends: P[] = [];
+  const key = (p: P): number => {
+    const i = ends.findIndex((e) => dist(e, p) < 1.5);
+    return i < 0 ? ends.push(p) - 1 : i;
+  };
+  // Short ones that are marked as tunnels only pass under a building or a road.
+  let links = rails.filter((r) => r.kind === 'tram' && !(r.tunnel && r.points.length > 12)).map((r): Link => ({ a: key(r.points[0]!), b: key(r.points.at(-1)!), points: r.points as P[] }));
+  const at = (k: number): Link[] => links.filter((l) => l.a === k || l.b === k);
+  const reversed = (l: Link): Link => ({ a: l.b, b: l.a, points: [...l.points].reverse() });
+  // Pieces that only meet each other become one.
+  for (;;) {
+    const mid = links.map((l) => l.b).find((k) => {
+      const m = at(k);
+      return m.length === 2 && m[0] !== m[1] && !(m[0]!.a === m[1]!.a && m[0]!.b === m[1]!.b) && !(m[0]!.a === m[1]!.b && m[0]!.b === m[1]!.a);
+    });
+    if (mid === undefined) break;
+    const [p, q] = at(mid) as [Link, Link];
+    const into = p.b === mid ? p : q.b === mid ? q : reversed(p);
+    const other = into === q ? p : q;
+    const on = other.a === mid ? other : reversed(other);
+    links = [...links.filter((l) => l !== p && l !== q), { a: into.a, b: on.b, points: [...into.points, ...on.points.slice(1)] }];
+  }
+  const inner = (p: P): boolean => Math.max(Math.abs(p[0]), Math.abs(p[1])) < half;
+  const end = links.flatMap((l) => [{ k: l.a, p: l.points[0]! }, { k: l.b, p: l.points.at(-1)! }]).find((e) => inner(e.p) && at(e.k).length === 1);
+  if (!end) return undefined;
+  const back: P[] = [end.p];
+  const there: P[] = [end.p];
+  const length = (l: readonly P[]): number => l.reduce((s, p, i) => (i ? s + dist(l[i - 1]!, p) : 0), 0);
+  const parts: { one: boolean; back: [number, number]; there: [number, number] }[] = [];
+  const used = new Set<Link>();
+  for (let k = end.k; ; ) {
+    const next = at(k).filter((l) => !used.has(l));
+    if (!next.length) break;
+    const far = next[0]!.a === k ? next[0]!.b : next[0]!.a;
+    const pair = next.filter((l) => l.a === far || l.b === far).slice(0, 2);
+    for (const l of pair) used.add(l);
+    // The map says which way each of two tracks is used.
+    const out = pair.find((l) => l.a === k) ?? pair[0]!;
+    const home = pair.find((l) => l !== out) ?? out;
+    const from = [length(back), length(there)] as const;
+    back.push(...(out.a === k ? out : reversed(out)).points.slice(1));
+    there.push(...(home.a === k ? home : reversed(home)).points.slice(1));
+    parts.push({ one: pair.length === 1, back: [from[0], length(back)], there: [from[1], length(there)] });
+    k = far;
+  }
+  // A last bit of single track beyond the edge would only make streetcars wait.
+  const last = parts.at(-1)!;
+  if (last.one && parts.length > 1 && !inner(back.at(-1)!)) {
+    parts.pop();
+    for (const [l, long] of [[back, last.back[0]], [there, last.there[0]]] as const) while (length(l) > long + 0.5) l.pop();
+  }
+  const total = length(there);
+  const way = [...there].reverse();
+  const near = (l: readonly P[], p: P): number => {
+    let [best, where, far] = [Infinity, 0, 0];
+    l.forEach((b, i) => {
+      if (!i) return;
+      const a = l[i - 1]!;
+      const d = dist(a, b);
+      const t = d ? Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / (d * d))) : 0;
+      const off = Math.hypot(p[0] - a[0] - (b[0] - a[0]) * t, p[1] - a[1] - (b[1] - a[1]) * t);
+      if (off < best) [best, where] = [off, far + d * t];
+      far += d;
+    });
+    return where;
+  };
+  return {
+    there: flat(pace(way, 3)), back: flat(pace(back, 3)),
+    single: parts.filter((p) => p.one).map((p) => [total - p.there[1], total - p.there[0], ...p.back].map(dm)),
+    stops: stops.map((s) => ({ name: s.name, there: dm(near(way, s.at)), back: dm(near(back, s.at)) })),
+  };
 }
 
 /** Points at even steps along a line, with its ends. */
@@ -522,6 +604,7 @@ export async function makePlace(data: Area, ask: Request): Promise<Made> {
     strips: field.flatMap((s) => (s.line ? [{ half: dm(s.kind === 'runway' ? 22.5 : 9), at: flat(pace(s.line as P[], 6)), ...(s.kind === 'runway' && { runway: 1 as const }) }] : [])),
     aprons: field.flatMap((s) => (s.rings && area(s.rings[0]!) > 25 ? [flat(simpleRing(s.rings[0]!, 0.5))] : [])),
   };
+  const tram = ask.stops && tramLine(data.rails, half, ask.stops.map((s) => ({ name: s.name, at: projector(ask.lat, ask.lon)([s.lon, s.lat]) })));
   const draft: PlaceData = {
     key: ask.key, name: ask.name, place: ask.place, story: ask.story, region: regionAt(ask.lat, ask.lon),
     source: { text: `Map data © OpenStreetMap contributors, Overture Maps Foundation${data.sources.includes(WORLD) ? `. Heights ${NOTICE}` : ''}`, url: 'https://www.openstreetmap.org/copyright' },
@@ -529,7 +612,8 @@ export async function makePlace(data: Area, ask: Request): Promise<Made> {
     lawns: data.ground.filter((g) => /^(grass|garden|park|grassland|playground|recreation|meadow|golf)/.test(g.kind) && area(g.rings[0]!) > 25).map((g) => flat(simpleRing(g.rings[0]!, 0.5))),
     plazas: data.ground.filter((g) => g.kind === 'pedestrian').map((g) => flat(simpleRing(g.rings[0]!, 0.4))),
     crossings: data.roads.filter((r) => r.use === 'crosswalk' && !r.bridge && !r.tunnel).map((r) => flat(r.points)),
-    tracks: data.rails.filter((r) => !r.bridge && !r.tunnel).map((r) => flat(pace(r.points, 3))),
+    tracks: data.rails.filter((r) => !r.bridge && !r.tunnel && !(tram && r.kind === 'tram')).map((r) => flat(pace(r.points, 3))),
+    ...(tram && { tram }),
     ...(field.length && { airfield }), ...(dry(ask.lat, ask.lon) && { dry: true as const }),
     signals: [], trees: data.trees.flatMap(([x, z]) => [dm(x), dm(z)]), palms: Math.abs(ask.lat) < 31 || (ask.lat < 35 && ask.lon < -114 && ask.lon > -130), snow: Math.abs(ask.lat) > 33,
     names: [], spawns: [[], []], pairs: [], between: [], supplies: [], views: { menu: spot0, street: spot0, open: spot0, hill: spot0 },
