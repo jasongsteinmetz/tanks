@@ -125,6 +125,9 @@ async function elsewhere(online) {
   }
   if (!online) {
     await press(page, 'Maze', `document.querySelector('.mazes')`, 'mazes can be chosen', 15);
+    await press(page, 'All', `document.querySelector('.menu.sub .grid')`, 'the list of mazes opens', 15);
+    sh('input keyevent KEYCODE_BACK');
+    await until(page, `!document.querySelector('.menu.sub') && ${showing('start')}`, 'Back closes the list', 15);
     await press(page, 'Single player', `${showing('none')} && document.querySelector('.hud')`, 'a maze starts', 90);
     await sleep(4000);
     shot('8-maze-offline');
