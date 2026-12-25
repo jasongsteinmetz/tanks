@@ -44,7 +44,7 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Record<
 
 const CONTROLS: readonly (readonly [string, string])[] = [
   ['W S · ↑ ↓', 'Throttle up or down a quarter, hold to go on'], ['A D · ← →', 'Turn the hull'], ['Mouse', 'Aim the turret'], ['Left button', 'Main gun'], ['Right button', 'Hold for the sight'], ['Wheel', 'Into the sight, magnification'],
-  ['Space', 'Machine gun'], ['Shift', 'Engine surge'], ['1 · 2', 'AP or HE shells'], ['F', 'Smoke'], ['G', 'A-10 air support, once in each match: press to aim, again to call'], ['L', 'Headlights'], ['E', 'Hold still and repair, less each time'], ['Q', 'Mark a place'], ['C', 'Quick messages'], ['Tab', 'Scores'], ['M', 'Map of the whole place, press again to close'], ['P · Esc', 'Menu'],
+  ['V', 'Camera: chase, wide chase, driver'], ['Space', 'Machine gun'], ['Shift', 'Engine surge'], ['1 · 2', 'AP or HE shells'], ['F', 'Smoke'], ['G', 'A-10 air support, once in each match: press to aim, again to call'], ['L', 'Headlights'], ['E', 'Hold still and repair, less each time'], ['Q', 'Mark a place'], ['C', 'Quick messages'], ['Tab', 'Scores'], ['M', 'Map of the whole place, press again to close'], ['P · Esc', 'Menu'],
 ];
 
 /** Remembers a map together with its sky. */

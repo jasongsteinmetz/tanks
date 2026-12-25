@@ -67,7 +67,7 @@ connection can be resumed for 30 seconds.
 | G, twice | A-10 air support where you look, once in each match | | |
 | Q | Mark a place | C, held, then a number | Quick message |
 | M | Large map, press again to close | P or Esc | Menu |
-| Tab, held | Scores | | |
+| Tab, held | Scores | V | Camera: chase, wide chase, driver |
 
 The first press of G shows where the A-10 would shoot, the second one calls it. Red smoke marks
 the place for everybody, and the guns follow five seconds later: enough time to drive out of it.

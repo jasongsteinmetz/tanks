@@ -1,11 +1,18 @@
-// The camera behind the tank and in the gunner's sight.
+// The camera behind the tank, at the driver's hatch and in the gunner's sight.
 
 import * as THREE from 'three/webgpu';
-import { type Body, type GunRay, gunRay } from '../shared/tank.ts';
-import { clamp, lerp, saturate, wrapAngle } from '../shared/math.ts';
+import { SPECS } from '../shared/config.ts';
+import { type Body, type GunRay, gunRay, hullToWorld } from '../shared/tank.ts';
+import { clamp, lerp, saturate, smoothstep, wrapAngle } from '../shared/math.ts';
 import { Kind, type Solid, type World } from '../shared/world.ts';
 
 export const ZOOMS = [3, 5, 8, 12] as const;
+/** Views from outside the sight, in the order in which the key goes through them. */
+export const CameraView = { Chase: 0, Wide: 1, Driver: 2 } as const;
+export type CameraView = (typeof CameraView)[keyof typeof CameraView];
+export const VIEW_NAMES = ['Chase view', 'Wide chase view', "Driver's view"] as const;
+/** How far behind the tank the camera follows, and how much it is raised. */
+const FOLLOW = [{ dist: 9.6, rise: 0.13 }, { dist: 20, rise: 0.24 }] as const;
 const FOV = 62;
 const RANGE = 420;
 
@@ -20,6 +27,7 @@ export class Rig {
   /** Position in ZOOMS. */
   zoom = 1;
   inSight = false;
+  view: CameraView = CameraView.Chase;
   /** The wheel opened the sight, so it stays open without the right button. */
   scrolled = false;
   /** 0 outside, 1 in the sight, with a short blend for the dark frame. */
@@ -44,7 +52,16 @@ export class Rig {
   face(yaw: number): void {
     this.yaw = yaw;
     this.pitch = -0.04;
-    this.dist = 9;
+    this.dist = this.follow.dist;
+  }
+
+  private get follow(): (typeof FOLLOW)[number] {
+    return FOLLOW[this.view === CameraView.Wide ? 1 : 0];
+  }
+
+  /** At the driver's hatch, and not in the sight. */
+  get driving(): boolean {
+    return this.view === CameraView.Driver && !this.inSight;
   }
 
   turn(dx: number, dy: number, sensitivity: number, invert: boolean): void {
@@ -67,14 +84,26 @@ export class Rig {
   setSight(on: boolean, b: Body): void {
     if (on === this.inSight) return;
     this.inSight = on;
-    const from = on ? this.sightEye(b, this.a) : this.pivot(b, this.a);
+    this.keepAim(b);
+  }
+
+  /** Changes the view from outside the sight. */
+  setView(view: CameraView, b: Body): void {
+    if (view === this.view) return;
+    this.view = view;
+    if (!this.inSight) this.keepAim(b);
+  }
+
+  /** Turns the camera from its new place to the spot that it looked at before. */
+  private keepAim(b: Body): void {
+    const from = this.inSight ? this.sightEye(b, this.a) : this.driving ? this.driverEye(b, this.a) : this.pivot(b, this.a);
     const d = this.look.clone().sub(from);
     const len = d.length();
     if (len < 3) return;
     this.yaw = Math.atan2(d.x, d.z);
     this.pitch = clamp(Math.asin(d.y / len), -0.5, 0.5);
-    // Outside, the camera floats above the line of sight.
-    if (!on) this.pitch -= Math.atan2(1.2, len) * 0.6;
+    // Behind the tank, the camera floats above the line of sight.
+    if (!this.inSight && !this.driving) this.pitch -= Math.atan2(this.follow.dist * this.follow.rise, len + this.follow.dist) * 0.6;
   }
 
   private pivot(b: Body, out: THREE.Vector3): THREE.Vector3 {
@@ -88,6 +117,23 @@ export class Rig {
     const fx = r.dx / len;
     const fz = r.dz / len;
     return out.set(b.x + fx * 1.1 + fz * -0.5, b.y + 2.75, b.z + fz * 1.1 - fx * -0.5);
+  }
+
+  /** The driver's head, just out of the hatch in the front of the hull. It ducks when the gun swings over it. */
+  private driverEye(b: Body, out: THREE.Vector3): THREE.Vector3 {
+    const s = SPECS[b.cls]!;
+    const x = s.hx * 0.34;
+    const z = s.hz * 0.5;
+    let y = s.hullH + 0.36;
+    const [gx, gz] = [Math.sin(b.turret), Math.cos(b.turret)];
+    const along = x * gx + (z - s.turretZ) * gz;
+    if (along > 0) {
+      const aside = Math.abs(x * gz - (z - s.turretZ) * gx);
+      const under = Math.max(s.hullH + 0.04, Math.min(y, s.gunY + Math.tan(b.gun) * along - 0.34));
+      y = lerp(under, y, smoothstep(0.25, 0.6, aside));
+    }
+    hullToWorld(b, x, y, z, out);
+    return out.set(out.x + b.x, out.y + b.y, out.z + b.z);
   }
 
   update(dt: number, b: Body, world: World, camera: THREE.PerspectiveCamera): void {
@@ -107,12 +153,16 @@ export class Rig {
       // The hull's movement and the engine reach the sight as a slow sway and a fine tremble.
       const moving = saturate(Math.abs(b.v) / 9);
       sway = (0.0007 + moving * 0.0042) * (1.4 / Math.sqrt(mag));
+    } else if (this.driving) {
+      this.driverEye(b, this.eye);
+      this.right.set(-fwd.z, 0, fwd.x).normalize();
+      fov = FOV + 6 + this.kick * 2 + saturate((Math.abs(b.v) - 9) / 9) * 4;
     } else {
       this.pivot(b, this.eye);
       this.right.set(-fwd.z, 0, fwd.x).normalize();
-      const want = 9.6 + saturate(Math.abs(b.v) / 14) * 1.1;
+      const want = this.follow.dist + saturate(Math.abs(b.v) / 14) * 1.1;
       const back = this.a.copy(fwd).multiplyScalar(-1);
-      back.y += 0.13;
+      back.y += this.follow.rise;
       back.normalize();
       const open = this.room(world, this.eye, back, want);
       // Look a little to both sides, so the camera starts to move before a wall arrives.
@@ -137,8 +187,10 @@ export class Rig {
     const yaw = this.yaw + wave(31, 1) * shake * strength + wave(1.9, 4) * sway;
     const pitch = this.pitch + wave(37, 3) * shake * strength + wave(2.6, 7) * sway + this.kick * (this.inSight ? 0.006 : 0.008) * this.shakeScale;
     if (!this.inSight) {
-      this.eye.addScaledVector(this.right, wave(29, 5) * shake * 0.16);
-      this.eye.y += wave(33, 8) * shake * 0.12;
+      // The driver is shaken less far, because the hull is close to the eyes.
+      const far = this.driving ? 0.3 : 1;
+      this.eye.addScaledVector(this.right, wave(29, 5) * shake * 0.16 * far);
+      this.eye.y += wave(33, 8) * shake * 0.12 * far;
     }
     camera.position.copy(this.eye);
     dirOf(yaw, pitch, this.a).add(this.eye);
@@ -166,7 +218,7 @@ export class Rig {
   aim(b: Body, world: World, drop: (dist: number, dy: number) => number, tank: (o: THREE.Vector3, d: THREE.Vector3, max: number) => number): void {
     const d = dirOf(this.yaw, this.pitch, this.fwd);
     // Start beyond the player's own tank.
-    const skip = this.inSight ? 0.5 : this.dist + 1.5;
+    const skip = this.inSight || this.driving ? 0.5 : this.dist + 1.5;
     const o = this.a.copy(this.eye).addScaledVector(d, skip);
     const hit = world.raycast(o.x, o.y, o.z, d.x, d.y, d.z, RANGE);
     let t = hit ? hit.t : RANGE;

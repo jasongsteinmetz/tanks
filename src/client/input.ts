@@ -7,8 +7,8 @@ const HELD: Record<string, number> = {
   Space: Btn.Mg, ShiftLeft: Btn.Surge, ShiftRight: Btn.Surge, KeyE: Btn.Repair, KeyF: Btn.Smoke,
 };
 /** Keys that do something once, handled by the game. */
-export type Key = 'menu' | 'map' | 'ping' | 'air' | 'say' | 'scores' | 'ap' | 'he' | 'lights' | 'debug' | number;
-const ONCE: Record<string, Key> = { Escape: 'menu', KeyP: 'menu', KeyM: 'map', KeyQ: 'ping', KeyG: 'air', KeyC: 'say', Tab: 'scores', Digit1: 'ap', Digit2: 'he', KeyL: 'lights', F3: 'debug' };
+export type Key = 'menu' | 'map' | 'ping' | 'air' | 'say' | 'scores' | 'ap' | 'he' | 'lights' | 'view' | 'debug' | number;
+const ONCE: Record<string, Key> = { Escape: 'menu', KeyP: 'menu', KeyM: 'map', KeyQ: 'ping', KeyG: 'air', KeyC: 'say', Tab: 'scores', Digit1: 'ap', Digit2: 'he', KeyL: 'lights', KeyV: 'view', F3: 'debug' };
 
 /** Keys that move the throttle by a quarter for each press. */
 const GEAR: Record<string, number> = { KeyW: 1, ArrowUp: 1, KeyS: -1, ArrowDown: -1 };

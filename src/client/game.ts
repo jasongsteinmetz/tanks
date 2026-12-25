@@ -21,8 +21,8 @@ import { Hud } from './hud.ts';
 import type { Input, Key } from './input.ts';
 import type { Link } from './link.ts';
 import { type LocalEvent, NetGame } from './netgame.ts';
-import { Rig, ZOOMS } from './rig.ts';
-import { settings } from './settings.ts';
+import { type CameraView, Rig, VIEW_NAMES, ZOOMS } from './rig.ts';
+import { change, settings } from './settings.ts';
 import { Streetcars } from './streetcars.ts';
 import type { View } from './view.ts';
 
@@ -115,6 +115,7 @@ export class Game {
     this.drawn.x = spawn.x;
     this.drawn.z = spawn.z;
     this.drawn.y = world.ground(spawn.x, spawn.z, 2);
+    this.rig.view = (VIEW_NAMES[settings.view] ? settings.view : 0) as CameraView;
     this.rig.face(spawn.yaw);
     env.dark.value = start.destroyed / COMMAND_TANKS;
   }
@@ -504,9 +505,20 @@ export class Game {
     }
     else if (k === 'ping' && !this.over) this.link.send({ t: 'mark', x: Math.round(this.rig.look.x), z: Math.round(this.rig.look.z) });
     else if (k === 'air') this.callAir();
+    else if (k === 'view') this.nextView();
     else if (k === 'lights') this.sound.ui('click');
     else if (k === 'ap' || k === 'he') this.sound.ui('switch');
     else if (k === 'debug') this.hud.toggleDebug();
+  }
+
+  /** Behind the tank, further behind, the driver, and round again. The sight stays as it is. */
+  private nextView(): void {
+    const { rig } = this;
+    if (this.over || rig.inSight) return;
+    rig.setView(((rig.view + 1) % VIEW_NAMES.length) as CameraView, this.drawn);
+    change({ view: rig.view });
+    this.hud.notice(VIEW_NAMES[rig.view]!.toUpperCase(), 'hit');
+    this.sound.ui('click');
   }
 
   /** The first press shows where the plane would shoot, the second one calls it. */
@@ -610,7 +622,7 @@ export class Game {
     if (Math.hypot(this.drawn.x - this.stood.x, this.drawn.z - this.stood.z) > 12 && me) rig.face(me.yaw);
     this.stood.set(this.drawn.x, 0, this.drawn.z);
     rig.update(dt, this.drawn, world, camera);
-    if (this.own) this.own.model.root.visible = !rig.inSight && camera.position.distanceTo(this.spot.set(this.drawn.x, this.drawn.y + 2, this.drawn.z)) > 2.4;
+    if (this.own) this.own.model.root.visible = !rig.inSight && (rig.driving || camera.position.distanceTo(this.spot.set(this.drawn.x, this.drawn.y + 2, this.drawn.z)) > 2.4);
     this.aim();
     if (me && this.own) this.headlights(me);
 
