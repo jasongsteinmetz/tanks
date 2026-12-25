@@ -1,8 +1,9 @@
 // Start screen, lobbies, settings, pause and the end of a match. Plain page elements over the scene.
 
-import { DRIVABLE, type Level, type MapId, Mode, SPECS, Team } from '../shared/config.ts';
+import { DRIVABLE, type Level, MapId, Mode, SPECS, Team } from '../shared/config.ts';
 import type { GameEvent } from '../shared/events.ts';
 import { mapOf, MAPS } from '../shared/maps.ts';
+import { gather, hasCode, idIn, mine } from './mymaps.ts';
 import { type Sky, Time, TIMES, WEATHERS } from '../shared/sky.ts';
 import type { Quality } from './gfx/stage.ts';
 import { scoreTable, TEAM_CSS, TEAM_NAME } from './hud.ts';
@@ -69,7 +70,7 @@ export class Menu {
   private readonly online: Online;
   private readonly act: Actions;
   private screen: Screen = 'none';
-  private sub: '' | 'settings' | 'controls' = '';
+  private sub: '' | 'settings' | 'controls' | 'mine' = '';
   private code: string | null = null;
   /** Whether a new lobby goes on the public list. */
   private openLobby = false;
@@ -156,7 +157,7 @@ export class Menu {
     this.drawnKey = key;
     this.box.className = `menu ${this.screen}${this.sub ? ' sub' : ''}`;
     if (this.screen === 'none') return this.box.replaceChildren();
-    const view = this.sub === 'settings' ? this.settings() : this.sub === 'controls' ? this.controls()
+    const view = this.sub === 'settings' ? this.settings() : this.sub === 'controls' ? this.controls() : this.sub === 'mine' ? this.mine()
       : { start: () => this.start(), name: () => this.name(), list: () => this.list(), room: () => this.room(), pause: () => this.paused(), end: () => this.ended(), none: () => h('div') }[this.screen]();
     this.box.replaceChildren(view);
     this.box.querySelector<HTMLElement>('[autofocus]')?.focus();
@@ -314,7 +315,7 @@ export class Menu {
   }
 
   /** Map, time of day and weather. Only weather that fits the place is offered. */
-  private pickMap(now: MapId, sky: Sky, pick: (id: MapId, sky: Sky) => void, off = false): HTMLElement {
+  private pickMap(now: MapId, sky: Sky, pick: (id: MapId, sky: Sky) => void, off = false, own = false): HTMLElement {
     const { source, weathers } = MAPS[now]!;
     const row = <T extends number>(label: string, kind: string, list: readonly T[], names: readonly string[], is: T, set: (v: T) => Sky): HTMLElement =>
       h('div', { class: `choice ${kind}`, role: 'group', 'aria-label': label }, ...list.map((v) => this.button(names[v]!, () => {
@@ -322,7 +323,11 @@ export class Menu {
       }, v === is ? 'on' : '', off)));
     return h('div', { class: 'pick' }, h('div', { class: 'choice maps', role: 'group', 'aria-label': 'Map' }, ...MAPS.map((m) => this.button(m.name, () => {
       if (m.id !== now) pick(m.id, skyFor(m.id));
-    }, m.id === now ? 'on' : '', off))),
+    }, m.id === now ? 'on' : '', off)), own && this.button('My maps…', () => {
+      this.open('mine');
+      // New maps may have been made meanwhile.
+      if (hasCode()) void this.collect();
+    })),
       row('Time of day', 'times', Object.values(Time), TIMES, sky.time, (time) => ({ ...sky, time })),
       row('Weather', 'weathers', weathers, WEATHERS, sky.weather, (weather) => ({ ...sky, weather })),
       source && h('a', { class: 'source', href: source.url, target: '_blank', rel: 'noopener' }, source.text));
@@ -353,7 +358,49 @@ export class Menu {
       choose(map, sky);
       this.act.map();
       this.draw(true);
-    });
+    }, false, true);
+  }
+
+  /** Fills the list with the maps of the map maker. */
+  private async collect(code?: string): Promise<void> {
+    const before = JSON.stringify(mine());
+    const wrong = await gather(code);
+    if (this.sub !== 'mine') return;
+    if (wrong && code) this.toast(wrong);
+    else if (code || JSON.stringify(mine()) !== before) this.draw(true);
+  }
+
+  /** Made maps that were opened in this browser, and a way in to all others. */
+  private mine(): HTMLElement {
+    const now = new URLSearchParams(location.search).get('made');
+    const play = (id: string): void => {
+      if (id === now && settings.map === MapId.Made) return this.open('');
+      const q = new URLSearchParams(location.search);
+      q.delete('map');
+      q.set('made', id);
+      location.search = q.toString();
+    };
+    const field = h('input', { placeholder: 'Link or number of a map', autocomplete: 'off', spellcheck: false, 'aria-label': 'Link or number of a map' });
+    const go = (e: Event): void => {
+      e.preventDefault();
+      const id = idIn(field.value);
+      if (id) return play(id);
+      if (field.value.trim()) this.toast('That is not a link to a map. It looks like go.playyourmap.com/?made=…');
+      field.focus();
+    };
+    const secret = h('input', { type: 'password', placeholder: 'Code of the map maker', autocomplete: 'off', 'aria-label': 'Code of the map maker' });
+    const list = mine();
+    return h('div', { class: 'panel mine' },
+      h('div', { class: 'row top' }, h('h2', {}, 'My maps'), this.button('Back', () => this.open(''))),
+      list.length ? h('div', { class: 'choice own', role: 'group', 'aria-label': 'My maps' }, ...list.map((m) => this.button(m.place, () => play(m.id), m.id === now && settings.map === MapId.Made ? 'on' : '')))
+        : h('p', { class: 'dim' }, hasCode() ? 'No maps yet.' : 'Maps that you open on this device are listed here. To see all maps that you made, enter the code of your map maker once.'),
+      h('form', { class: 'row', onsubmit: go }, field, h('button', { type: 'submit' }, 'Open')),
+      !hasCode() && h('form', { class: 'row', onsubmit: (e: Event) => {
+        e.preventDefault();
+        if (secret.value.trim()) void this.collect(secret.value.trim());
+        else secret.focus();
+      } }, secret, h('button', { type: 'submit' }, 'Show all')),
+      hasCode() && h('div', { class: 'row' }, h('a', { class: 'source', href: './maker' }, 'Make a new map')));
   }
 
   /** Difficulty of the next single-player match. */

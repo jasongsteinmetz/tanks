@@ -19,6 +19,7 @@ import { Input } from './input.ts';
 import { fingers, weak } from './touch.ts';
 import { badLine, type Link } from './link.ts';
 import { Menu } from './menu.ts';
+import { forget, remember } from './mymaps.ts';
 import { Online } from './online.ts';
 import { keep, type Loss, Losses, nextTry, note, story, WAITS } from './rescue.ts';
 import { change, firstVisit, settings, skyFor, skyIn } from './settings.ts';
@@ -36,8 +37,15 @@ else await start();
 async function start(): Promise<void> {
   // A map that somebody had made, by its number: ?made=k3v9x2mq
   const id = query.get('made') ?? '';
-  const made = /^[a-z0-9]{4,20}$/.test(id) ? await fetch(`./made/${id}.json`).then((r) => (r.ok ? (r.json() as Promise<PlaceData>) : undefined), () => undefined) : undefined;
-  if (made) addMade(made);
+  let gone = false;
+  const made = /^[a-z0-9]{4,20}$/.test(id) ? await fetch(`./made/${id}.json`).then((r) => {
+    gone = r.status === 404;
+    return r.ok ? (r.json() as Promise<PlaceData>) : undefined;
+  }).catch(() => undefined) : undefined;
+  if (made) {
+    addMade(made);
+    remember({ id, place: made.place });
+  } else if (gone) forget(id);
   settings.map = made ? MapId.Made : mapOf(query.get('map') ?? settings.map);
   if (query.has('time') || query.has('weather')) settings.skies[MAPS[settings.map]!.key] = skyOf(MAPS[settings.map]!, skyIn(query));
   const loading = document.createElement('div');
@@ -120,6 +128,7 @@ async function start(): Promise<void> {
     ready: () => fill(),
     touch: () => input.touch,
   });
+  if (id && !made) menu.toast(gone ? 'That map does not exist any more.' : 'Your map could not be loaded. Check the connection and try again.', 8000);
 
   const losses = new Losses();
   /** Losses in the background say nothing about how much this device can draw. */

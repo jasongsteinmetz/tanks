@@ -1,7 +1,7 @@
 // The camera behind the tank, at the driver's hatch and in the gunner's sight.
 
 import * as THREE from 'three/webgpu';
-import { SPECS } from '../shared/config.ts';
+import { SPECS, TankClass } from '../shared/config.ts';
 import { type Body, type GunRay, gunRay, hullToWorld } from '../shared/tank.ts';
 import { clamp, lerp, saturate, smoothstep, wrapAngle } from '../shared/math.ts';
 import { Kind, type Solid, type World } from '../shared/world.ts';
@@ -10,6 +10,11 @@ export const ZOOMS = [3, 5, 8, 12] as const;
 /** Views from outside the sight, in the order in which the key goes through them. */
 export const CameraView = { Chase: 0, Wide: 1, Driver: 2 } as const;
 export type CameraView = (typeof CameraView)[keyof typeof CameraView];
+/** Where the driver's eyes are in the hull: ahead of the circle that the turret sweeps, a hand above the front plate. */
+const DRIVER: { [cls: number]: [x: number, y: number, z: number] } = {
+  [TankClass.Player]: [0.62, 1.49, 3.17], [TankClass.Leopard]: [0.64, 1.5, 2.97], [TankClass.T72]: [0.61, 1.55, 2.16],
+  [TankClass.Challenger]: [0.65, 1.61, 2.87], [TankClass.Sherman]: [0.51, 1.92, 2.26],
+};
 export const VIEW_NAMES = ['Chase view', 'Wide chase view', "Driver's view"] as const;
 /** How far behind the tank the camera follows, and how much it is raised. */
 const FOLLOW = [{ dist: 9.6, rise: 0.13 }, { dist: 20, rise: 0.24 }] as const;
@@ -122,18 +127,24 @@ export class Rig {
     return out.set(b.x + fx * 1.1 + fz * -0.5, b.y + 2.75, b.z + fz * 1.1 - fx * -0.5);
   }
 
-  /** The driver's head, just out of the hatch in the front of the hull. It ducks when the gun swings over it. */
+  /**
+   * The driver's eyes, low over the front of the hull. No turret reaches that far, whichever way it points.
+   * Only the gun passes: the driver ducks under it, and leans aside where a lowered gun leaves no room.
+   */
   private driverEye(b: Body, out: THREE.Vector3): THREE.Vector3 {
     const s = SPECS[b.cls]!;
-    const x = s.hx * 0.34;
-    const z = s.hz * 0.5;
-    let y = s.hullH + 0.36;
+    let [x, y, z] = DRIVER[b.cls] ?? [s.hx * 0.34, s.hullH + 0.36, s.hz * 0.5];
     const [gx, gz] = [Math.sin(b.turret), Math.cos(b.turret)];
     const along = x * gx + (z - s.turretZ) * gz;
     if (along > 0) {
-      const aside = Math.abs(x * gz - (z - s.turretZ) * gx);
-      const under = Math.max(s.hullH - 0.02, Math.min(y, s.gunY + Math.tan(b.gun) * along - 0.3));
-      y = lerp(under, y, smoothstep(0.25, 0.6, aside));
+      const side = x * gz - (z - s.turretZ) * gx;
+      const aside = Math.abs(side);
+      const barrel = s.gunY + Math.tan(b.gun) * along - 0.17;
+      const under = Math.max(y - 0.19, Math.min(y, barrel - 0.13));
+      const lean = saturate((under + 0.13 - barrel) / 0.03) * Math.max(0, 0.45 - aside) * (side < 0 ? -1 : 1);
+      y = lerp(under, y, smoothstep(0.45, 0.8, aside));
+      x += gz * lean;
+      z -= gx * lean;
     }
     hullToWorld(b, x, y, z, out);
     return out.set(out.x + b.x, out.y + b.y, out.z + b.z);

@@ -78,8 +78,16 @@ const call = async (msg) => {
 const NAMES = { ask: 'Finding the place', data: 'Reading streets and buildings', build: 'Building the map', again: 'Trying a spot close by', trial: 'Letting computer drivers test it' };
 const locked = (yes) => { $('code').hidden = !yes; $('ask').hidden = $('log').hidden = $('choose').hidden = yes; if (!yes) void openMap(); };
 $('code').onsubmit = async (e) => { e.preventDefault(); code = $('secret').value.trim(); await enter(true); };
+/** The start screen of the game lists the same maps under "My maps". */
+function share(list, first = false) {
+  try {
+    const old = JSON.parse(localStorage.getItem('tanks.maps') ?? '[]').filter((m) => !list.some((e) => e.gone && e.id === m.id));
+    const add = list.filter((e) => e.ok && !e.gone && e.id && e.place && !old.some((m) => m.id === e.id)).map(({ id, place }) => ({ id, place }));
+    localStorage.setItem('tanks.maps', JSON.stringify((first ? [...add, ...old] : [...old, ...add.filter((e, i) => add.findIndex((o) => o.id === e.id) === i)]).slice(0, 60)));
+  } catch { /* The game works without the list. */ }
+}
 async function enter(tell) {
-  try { await call({ t: 'record' }); localStorage.setItem('maker.code', code); locked(false); $('out').replaceChildren(); $('text').focus(); }
+  try { share((await call({ t: 'record' })).last); localStorage.setItem('maker.code', code); locked(false); $('out').replaceChildren(); $('text').focus(); }
   catch (e) { locked(true); if (tell) $('out').replaceChildren(el('p', e.message)); }
 }
 $('ask').onsubmit = (e) => { e.preventDefault(); void find($('text').value); };
@@ -130,7 +138,7 @@ async function make() {
     const r = await run({ t: 'make', at: spot, half: wide(), ...(name && { of: found1.id }), ...((byHand || streets !== null) && { turn: quarter(turn) }) }, show);
     hold(false);
     if (r.ok) {
-      const go = el('a', `Play ${r.name}`, 'go'); go.href = `./?made=${r.id}`; ready = { name: r.name, href: go.href };
+      const go = el('a', `Play ${r.name}`, 'go'); go.href = `./?made=${r.id}`; share([{ ok: true, id: r.id, place: r.place }], true); ready = { name: r.name, href: go.href };
       say('ready', line('Your map is ready!', `${r.place}, after ${r.seconds.toFixed(0)} seconds.`)); $('said').append(el('p', 'Click the map to choose another spot.', 'dim')); $('said').after(go); go.focus({ preventScroll: true });
       void marks(r.id);
     } else failed(r);
