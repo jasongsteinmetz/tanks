@@ -67,16 +67,32 @@ async function until(page, what, text, seconds = 60) {
   check(ok, `${text} (${((Date.now() - from) / 1000).toFixed(1)} s)`);
   return ok;
 }
-/** Touches the screen as a finger does. */
-async function press(page, name) {
+/** Touches a button as a finger does, until something comes of it. A slow emulator takes some touches for long ones. */
+async function press(page, name, what, text, seconds) {
   const at = await page.run(`(() => {
     const b = [...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(name)});
     const r = b?.getBoundingClientRect();
     return r && [(r.left + r.width / 2) * devicePixelRatio, (r.top + r.height / 2) * devicePixelRatio].map(Math.round);
   })()`);
   check(!!at, `there is a button ${name}`);
-  if (at) sh(`input tap ${at.join(' ')}`);
+  if (!at) return;
+  const was = await page.run('window.tanks.menu.showing');
+  for (let i = 0; i < 5 && (await page.run('window.tanks.menu.showing')) === was; i++) {
+    sh(`input tap ${at.join(' ')}`);
+    await sleep(4000);
+  }
+  await until(page, what, text, seconds);
 }
+/** Draws one picture and says how bright it is on average, from 0 to 255. */
+const LIGHT = `(() => {
+  const c = document.createElement('canvas');
+  [c.width, c.height] = [64, 32];
+  const x = c.getContext('2d');
+  window.tanks.view.render();
+  x.drawImage(document.querySelector('#view'), 0, 0, 64, 32);
+  const d = x.getImageData(0, 0, 64, 32).data;
+  return Math.round(d.reduce((sum, v, i) => sum + (i % 4 < 3 ? v : 0), 0) / (64 * 32 * 3));
+})()`;
 const open = () => sh(`am start -W -n ${APP}/.GameActivity -a android.intent.action.VIEW -d 'https://go.playyourmap.com/?debug&nopanel&seed=7&q=-1&time=day&weather=clear'`);
 const showing = (name) => `window.tanks?.menu.showing === '${name}'`;
 
@@ -104,13 +120,13 @@ try {
     console.log(`     ${await page.run('navigator.userAgent')}`);
     console.log(`     drawing with ${await page.run('window.tanks.menu.backend')}, ${await page.run('innerWidth')} x ${await page.run('innerHeight')} at ${await page.run('devicePixelRatio')}`);
     console.log(`     fingers: ${await page.run(`navigator.maxTouchPoints + ' points, ' + ['pointer: coarse', 'pointer: fine', 'any-pointer: coarse', 'any-pointer: fine'].filter((q) => matchMedia('(' + q + ')').matches)`)}`);
-    // An emulator also has a mouse. The first touch anywhere brings the menus for fingers.
-    sh('input tap 1190 270');
-    await sleep(3000);
+    check(await page.run('window.tanks.input.touch'), 'the menus are made for fingers');
+    const light = await page.run(LIGHT);
+    check(light > 30, `the village is drawn by daylight (${light} of 255)`);
+    await sleep(1500);
     shot(online ? '1-start' : '5-start-offline');
     if (online) {
-      await press(page, 'Join a lobby');
-      await until(page, showing('name'), 'Join a lobby asks for a name');
+      await press(page, 'Join a lobby', showing('name'), 'Join a lobby asks for a name', 30);
       await sleep(3000);
       shot('1-name');
       const seen = await page.run(`(() => { const r = document.querySelector('.menu input').getBoundingClientRect(); return innerHeight < 380 && r.top >= 0 && r.bottom <= innerHeight; })()`);
@@ -123,13 +139,13 @@ try {
       await until(page, showing('start'), 'Back returns to the start screen', 15);
       await page.run(`navigator.clipboard.writeText('from the page')`);
     }
-    await press(page, 'Single player');
-    await until(page, 'window.tanks.game?.net.own', 'single player starts', 180);
+    await press(page, 'Single player', 'window.tanks.game?.net.own', 'single player starts', 90);
     const steps = 'window.tanks.game.net.latest';
     const a = await page.run(steps);
     await sleep(5000);
     check((await page.run(steps)) > a + 20, 'the match goes on');
     shot(online ? '2-match' : '6-match-offline');
+    writeFileSync(`${out}/log-${online ? 'online' : 'offline'}.txt`, adb('logcat', '-d'));
     if (!online) continue;
     sh('input keyevent KEYCODE_BACK');
     await until(page, showing('pause'), 'Back pauses', 15);

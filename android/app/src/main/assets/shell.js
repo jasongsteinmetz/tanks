@@ -3,6 +3,10 @@
   // The web view has no clipboard of its own.
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => TanksApp.copy(String(text)) } });
 
+  // Some touch screens also count as a pen, and then the page would begin with controls for a mouse.
+  const ask = window.matchMedia.bind(window);
+  window.matchMedia = (query) => ask(query === '(pointer: coarse)' && navigator.maxTouchPoints > 0 ? 'all' : query);
+
   // A browser tab in the background may go on playing. An app that was left must be silent.
   const { suspend, resume } = AudioContext.prototype;
   const wanted = new Map();
