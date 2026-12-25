@@ -173,10 +173,22 @@ try {
   const page = await attach();
   await until(page, showing('start'), 'the start screen appears', 240);
   await press(page, 'Single player', `${showing('none')} && document.querySelector('.hud')`, 'single player starts', 90);
-  sh('input keyevent KEYCODE_HOME');
-  await until(page, 'document.hidden', 'Home leaves the app', 20);
-  sh(`am start -W -n ${APP}/.GameActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER`);
-  await until(page, `!document.hidden && ${showing('pause')}`, 'coming back finds the match paused', 20);
+  for (let i = 0; i < 4; i++) {
+    sh('input keyevent KEYCODE_HOME');
+    const left = await until(page, 'document.hidden', 'Home leaves the app', 20);
+    sh(`am start -W -n ${APP}/.GameActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER`);
+    const back = await until(page, `!document.hidden && ${showing('pause')}`, 'coming back finds the match paused', 20);
+    if (!left || !back) {
+      console.log(`     hidden: ${await page.run('document.hidden')}, menu: ${await page.run(SCREEN)}`);
+      console.log(sh('dumpsys activity activities | grep -iE "ResumedActivity|mCurrentFocus"; dumpsys window | grep -E "mCurrentFocus|mFocusedApp"; logcat -d -t 400 | grep -E "ActivityTaskManager|Tanks|WindowManager" || true'));
+      break;
+    }
+    // The match goes on, to be left again.
+    if (i < 3) {
+      sh('input keyevent KEYCODE_BACK');
+      await until(page, showing('none'), 'Back goes on with the match', 15);
+    }
+  }
   await sleep(1500);
   shot('7-back');
 } catch (e) {
