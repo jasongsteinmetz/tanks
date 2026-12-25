@@ -17,6 +17,9 @@ const STILL = 12;
 /** Fastest turn of the view by stick, in the same units as mouse movement for one second. */
 const SWING = 1000;
 
+/** A button that was not tapped for this long, in milliseconds, fades. */
+const FADE = 6000;
+
 /** Whether fingers are the usual way to point on this device. */
 export const fingers = (): boolean => navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches;
 
@@ -64,6 +67,9 @@ export class Touch {
   /** Keys that were let go, with the time and the number of pictures until the match has seen them. */
   private readonly ending = new Map<string, { at: number; seen: number }>();
 
+  /** Everything that can be tapped, with the time of the last tap. */
+  private readonly taps: { e: HTMLElement; at: number; faded: boolean }[] = [];
+
   constructor(g: Game, input: Input) {
     this.g = g;
     this.input = input;
@@ -104,6 +110,9 @@ export class Touch {
     this.button('gun2', 'MG', (down) => input.hold('Space', down), true);
     this.button('scope', 'SIGHT', (down) => {
       if (down) input.sight = !input.sight;
+      // The button for the magnification appears together with the sight.
+      const zoom = this.taps.find((t) => t.e.matches('.mag2'));
+      if (zoom) zoom.at = performance.now();
     });
     this.button('mag2', 'ZOOM', (down) => down && g.nextZoom());
     this.button('lamp2', 'LIGHTS', (down) => down && input.once('lights', true));
@@ -122,7 +131,6 @@ export class Touch {
     this.press(hud.part('smoke'), (down) => this.key('KeyF', down));
     this.press(hud.part('mends'), (down) => this.key('KeyE', down));
     this.press(hud.part('map'), (down) => down && input.once('map', true));
-    this.press(hud.part('big'), (down) => down && input.once('map', true));
     let scores = false;
     this.press(hud.part('line'), (down) => {
       if (down) input.once('scores', (scores = !scores));
@@ -166,9 +174,12 @@ export class Touch {
 
   private press(e: HTMLElement, run: (down: boolean) => void, aims = false): void {
     let id = -1;
+    const tap = { e, at: performance.now(), faded: false };
+    if (e.matches('.tbtn, .shell')) this.taps.push(tap);
     e.addEventListener('pointerdown', (o) => {
       o.stopPropagation();
       if (id >= 0 || !this.live(o)) return;
+      tap.at = Infinity;
       id = o.pointerId;
       e.setPointerCapture(id);
       e.classList.add('down');
@@ -183,6 +194,7 @@ export class Touch {
       o.stopPropagation();
       if (o.pointerId !== id) return;
       id = -1;
+      tap.at = performance.now();
       e.classList.remove('down');
       this.aiming.delete(o.pointerId);
       run(false);
@@ -287,6 +299,10 @@ export class Touch {
       input.hold(code, false);
     }
     root.classList.toggle('sticks', settings.aimStick);
+    for (const t of this.taps) {
+      const faded = now - t.at > FADE;
+      if (faded !== t.faded) t.e.classList.toggle('faded', (t.faded = faded));
+    }
     if (this.stick2 >= 0 && input.enabled) {
       const [x, y] = swing(...this.lean);
       input.dx += x * SWING * dt;

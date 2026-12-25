@@ -34,7 +34,7 @@ const CHOICE = `You help a tank game that lets players drive through real places
 
 Score each candidate from 0 to 10: how much would a player who drives past look for this building and recognize its outside?
 - 9 to 10: known around the world by its shape, such as the Eiffel Tower or the Colosseum.
-- 6 to 8: a landmark of its city or country with an outside of its own, such as a state capitol, a cathedral, an old city hall or a stadium that everybody there knows.
+- 6 to 8: a landmark of its city or country with an outside of its own, such as a state capitol, a cathedral, an old city hall, a stadium that everybody there knows, or a tall column, obelisk or grand monument in the middle of a main square.
 - 1 to 5: ordinary to look at, whatever happened inside: usual office towers, museums in plain buildings, most hotels and schools.
 - 0: not a building or monument standing there today, not visible from the street, only a foundation or low ruins, a bridge, a street, a square, a park, or part of or the same as another candidate that you score higher.
 - Also 0: sculptures, statues and other works of art, unless the artist certainly died more than 70 years ago.
@@ -162,9 +162,9 @@ const tidy = (m: Model): Model => JSON.parse(JSON.stringify(m, (k, v: unknown) =
 
 /**
  * Builds one landmark. `keep` gets every version that works, so that nothing is lost when a later step
- * fails. An error carries what was spent in `usd`.
+ * fails. It never costs more than `most` dollars. An error carries what was spent in `usd`.
  */
-export async function make(c: Candidate, s: Site, client: Anthropic, say: (step: string) => void, keep: (o: Outcome, usd: number) => Promise<void>): Promise<Worked> {
+export async function make(c: Candidate, s: Site, client: Anthropic, say: (step: string) => void, keep: (o: Outcome, usd: number) => Promise<void>, most = Infinity): Promise<Worked> {
   let usd = 0;
   const notes: string[] = [];
   say('photos');
@@ -176,11 +176,15 @@ export async function make(c: Candidate, s: Site, client: Anthropic, say: (step:
   ];
   const talk: Param[] = [{ role: 'user', content: first }];
   const known = new Set(Object.keys(PICTURES));
+  let good: Outcome | null = null;
   const ask = async (): Promise<string> => {
     // Everything so far is kept for the next question, which makes it 20 times cheaper to read again.
     const messages = talk.map((m, i): Param => (i < talk.length - 1 ? m : { role: 'user', content: (m.content as Block[]).map((b, k, l) => (k === l.length - 1 ? { ...b, cache_control: { type: 'ephemeral' } } as Block : b)) }));
+    // The answer gets as much room as the money that is left can pay for, after what the question itself costs.
+    const room = Math.min(64_000, Math.floor(((most - usd - (good ? 0.25 : 0.05)) * 1e6) / PRICE.output));
+    if (room < 6000) throw new Error('There is no money left for another answer');
     const r = await client.beta.messages.stream({
-      model: MODEL, max_tokens: 64_000, system: [{ type: 'text', text: GUIDE, cache_control: { type: 'ephemeral' } }],
+      model: MODEL, max_tokens: room, system: [{ type: 'text', text: GUIDE, cache_control: { type: 'ephemeral' } }],
       betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default', output_config: { effort: 'medium' }, messages,
     }).finalMessage();
     usd += costOf(r);
@@ -189,7 +193,6 @@ export async function make(c: Candidate, s: Site, client: Anthropic, say: (step:
     talk.push({ role: 'assistant', content: r.content as Block[] });
     return said(r);
   };
-  let good: Outcome | null = null;
   let looks = 0;
   try {
     let draft: Record<string, unknown> = {};

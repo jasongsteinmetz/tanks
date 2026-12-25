@@ -5,7 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Found, Modelled, Wanted } from '../landmarks/main.ts';
-import { Library } from '../landmarks/library.ts';
+import { BUDGET, Library } from '../landmarks/library.ts';
 
 export interface Site {
   /** Of the map. */
@@ -15,6 +15,8 @@ export interface Site {
   turn?: number;
   place: string;
   spot?: { name: string; place: string; story: string; lat: number; lon: number };
+  /** Dollars that its landmarks have cost so far. */
+  spent?: number;
 }
 
 export interface Progress {
@@ -47,6 +49,8 @@ const MOST_WAITING = 20;
 const MOST_KNOWN = 200;
 /** Dollars that one model may need. None is started with less than that left. */
 const ONE = 2.5;
+/** With less than this left for a map, no other model is started for it. One costs about 20 to 85 cents. */
+const LEAST = 1;
 
 export class Landmarks {
   readonly library: Library;
@@ -132,6 +136,7 @@ export class Landmarks {
   private async work(site: Site, p: Progress): Promise<boolean> {
     const { at, half, turn, place } = site;
     const found = await this.opt.alone(() => this.opt.run({ find: at, half, turn, place }, 2)) as Found;
+    site.spent = (site.spent ?? 0) + found.usd;
     if (found.broke) return false;
     p.best = found.best;
     p.ready = found.best.filter((n) => !found.missing.some((m) => m.c.name === n));
@@ -142,9 +147,18 @@ export class Landmarks {
         this.opt.log?.(`landmarks: the $${this.opt.monthly} for 30 days are nearly used up`);
         return false;
       }
+      const left = BUDGET - site.spent;
+      if (left < LEAST) {
+        this.opt.log?.(`landmarks: ${place}: the $${BUDGET} for one map are used up`);
+        p.best = p.best.filter((n) => p.ready.includes(n));
+        return true;
+      }
       p.state = 'model';
       p.now = wanted.c.name;
-      const r = await this.model(wanted);
+      const r = await this.model(wanted, left);
+      // Written down at once, so that a restart does not start with fresh money.
+      site.spent += r.usd;
+      this.keep();
       this.opt.log?.(`landmarks: ${wanted.c.name} ${r.ok ? 'modelled' : 'failed'} in ${r.seconds} s for $${r.usd.toFixed(2)}, ${r.notes}`);
       if (r.ok && !this.gone.has(site.id) && await this.opt.again(site)) p.ready.push(wanted.c.name);
       if (r.broke) return false;
@@ -152,7 +166,7 @@ export class Landmarks {
     return true;
   }
 
-  private async model(wanted: Wanted): Promise<Modelled> {
-    return await this.opt.run({ model: wanted }, 20) as Modelled;
+  private async model(wanted: Wanted, most: number): Promise<Modelled> {
+    return await this.opt.run({ model: wanted, most }, 20) as Modelled;
   }
 }

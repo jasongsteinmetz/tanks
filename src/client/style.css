@@ -219,12 +219,17 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .hud .sight .mag { position: absolute; left: calc(50% + 26vmin); top: calc(50% + 24vmin); color: #ffc26a; font-size: 18px; }
 .hud .sight .sshell { position: absolute; right: calc(50% + 26vmin); top: calc(50% + 24vmin); color: #ffc26a; font-size: 18px; }
 .hud.insight .look { display: none; }
+.hud .aside { position: absolute; left: 74%; top: 36%; transform: translate(-50%, -50%); visibility: hidden; padding: 5px 11px; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; background: var(--glass); border: 1px solid var(--line); color: var(--warm); }
+.hud .aside.port { left: 26%; }
+.hud .aside.on { visibility: visible; }
+.hud.mapped .aside { visibility: hidden; }
 .hud.insight .feed, .hud.insight .says { opacity: .75; }
 
 /* The large map */
 .hud .bigmap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 18px; background: rgba(4, 6, 8, .5); }
 .hud .bigmap[hidden] { display: none; }
 .hud .bigmap canvas { display: block; box-shadow: 0 0 0 1px #000, 0 12px 60px rgba(0, 0, 0, .8); }
+.hud .bigmap .zoom { display: none; }
 .hud .bigmap .key { position: absolute; right: 24px; top: 50%; transform: translateY(-50%); display: grid; gap: 9px; font-size: 15px; background: var(--glass); border: 1px solid var(--line); padding: 14px 18px; }
 .hud .bigmap .key b { font-size: 18px; max-width: 11em; }
 .hud .bigmap .key span { display: flex; align-items: center; gap: 10px; }
@@ -296,6 +301,12 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .tbtn.cam { right: calc(var(--r) + var(--w) + 7px); }
 .tbtn.ping2 { right: calc(var(--r) + var(--w) * 2 + 14px); }
 .tbtn.say2 { right: calc(var(--r) + var(--w) * 3 + 21px); }
+.tbtn, .touch .hud .shell { transition: opacity .15s; }
+/* Not tapped for a while. The shells and their numbers stay easier to read. */
+.tbtn.faded { opacity: .38; transition: opacity 1.2s; }
+.touch .hud .shell.faded { opacity: .6; transition: opacity 1.2s; }
+.touch .hud .shell.faded.none { opacity: .4; }
+.touch .hud .shell.need { opacity: 1; }
 .touch.seeing .tbtn.cam { opacity: .35; }
 .tbtn.gun2 { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 7h7M3 12h9M3 17h7' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M13 5h4l4 2.2L17 9.4h-4zM15 9.9h4l4 2.1-4 2.1h-4zM13 14.8h4l4 2.2-4 2.2h-4z'/%3E%3C/svg%3E"); }
 .tbtn.scope { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='7.5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M12 2v6M12 16v6M2 12h6M16 12h6' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='12' cy='12' r='1.3'/%3E%3C/svg%3E"); }
@@ -351,6 +362,9 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .touch .hud .hint { left: 50%; right: auto; bottom: auto; top: 88px; transform: translateX(-50%); width: max-content; max-width: 40vw; white-space: normal; font-size: 15px; text-align: center; }
 .touch .hud .poor { top: auto; bottom: calc(var(--b) + 160px); }
 .touch .hud .bigmap { pointer-events: auto; touch-action: none; }
+.touch .hud .bigmap .zoom { position: absolute; left: var(--l); top: 50%; transform: translateY(-50%); display: grid; gap: 14px; }
+.touch .hud .bigmap .zoom div { width: 56px; height: 56px; display: grid; place-content: center; font-size: 30px; font-weight: 700; line-height: 1; border-radius: 10px; border: 1.5px solid var(--line); background: var(--glass); }
+.touch .hud .bigmap .zoom div:active { background: rgba(255, 178, 62, .6); }
 .touch .hud .notices div { font-size: 20px; }
 .touch .hud .banner div { font-size: 27px; }
 .touch .hud .banner small { font-size: 15px; }

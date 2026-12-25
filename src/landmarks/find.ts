@@ -14,6 +14,8 @@ export interface Candidate {
   lat: number;
   lon: number;
   links: number;
+  /** A column, an obelisk or another monument, and not a building. */
+  monument?: true;
   year?: number;
   /** Height in metres as Wikidata has it. */
   tall?: number;
@@ -28,11 +30,20 @@ const THING = /\b(building|tower|skyscraper|church|cathedral|basilica|chapel|mos
 /** Works of art belong to whoever made them for 70 years after the artist's death. */
 const ART = /\b(sculpture|statue|public art|installation|artwork|work of art|art work|mural|fountain|relief)\b/i;
 
+/** Stands on open ground, where the map data has no building that could be shown instead. */
+const MONUMENT = /\b(monument|memorial|column|obelisk|statue|sculpture|triumphal arch|cenotaph|victory column|war memorial)\b/i;
+const HOUSE = /\b(museum|church|cathedral|chapel|basilica|palace|castle|house|library|theat(re|er)|school|station|hotel|hall|cemetery|prison|temple|mosque|synagogue|mausoleum|skyscraper|office|ruins|archaeological site|cultural|protected|heritage)\b/i;
+export const monument = (kinds: string): boolean => MONUMENT.test(kinds) && !HOUSE.test(kinds);
+/** So many languages of Wikipedia write about a building that is worth a look, and about a monument. */
+const KNOWN = [4, 2] as const;
+
 /** Why a place cannot be shown, whatever anybody thinks of it. */
 export function barred(kinds: string, about: string, year: number | undefined, died: number | undefined, ended: boolean, now = new Date().getFullYear()): string | null {
   if (ended) return 'gone';
   if (ART.test(kinds) || /\b(sculpture|statue|public art|installation)\b/i.test(about)) {
-    if (died !== undefined ? died > now - 71 : !(year !== undefined && year < now - 140)) return 'art that may still be protected';
+    // The dates of old columns are often those of a repair. Claude knows better, and is asked about the artist too.
+    const old = /\b(column|obelisk|triumphal arch)\b/i.test(kinds) ? 120 : 140;
+    if (died !== undefined ? died > now - 71 : !(year !== undefined && year < now - old)) return 'art that may still be protected';
   }
   if (NOTHING.test(kinds) && !THING.test(kinds)) return 'not a building';
   return THING.test(kinds) || THING.test(about) ? null : 'not a building';
@@ -40,23 +51,27 @@ export function barred(kinds: string, about: string, year: number | undefined, d
 
 const QUERY = (lat: number, lon: number, km: number): string => `SELECT ?i ?n ?d (SAMPLE(?at) AS ?c) ?links (MIN(?y) AS ?year) (MAX(?h) AS ?tall) (SAMPLE(?p) AS ?photo) (SAMPLE(?a) AS ?above) (SAMPLE(?e) AS ?ended) (MAX(?dead) AS ?died) (GROUP_CONCAT(DISTINCT ?kn;separator="; ") AS ?kinds) WHERE {
   SERVICE wikibase:around { ?i wdt:P625 ?at. bd:serviceParam wikibase:center "Point(${lon.toFixed(5)} ${lat.toFixed(5)})"^^geo:wktLiteral; wikibase:radius "${km.toFixed(2)}". }
-  ?i wikibase:sitelinks ?links. FILTER(?links >= 4)
-  ?i rdfs:label ?n. FILTER(LANG(?n) = "en")
+  ?i wikibase:sitelinks ?links. FILTER(?links >= ${KNOWN[1]})
+  OPTIONAL { ?i rdfs:label ?en. FILTER(LANG(?en) = "en") } OPTIONAL { ?i rdfs:label ?mul. FILTER(LANG(?mul) = "mul") } OPTIONAL { ?i wdt:P1705 ?own }
+  BIND(STR(COALESCE(?en, ?mul, ?own)) AS ?n) FILTER(BOUND(?n))
   OPTIONAL { ?i schema:description ?d. FILTER(LANG(?d) = "en") }
   OPTIONAL { ?i wdt:P31 ?k. ?k rdfs:label ?kn. FILTER(LANG(?kn) = "en") }
   OPTIONAL { ?i wdt:P571 ?y } OPTIONAL { ?i wdt:P18 ?p } OPTIONAL { ?i wdt:P8592 ?a } OPTIONAL { ?i wdt:P576 ?e } OPTIONAL { ?i wdt:P170/wdt:P570 ?dead }
   OPTIONAL { ?i p:P2048/psn:P2048/wikibase:quantityAmount ?h }
-} GROUP BY ?i ?n ?d ?links ORDER BY DESC(?links) LIMIT 100`;
+} GROUP BY ?i ?n ?d ?links ORDER BY DESC(?links) LIMIT 250`;
 
 /** Whoever asks Wikimedia has to say what program it is. */
 export const AGENT = { 'user-agent': 'tank-map-tool/1.0' };
 
 /** Best known first. Without an answer from Wikidata this fails. */
 export async function famous(lat: number, lon: number, half: number, turn = 0): Promise<Candidate[]> {
-  const r = await fetch('https://query.wikidata.org/sparql', {
+  const ask = (): Promise<Response> => fetch('https://query.wikidata.org/sparql', {
     method: 'POST', headers: { ...AGENT, accept: 'application/sparql-results+json', 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ query: QUERY(lat, lon, (half * Math.SQRT2) / 1000) }), signal: AbortSignal.timeout(25_000),
   });
+  let r = await ask();
+  // It is busy at times, and well again a moment later.
+  if (r.status >= 500) r = await new Promise((next) => setTimeout(next, 2000)).then(ask);
   if (!r.ok) throw new Error(`Wikidata answered ${r.status}`);
   const rows = ((await r.json()) as { results: { bindings: Record<string, { value: string }>[] } }).results.bindings;
   return rows.flatMap((b) => {
@@ -65,10 +80,12 @@ export async function famous(lat: number, lon: number, half: number, turn = 0): 
     const at = /Point\((\S+) (\S+)\)/.exec(text('c'));
     if (!at) return [];
     const p = { lat: Number(at[2]), lon: Number(at[1]) };
-    if (!within(p, lat, lon, half, turn) || barred(text('kinds'), text('d'), year('year'), year('died'), !!b.ended)) return [];
+    const stands = monument(text('kinds'));
+    // The building itself may lie a little beside the point, so its place is looked at later.
+    if (Number(text('links')) < KNOWN[stands ? 1 : 0] || !within(p, lat, lon, half + 100, turn) || barred(text('kinds'), text('d'), year('year'), year('died'), !!b.ended)) return [];
     const [born, tall] = [year('year'), Number(text('tall'))];
     return [{
-      id: text('i').split('/').at(-1)!, name: text('n'), about: text('d'), kinds: text('kinds'), ...p, links: Number(text('links')),
+      id: text('i').split('/').at(-1)!, name: text('n'), about: text('d'), kinds: text('kinds'), ...p, links: Number(text('links')), ...(stands && { monument: true as const }),
       ...(born !== undefined && { year: born }), ...(tall > 0 && { tall }), ...(b.photo && { photo: b.photo.value }), ...(b.above && { above: b.above.value }),
     }];
   });
@@ -98,7 +115,8 @@ const words = (t: string): string[] => t.toLowerCase().normalize('NFD').replace(
 export function siteOf(c: Candidate, area: Area): Site {
   const [x, z] = projector(area.lat, area.lon)([c.lon, c.lat]);
   const own = words(c.name);
-  const best = area.buildings.map((b) => {
+  // Only a small building can be a monument itself. A museum beside it is not.
+  const best = area.buildings.filter((b) => !c.monument || size(b.outline) < 900 || holds(b.outline, x, z)).map((b) => {
     const near = Math.min(...b.outline.map((p) => Math.hypot(p[0] - x, p[1] - z)));
     const on = holds(b.outline, x, z);
     const said = words(b.tags.name ?? '');
@@ -110,7 +128,12 @@ export function siteOf(c: Candidate, area: Area): Site {
     const cars = /parking|garage/i.test(`${b.tags.building ?? ''} ${b.tags.amenity ?? ''} ${b.tags.name ?? ''}`) ? -2 : 0;
     return { b, on, worth: (on ? 1 : 0) + cars + (near < 80 || on ? fits : 0) + (same && near < 150 ? 2 : 0) + (near < 12 ? 0.3 : 0) + Math.min(0.5, size(b.outline) / 40_000) };
   }).filter((e) => e.worth >= 1).sort((p, q) => q.worth - p.worth)[0]?.b;
-  if (!best) return { lat: c.lat, lon: c.lon, yaw: 0, done: false };
+  if (!best) {
+    // A monument in a square lines up with the large building beside it.
+    const beside = c.monument ? area.buildings.filter((b) => size(b.outline) > 400).map((b) => ({ b, near: Math.min(...b.outline.map((p) => Math.hypot(p[0] - x, p[1] - z))) })).filter((e) => e.near < 200)
+      .sort((p, q) => size(q.b.outline) / (q.near + 30) - size(p.b.outline) / (p.near + 30))[0]?.b : undefined;
+    return { lat: c.lat, lon: c.lon, yaw: beside ? squareOn(beside.outline) : 0, done: false };
+  }
   const yaw = squareOn(best.outline);
   const [s, k] = [Math.sin(yaw / 1024), Math.cos(yaw / 1024)];
   const flat = best.outline.map(([a, b]): [number, number] => [a * k - b * s, a * s + b * k]);

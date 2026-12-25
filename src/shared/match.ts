@@ -380,10 +380,14 @@ export class Match {
     }
     // Large teams need more places than there are, so the others stand around them.
     if (this.tanks.some((t) => Math.hypot(t.body.x - best.x, t.body.z - best.z) < 6)) {
+      const from = best;
       for (let n = 0; n < 40; n++) {
-        const [turn, out] = [n * 2.4, 10 + n * 0.6];
-        const p = this.nav.snap(best.x + Math.sin(turn) * out, best.z + Math.cos(turn) * out);
+        const [turn, far] = [n * 2.4, 10 + n * 0.6];
+        const p = this.nav.snap(from.x + Math.sin(turn) * far, from.z + Math.cos(turn) * far);
         if (this.tanks.some((t) => Math.hypot(t.body.x - p.x, t.body.z - p.z) < 9)) continue;
+        // Not in a closed yard. Asked from there, because a small yard is searched quickly.
+        const out = this.nav.path(p.x, p.z, from.x, from.z).at(-1);
+        if (!out || Math.hypot(out.x - from.x, out.z - from.z) > 6) continue;
         best = { ...p, yaw: best.yaw };
         break;
       }

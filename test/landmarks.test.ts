@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { sheet } from '../src/landmarks/draw.ts';
-import { type Candidate, siteOf } from '../src/landmarks/find.ts';
-import { type Entry, Library, within } from '../src/landmarks/library.ts';
+import { type Candidate, monument, siteOf } from '../src/landmarks/find.ts';
+import { type Entry, Library, pick, share, within } from '../src/landmarks/library.ts';
 import type { Found, Modelled } from '../src/landmarks/main.ts';
 import { parse } from '../src/landmarks/model.ts';
 import { PICTURES } from '../src/landmarks/paints.ts';
@@ -151,4 +151,76 @@ test('a landmark is matched with its own building', () => {
   const a = town();
   const c = { id: 'Q1', name: 'Old Gate', about: '', kinds: 'gate', lat: 40, lon: -100 + 62 / (111_320 * Math.cos((40 * Math.PI) / 180)), links: 9 } as Candidate;
   assert.equal(siteOf(c, a).osm, 'w7');
+});
+
+test('a map gets seven landmarks, and the best monument is always one of them', () => {
+  const b = (name: string, score: number, links: number, far = 100, monument?: true) => ({ name, score, links, far, ...(monument && { monument }) });
+  const houses = Array.from({ length: 9 }, (_, i) => b(`House ${i}`, 9 - Math.floor(i / 3), 50 - i));
+  const names = (l: { name: string }[]): string[] => l.map((e) => e.name);
+  assert.deepEqual(names(pick(houses)), names(houses.slice(0, 7)));
+  const found = names(pick([...houses, b('Far column', 6, 9, 400, true), b('Column in the middle', 6, 2, 9, true)]));
+  assert.deepEqual(found, [...names(houses.slice(0, 6)), 'Column in the middle']);
+  assert.deepEqual(names(pick([b('Obelisk', 9, 5, 10, true), b('Statue', 8, 5, 10, true), b('Hall', 7, 5)])), ['Obelisk', 'Statue', 'Hall'], 'others count like buildings');
+  assert.equal(monument('column; monument'), true);
+  assert.equal(monument('castle; cultural monument'), false);
+  assert.equal(monument('church building; historic monument'), false);
+});
+
+test('a landmark that the edge of the map cuts off does not count', async () => {
+  const box: [number, number][] = [[-50, -10], [50, -10], [50, 10], [-50, 10]];
+  const at = (east: number, yaw = 0) => ({ lat: 40, lon: -100 + east / (111_320 * Math.cos((40 * Math.PI) / 180)), yaw });
+  const part = (east: number, yaw = 0, turn = 0): number => Math.round(share(at(east, yaw), [box], 40, -100, 500, turn) * 100) / 100;
+  assert.equal(part(0), 1);
+  assert.equal(part(480), 0.7);
+  assert.equal(part(480, 1608), 1, 'its long side runs along the edge');
+  assert.equal(part(600), 0);
+  assert.equal(part(600, 0, 45), 1, 'a corner of the square points there');
+  assert.equal(share(at(0), [], 40, -100, 500), 1, 'a point has no ground');
+  const dir = await mkdtemp(join(tmpdir(), 'tanks-landmarks-'));
+  try {
+    const lib = new Library(dir);
+    for (let i = 1; i <= 9; i++) await lib.save(entry({ id: `Q${i}`, links: 50 - i }));
+    await lib.save(entry({ id: 'Q20', name: 'Column', links: 2, monument: true }));
+    const there = await lib.inside(40, -100, 500);
+    assert.deepEqual([there.length, there.some((e) => e.name === 'Column')], [7, true], 'a map that is made again keeps its monument');
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+
+test('one map costs no more than its five dollars, also after a restart', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tanks-landmarks-'));
+  try {
+    const given: number[] = [];
+    const names = Array.from({ length: 7 }, (_, i) => `Q${i + 1}`);
+    const opt = {
+      dir, monthly: 500, rest: 60, alone: <T>(work: () => Promise<T>): Promise<T> => work(), again: async (): Promise<boolean> => true,
+      run: async (job: object): Promise<Found | Modelled> => {
+        const { model, most } = job as { model?: Found['missing'][number]; most?: number };
+        if (!model) return { t: 'found', best: names, missing: names.map(wanted), usd: 0.1 };
+        given.push(Math.round(most! * 10) / 10);
+        return { t: 'modelled', ok: true, broke: false, usd: 0.9, seconds: 1, notes: '' };
+      },
+    };
+    const l = new Landmarks(opt);
+    l.add(site('a'));
+    await until(() => l.progress('a')!.state === 'done');
+    assert.deepEqual(given, [4.9, 4, 3.1, 2.2, 1.3]);
+    assert.deepEqual(l.progress('a')!.best, names.slice(0, 5), 'what is not coming is not announced');
+    given.length = 0;
+    l.add({ ...site('b'), spent: 3.5 });
+    await until(() => l.progress('b')!.state === 'done');
+    assert.deepEqual(given, [1.4]);
+  } finally {
+    await rm(dir, { recursive: true });
+  }
+});
+
+test('a monument on open ground lines up with its square and does not become the building beside it', () => {
+  const a = town();
+  a.buildings = [{ outline: [[-80, 40], [80, 60], [77, 90], [-83, 70]], tags: { building: 'yes' }, osm: 'w9' }];
+  const c = { id: 'Q5', name: 'Column', about: '', kinds: 'column', lat: 40, lon: -100, links: 4, monument: true } as Candidate;
+  const s = siteOf(c, a);
+  assert.deepEqual([s.osm, s.lat, s.lon], [undefined, 40, -100]);
+  assert.ok(Math.abs(Math.sin(2 * (s.yaw / 1024 + Math.atan2(20, 160)))) < 0.05, `${s.yaw}`);
 });

@@ -213,6 +213,31 @@ function gatling(): Wave {
   return level(echo(mix(body, w, 0.35), [[0.21, 0.4, 900], [0.47, 0.28, 600], [0.86, 0.2, 420], [1.35, 0.13, 300]]));
 }
 
+/** Eight heavy machine guns in the wings of a P-47, none of them in step with another. */
+function fifties(): Wave {
+  const w = make(4);
+  const shot = decay(mix(filter(noise(0.09), 'band', 900, 0.6), tone(0.09, 190, 80, 'saw'), 0.55), 0.0006, 0.02);
+  for (let g = 0; g < 8; g++) {
+    const rate = pick(12.4, 14);
+    for (let t = pick(0, 0.075); t < 1.8; t += 1 / rate + pick(-0.003, 0.003)) mix(w, shot, pick(0.6, 1), t);
+  }
+  mix(w, decay(filter(noise(2.2), 'low', 260), 0.05, 0.8), 0.5);
+  drive(w, 1.5);
+  const body = filter(w.slice(), 'low', 2100, 0.7, 900);
+  return level(echo(mix(body, w, 0.35), [[0.21, 0.36, 900], [0.47, 0.24, 600], [0.86, 0.16, 420], [1.3, 0.1, 300]]));
+}
+
+/** One big radial engine: the beat of four blades under the bark of eighteen cylinders. */
+function radial(): Wave {
+  const w = make(5);
+  mix(w, filter(tone(5, 90, 90, 'saw'), 'low', 520), 1);
+  mix(w, filter(tone(5, 90.6, 90.6, 'saw'), 'low', 900), 0.45);
+  mix(w, filter(tone(5, 202.4, 202.4, 'saw'), 'band', 610, 1.2), 0.6);
+  mix(w, tone(5, 45, 45), 0.35);
+  mix(w, filter(noise(5), 'band', 700, 0.7), 0.5);
+  return loop(level(drive(w, 1.5), 0.3));
+}
+
 /** Two turbofans: a broad rush with a thin whine on top. */
 function turbofan(): Wave {
   const w = filter(noise(5), 'low', 1700, 0.6);
@@ -329,7 +354,7 @@ export const RECIPES: Record<string, () => Wave> = {
   wind: () => wind(),
   siren: () => siren(),
   alarm: () => alarm(),
-  bell, bombers, gatling, turbofan,
+  bell, bombers, gatling, turbofan, fifties, radial,
   heartbeat,
   warn: () => beep(880, 0.13, 3),
   tick: () => beep(660, 0.07),

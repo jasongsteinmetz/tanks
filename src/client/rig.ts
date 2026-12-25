@@ -22,6 +22,7 @@ const thin = (s: Solid): boolean => s.kind === Kind.Lamp || s.kind === Kind.Sign
 const dirOf = (yaw: number, pitch: number, out: THREE.Vector3): THREE.Vector3 => out.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
 
 export class Rig {
+  /** Direction of the player's aim. The picture looks there too, except from the driver's hatch. */
   yaw = 0;
   pitch = -0.04;
   /** Position in ZOOMS. */
@@ -30,6 +31,8 @@ export class Rig {
   view: CameraView = CameraView.Chase;
   /** The wheel opened the sight, so it stays open without the right button. */
   scrolled = false;
+  /** Direction in which the picture looks: ahead along the hull for the driver. */
+  heading = 0;
   /** 0 outside, 1 in the sight, with a short blend for the dark frame. */
   blend = 0;
   shakeScale = 1;
@@ -129,7 +132,7 @@ export class Rig {
     const along = x * gx + (z - s.turretZ) * gz;
     if (along > 0) {
       const aside = Math.abs(x * gz - (z - s.turretZ) * gx);
-      const under = Math.max(s.hullH - 0.02, Math.min(y, s.gunY + Math.tan(b.gun) * along - 0.38));
+      const under = Math.max(s.hullH - 0.02, Math.min(y, s.gunY + Math.tan(b.gun) * along - 0.3));
       y = lerp(under, y, smoothstep(0.25, 0.6, aside));
     }
     hullToWorld(b, x, y, z, out);
@@ -141,7 +144,17 @@ export class Rig {
     this.trauma = Math.max(0, this.trauma - dt * 1.5);
     this.kick = Math.max(0, this.kick - dt * 3.2);
     this.blend = clamp(this.blend + (this.inSight ? dt : -dt) * 9, 0, 1);
-    const fwd = dirOf(this.yaw, this.pitch, this.fwd);
+    // The driver looks ahead over the bow, wherever the gun points, and leans with the hull.
+    let [ahead, tilt] = [this.yaw, this.pitch];
+    camera.up.set(0, 1, 0);
+    if (this.driving) {
+      hullToWorld(b, 0, -0.03, 1, this.a);
+      ahead = Math.atan2(this.a.x, this.a.z);
+      tilt = Math.atan2(this.a.y, Math.hypot(this.a.x, this.a.z));
+      hullToWorld(b, 0, 1, 0, camera.up);
+    }
+    this.heading = ahead;
+    const fwd = dirOf(ahead, tilt, this.fwd);
     const t = this.time;
     let fov: number = FOV;
     let sway = 0;
@@ -184,8 +197,8 @@ export class Rig {
     const shake = this.trauma * this.trauma * this.shakeScale;
     const wave = (f: number, p: number): number => Math.sin(t * f + p) * 0.6 + Math.sin(t * f * 1.83 + p * 2.1) * 0.4;
     const strength = this.inSight ? 0.012 / Math.sqrt(ZOOMS[this.zoom]!) : 0.02;
-    const yaw = this.yaw + wave(31, 1) * shake * strength + wave(1.9, 4) * sway;
-    const pitch = this.pitch + wave(37, 3) * shake * strength + wave(2.6, 7) * sway + this.kick * (this.inSight ? 0.006 : 0.008) * this.shakeScale;
+    const yaw = ahead + wave(31, 1) * shake * strength + wave(1.9, 4) * sway;
+    const pitch = tilt + wave(37, 3) * shake * strength + wave(2.6, 7) * sway + this.kick * (this.inSight ? 0.006 : 0.008) * this.shakeScale;
     if (!this.inSight) {
       // The driver is shaken less far, because the hull is close to the eyes.
       const far = this.driving ? 0.3 : 1;
@@ -194,7 +207,7 @@ export class Rig {
     }
     camera.position.copy(this.eye);
     dirOf(yaw, pitch, this.a).add(this.eye);
-    camera.up.set(Math.sin(wave(27, 2) * shake * 0.012) * Math.cos(this.yaw), 1, 0);
+    camera.up.x += Math.sin(wave(27, 2) * shake * 0.012) * Math.cos(ahead);
     camera.lookAt(this.a);
     if (Math.abs(camera.fov - fov) > 0.01) {
       camera.fov = fov;

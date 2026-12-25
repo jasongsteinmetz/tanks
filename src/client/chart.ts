@@ -34,6 +34,8 @@ export class Chart {
   readonly canvas = document.createElement('canvas');
   private readonly c: CanvasRenderingContext2D;
   private readonly w: World;
+  /** Pixels for each metre. */
+  readonly scale: number;
   /** Half the side of what is drawn, in metres. */
   readonly half: number;
   /** State of each building as it is drawn. */
@@ -44,6 +46,7 @@ export class Chart {
     this.drawn = new Uint8Array(w.buildings.length);
     this.half = w.half + 8;
     const scale = Math.min(3.2, 2000 / (this.half * 2));
+    this.scale = scale;
     this.canvas.width = this.canvas.height = Math.round(this.half * 2 * scale);
     this.c = this.canvas.getContext('2d')!;
     this.c.scale(scale, scale);

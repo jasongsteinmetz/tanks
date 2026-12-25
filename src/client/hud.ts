@@ -127,6 +127,7 @@ export class Hud {
     make('mag', 'mag', sight);
     make('sightShell', 'sshell', sight);
     make('look', 'look');
+    make('aside', 'aside');
     const gun = make('gun', 'gun');
     gun.innerHTML = '<svg viewBox="-24 -24 48 48"><circle class="back" r="15"/><circle class="load" r="15" pathLength="100" transform="rotate(-90)"/><circle class="dot" r="1.6"/></svg>';
     this.reload = gun.querySelector('.load')!;
@@ -333,6 +334,14 @@ export class Hud {
     this.root.classList.toggle('mapped', on);
   }
 
+  zoomMap(by: number): void {
+    this.big.zoom(by);
+  }
+
+  panMap(dx: number, dy: number): boolean {
+    return this.big.pan(dx, dy);
+  }
+
   get mapped(): boolean {
     return this.big.open;
   }
@@ -408,7 +417,7 @@ export class Hud {
       bad('.p-gun', (p & Part.Gun) !== 0);
       cells.parts!.set(own.arms.repair > 0 ? `REPAIRING ${Math.round(own.arms.repair * 100)}%` : p & Part.Fire ? 'ENGINE ON FIRE' : p ? (g.input.touch ? 'HOLD REPAIR' : 'DAMAGED · HOLD E') : own.protect > 0 ? 'PROTECTED' : own.hp < SPECS[own.body.cls]!.hp * 0.5 && own.arms.mends > 0 && own.arms.repairWait === 0 ? (g.input.touch ? 'HOLD REPAIR' : 'LOW · HOLD E') : '');
       cells.parts!.flag('good', own.arms.repair > 0 || (!p && own.protect > 0));
-      const turn = -(g.drawn.yaw - rig.yaw);
+      const turn = -(g.drawn.yaw - rig.heading);
       this.hull.setAttribute('transform', `rotate(${((turn * 180) / Math.PI).toFixed(1)})`);
       this.turret.setAttribute('transform', `rotate(${(((turn - g.drawn.turret) * 180) / Math.PI).toFixed(1)})`);
 
@@ -426,9 +435,11 @@ export class Hud {
       cells.smoke!.flag('none', a.smoke === 0 || a.smokeWait > 0);
       cells.mends!.set(finger ? `REPAIR ${a.mends}` : `E  REPAIR  ${a.mends}`);
       cells.mends!.flag('none', a.mends === 0 || a.repairWait > 0);
+      cells.mends!.flag('need', a.mends > 0 && a.repairWait === 0 && (own.body.parts !== 0 || own.hp < SPECS[own.body.cls]!.hp * 0.5));
       const flying = g.planes.some((o) => o.seat === net.seat?.id && o.t < 2);
       const asking = g.airUntil > env.time.value;
-      cells.air!.set(flying ? (finger ? 'INBOUND' : 'A-10 INBOUND') : finger ? (asking ? 'AGAIN' : `A-10 ${net.seat?.air ? 1 : 0}`) : `G  A-10  ${net.seat?.air ? 1 : 0}`);
+      // Once in each match, so there is no number: the button goes dim instead.
+      cells.air!.set(flying ? (finger ? 'INBOUND' : 'AIRSTRIKE INBOUND') : finger ? (asking ? 'AGAIN' : 'AIRSTRIKE') : 'G  AIRSTRIKE');
       cells.air!.flag('none', !net.seat?.air && !flying);
       cells.air!.flag('on', asking || flying);
       cells.mg!.style('transform', `scaleX(${a.mgHeat.toFixed(2)})`);
@@ -446,7 +457,17 @@ export class Hud {
         this.notice('HULL CRITICAL', 'bad');
       }
     }
-    if (this.place(cells.gun!, g.gunPoint, !own || g.menu)) this.circle(dt);
+    const seen = this.place(cells.gun!, g.gunPoint, !own || g.menu);
+    if (seen) this.circle(dt);
+    // The driver looks ahead, so the gun may point somewhere out of the picture.
+    const aside = own && !g.menu && !g.over && rig.driving && (!seen || Math.abs(this.v.x) > 0.96);
+    cells.aside!.flag('on', !!aside);
+    if (aside) {
+      const left = g.drawn.turret > 0;
+      const angle = `${Math.round(Math.abs((g.drawn.turret * 180) / Math.PI))}°`;
+      cells.aside!.set(left ? `◀ GUN ${angle}` : `GUN ${angle} ▶`);
+      cells.aside!.flag('port', left);
+    }
     this.place(cells.look!, rig.look, rig.inSight || !own || g.menu);
     cells.mark!.style('opacity', String(clamp((this.hitUntil - now) / 260, 0, 1).toFixed(2)));
 
@@ -473,7 +494,7 @@ export class Hud {
     this.floating();
     this.directions(now);
     this.drawCompass();
-    if (now > this.mapAt) {
+    if (now > this.mapAt || this.big.busy) {
       this.mapAt = now + 66;
       if (this.big.open) this.big.draw();
       else this.drawMap();
@@ -587,14 +608,14 @@ export class Hud {
     }
     if (g.airUntil > env.time.value) {
       const l = this.label('air', 'ammo');
-      l.name.set(g.airClear ? `A-10 HERE?  ${Math.round(Math.hypot(g.rig.look.x - here.x, g.rig.look.z - here.z))} m  ·  G TO CALL` : 'TOO FAR FOR THE A-10');
+      l.name.set(g.airClear ? `AIRSTRIKE HERE?  ${Math.round(Math.hypot(g.rig.look.x - here.x, g.rig.look.z - here.z))} m  ·  ${g.input.touch ? 'TAP AGAIN' : 'G TO CALL'}` : 'TOO FAR FOR AN AIRSTRIKE');
       this.place(l.at, p.copy(g.rig.look).setY(g.rig.look.y + 1.6), false);
     }
     for (const o of g.planes) {
       if (o.t > 1.8 || (o.team !== net.team && Math.hypot(o.x - here.x, o.z - here.z) > 60)) continue;
       const l = this.label(`a${o.seat}`, 'ping');
       l.root.style.color = TEAM_CSS[2];
-      l.name.set(o.t < 0 ? `A-10  ${Math.ceil(-o.t)} s` : 'A-10 GUNS');
+      l.name.set(o.t < 0 ? `AIRSTRIKE  ${Math.ceil(-o.t)} s` : 'AIRSTRIKE');
       this.place(l.at, p.set(o.x, o.y + 5, o.z), false);
     }
     net.world.supplies.forEach((s, i) => {
@@ -620,7 +641,7 @@ export class Hud {
         this.hurts.splice(i, 1);
         continue;
       }
-      const a = wrapAngle(Math.atan2(h.fx, h.fz) - this.g.rig.yaw);
+      const a = wrapAngle(Math.atan2(h.fx, h.fz) - this.g.rig.heading);
       h.e.style.transform = `rotate(${((-a * 180) / Math.PI).toFixed(1)}deg)`;
       h.e.style.opacity = String(Math.min(1, left / 700));
     }
@@ -633,7 +654,7 @@ export class Hud {
     c.clearRect(0, 0, w, 34);
     c.textAlign = 'center';
     c.font = '600 13px "Bahnschrift", "Roboto Condensed", "Arial Narrow", sans-serif';
-    const x = (a: number): number => w / 2 - (wrapAngle(a - g.rig.yaw) / 1.15) * (w / 2);
+    const x = (a: number): number => w / 2 - (wrapAngle(a - g.rig.heading) / 1.15) * (w / 2);
     // North is towards -z, unless the map is turned.
     const north = Math.PI + (g.net.world.plan.turn ?? 0);
     const names: Record<number, string> = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
@@ -690,7 +711,7 @@ export class Hud {
     this.chart.update();
     c.translate(n / 2, n / 2);
     // Up on the map is where the player looks. World +x lies to the left when looking along +z.
-    c.rotate(g.rig.yaw);
+    c.rotate(g.rig.heading);
     c.scale(-k, -k);
     c.translate(-g.drawn.x, -g.drawn.z);
     c.imageSmoothingEnabled = true;
@@ -702,7 +723,7 @@ export class Hud {
     c.fillStyle = sight;
     c.beginPath();
     c.moveTo(g.drawn.x, g.drawn.z);
-    c.arc(g.drawn.x, g.drawn.z, 95, Math.PI / 2 - g.rig.yaw - 0.55, Math.PI / 2 - g.rig.yaw + 0.55);
+    c.arc(g.drawn.x, g.drawn.z, 95, Math.PI / 2 - g.rig.heading - 0.55, Math.PI / 2 - g.rig.heading + 0.55);
     c.closePath();
     c.fill();
     // It lies in a dark tank, so it must not outshine the street.
@@ -720,7 +741,7 @@ export class Hud {
       k,
       rim,
       upright: () => {
-        c.rotate(-g.rig.yaw);
+        c.rotate(-g.rig.heading);
         c.scale(-1 / k, -1 / k);
       },
     });
@@ -735,7 +756,7 @@ export class Hud {
     c.stroke();
     // North, as on the compass.
     const q = n / 2 - 17;
-    const off = g.rig.yaw - (g.net.world.plan.turn ?? 0);
+    const off = g.rig.heading - (g.net.world.plan.turn ?? 0);
     const nx = n / 2 - Math.sin(off) * q;
     const ny = n / 2 + Math.cos(off) * q;
     c.fillStyle = 'rgba(8,10,12,.9)';
