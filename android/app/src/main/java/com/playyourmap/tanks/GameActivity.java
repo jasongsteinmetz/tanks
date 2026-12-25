@@ -51,6 +51,11 @@ public final class GameActivity extends Activity {
         page = new Page(getAssets());
         frame = new FrameLayout(this);
         frame.setBackgroundColor(Color.BLACK);
+        frame.setOnApplyWindowInsetsListener((v, insets) -> {
+            // The page ends where the keyboard begins, so that the name being typed can be seen.
+            v.setPadding(0, 0, 0, keyboard(insets));
+            return insets;
+        });
         setContentView(frame);
         fill();
         if (Build.VERSION.SDK_INT >= 33) {
@@ -155,6 +160,14 @@ public final class GameActivity extends Activity {
             getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                     | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
         }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static int keyboard(WindowInsets insets) {
+        if (Build.VERSION.SDK_INT >= 30) return insets.getInsets(WindowInsets.Type.ime()).bottom;
+        // Before Android 11 the keyboard and the navigation bar share one number.
+        int bottom = insets.getSystemWindowInsetBottom();
+        return bottom > insets.getStableInsetBottom() ? bottom : 0;
     }
 
     @Override

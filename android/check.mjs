@@ -35,7 +35,13 @@ async function attach() {
         waiting.get(m.id)?.(m.result);
         waiting.delete(m.id);
       };
+      // An app that closed never answers.
+      sock.onclose = () => {
+        for (const done of waiting.values()) done();
+        waiting.clear();
+      };
       const send = (method, params = {}) => new Promise((done) => {
+        if (sock.readyState !== WebSocket.OPEN) return done();
         waiting.set(++n, done);
         sock.send(JSON.stringify({ id: n, method, params }));
       });
@@ -61,13 +67,26 @@ async function until(page, what, text, seconds = 60) {
   check(ok, `${text} (${((Date.now() - from) / 1000).toFixed(1)} s)`);
   return ok;
 }
-const press = (page, name) => page.run(`[...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(name)})?.click()`);
-const open = () => sh(`am start -W -n ${APP}/.GameActivity -a android.intent.action.VIEW -d 'https://go.playyourmap.com/?debug&nopanel&seed=7&q=-1'`);
+/** Touches the screen as a finger does. */
+async function press(page, name) {
+  const at = await page.run(`(() => {
+    const b = [...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(name)});
+    const r = b?.getBoundingClientRect();
+    return r && [(r.left + r.width / 2) * devicePixelRatio, (r.top + r.height / 2) * devicePixelRatio].map(Math.round);
+  })()`);
+  check(!!at, `there is a button ${name}`);
+  if (at) sh(`input tap ${at.join(' ')}`);
+}
+const open = () => sh(`am start -W -n ${APP}/.GameActivity -a android.intent.action.VIEW -d 'https://go.playyourmap.com/?debug&nopanel&seed=7&q=-1&time=day&weather=clear'`);
 const showing = (name) => `window.tanks?.menu.showing === '${name}'`;
 
 console.log(sh('dumpsys webviewupdate | grep -i "current webview"'));
 adb('install', '-r', apk);
 sh('settings put secure immersive_mode_confirmations confirmed');
+// The processor draws here. A phone of the same shape with fewer pixels leaves it time for the rest.
+sh('settings put global hide_error_dialogs 1');
+sh('wm size 540x1200');
+sh('wm density 210');
 try {
   for (const online of [true, false]) {
     console.log(online ? '\nWith the internet' : '\nWithout the internet');
@@ -84,11 +103,22 @@ try {
     check(sh('logcat -d -s Tanks').includes(online ? 'Page from the website' : 'Page from the app'), `the page comes from the ${online ? 'website' : 'app'}`);
     console.log(`     ${await page.run('navigator.userAgent')}`);
     console.log(`     drawing with ${await page.run('window.tanks.menu.backend')}, ${await page.run('innerWidth')} x ${await page.run('innerHeight')} at ${await page.run('devicePixelRatio')}`);
-    await sleep(1500);
+    console.log(`     fingers: ${await page.run(`navigator.maxTouchPoints + ' points, ' + ['pointer: coarse', 'pointer: fine', 'any-pointer: coarse', 'any-pointer: fine'].filter((q) => matchMedia('(' + q + ')').matches)`)}`);
+    // An emulator also has a mouse. The first touch anywhere brings the menus for fingers.
+    sh('input tap 1190 270');
+    await sleep(3000);
     shot(online ? '1-start' : '5-start-offline');
     if (online) {
       await press(page, 'Join a lobby');
       await until(page, showing('name'), 'Join a lobby asks for a name');
+      await sleep(3000);
+      shot('1-name');
+      const seen = await page.run(`(() => { const r = document.querySelector('.menu input').getBoundingClientRect(); return innerHeight < 380 && r.top >= 0 && r.bottom <= innerHeight; })()`);
+      check(seen, 'the name can be seen above the keyboard');
+      // The first press puts the keyboard away.
+      sh('input keyevent KEYCODE_BACK');
+      await sleep(2000);
+      check(await page.run(showing('name')), 'Back puts the keyboard away');
       sh('input keyevent KEYCODE_BACK');
       await until(page, showing('start'), 'Back returns to the start screen', 15);
       await page.run(`navigator.clipboard.writeText('from the page')`);
