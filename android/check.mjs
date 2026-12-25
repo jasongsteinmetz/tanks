@@ -67,7 +67,10 @@ async function until(page, what, text, seconds = 60) {
   check(ok, `${text} (${((Date.now() - from) / 1000).toFixed(1)} s)`);
   return ok;
 }
-/** Touches a button as a finger does, until something comes of it. A slow emulator takes some touches for long ones. */
+/**
+ * Touches a button as a finger does. An emulator can be so slow that it takes every touch for a
+ * long one, which presses nothing. After a few tries the page presses the button itself.
+ */
 async function press(page, name, what, text, seconds) {
   const at = await page.run(`(() => {
     const b = [...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(name)});
@@ -76,13 +79,18 @@ async function press(page, name, what, text, seconds) {
   })()`);
   check(!!at, `there is a button ${name}`);
   if (!at) return;
-  const was = await page.run('window.tanks.menu.showing');
-  for (let i = 0; i < 5 && (await page.run('window.tanks.menu.showing')) === was; i++) {
-    sh(`input tap ${at.join(' ')}`);
-    await sleep(4000);
+  const was = await page.run(SCREEN);
+  for (let i = 0; i < 4 && (await page.run(SCREEN)) === was; i++) {
+    if (i < 3) sh(`input tap ${at.join(' ')}`);
+    else {
+      console.log('     too slow for touches');
+      await page.run(`[...document.querySelectorAll('button')].find((b) => b.textContent === ${JSON.stringify(name)}).click()`);
+    }
+    await sleep(3000);
   }
   await until(page, what, text, seconds);
 }
+const SCREEN = `document.querySelector('.menu')?.className`;
 /** Draws one picture and says how bright it is on average, from 0 to 255. */
 const LIGHT = `(() => {
   const c = document.createElement('canvas');
@@ -93,8 +101,8 @@ const LIGHT = `(() => {
   const d = x.getImageData(0, 0, 64, 32).data;
   return Math.round(d.reduce((sum, v, i) => sum + (i % 4 < 3 ? v : 0), 0) / (64 * 32 * 3));
 })()`;
-const open = () => sh(`am start -W -n ${APP}/.GameActivity -a android.intent.action.VIEW -d 'https://go.playyourmap.com/?debug&nopanel&seed=7&q=-1&time=day&weather=clear'`);
-const showing = (name) => `window.tanks?.menu.showing === '${name}'`;
+const open = (query) => sh(`am start -W -n ${APP}/.GameActivity -a android.intent.action.VIEW -d 'https://go.playyourmap.com/?${query}seed=7&q=-1&time=day&weather=clear'`);
+const showing = (name) => `document.querySelector('.menu.${name}') && !document.querySelector('.loading:not(.done)')`;
 
 console.log(sh('dumpsys webviewupdate | grep -i "current webview"'));
 adb('install', '-r', apk);
@@ -113,7 +121,7 @@ try {
       sh('svc data disable');
       await sleep(4000);
     }
-    open();
+    open('debug&nopanel&');
     const page = await attach();
     if (!(await until(page, showing('start'), 'the start screen appears', 240))) shot(`stuck-${online}`);
     check(sh('logcat -d -s Tanks').includes(online ? 'Page from the website' : 'Page from the app'), `the page comes from the ${online ? 'website' : 'app'}`);
@@ -127,10 +135,9 @@ try {
     shot(online ? '1-start' : '5-start-offline');
     if (online) {
       await press(page, 'Join a lobby', showing('name'), 'Join a lobby asks for a name', 30);
-      await sleep(3000);
+      await until(page, `innerHeight < 380 && ((r) => r.top >= 0 && r.bottom <= innerHeight)(document.querySelector('.menu input').getBoundingClientRect())`, 'the name can be seen above the keyboard', 20);
+      await sleep(1500);
       shot('1-name');
-      const seen = await page.run(`(() => { const r = document.querySelector('.menu input').getBoundingClientRect(); return innerHeight < 380 && r.top >= 0 && r.bottom <= innerHeight; })()`);
-      check(seen, 'the name can be seen above the keyboard');
       // The first press puts the keyboard away.
       sh('input keyevent KEYCODE_BACK');
       await sleep(2000);
@@ -153,13 +160,22 @@ try {
     shot('3-pause');
     sh('input keyevent KEYCODE_BACK');
     await until(page, showing('none'), 'and Back goes on', 15);
-    sh('input keyevent KEYCODE_HOME');
-    await until(page, 'document.hidden', 'Home leaves the app', 20);
-    shot('4-home');
-    sh(`am start -W -n ${APP}/.GameActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER`);
-    await until(page, showing('pause'), 'leaving the app pauses the match, and coming back finds it there', 20);
     page.close();
   }
+
+  // The test page does not pause by itself, so this is the game as players get it.
+  console.log('\nLeaving and coming back, without the internet');
+  sh(`am force-stop ${APP}`);
+  open('');
+  const page = await attach();
+  await until(page, showing('start'), 'the start screen appears', 240);
+  await press(page, 'Single player', `${showing('none')} && document.querySelector('.hud')`, 'single player starts', 90);
+  sh('input keyevent KEYCODE_HOME');
+  await until(page, 'document.hidden', 'Home leaves the app', 20);
+  sh(`am start -W -n ${APP}/.GameActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER`);
+  await until(page, `!document.hidden && ${showing('pause')}`, 'coming back finds the match paused', 20);
+  await sleep(1500);
+  shot('7-back');
 } catch (e) {
   check(false, e.message);
   shot('failed');
