@@ -1,7 +1,7 @@
 // Works on landmarks as a program of its own, one step at a time, and ends. The game server starts it.
 // It reads one line of JSON and writes one line for each step, then the result.
 //
-//   echo '{"find":[48.8584,2.2945],"half":570,"place":"Paris"}' | node src/landmarks/main.ts   the best five, and which of them have no model yet
+//   echo '{"find":[48.8584,2.2945],"half":570,"place":"Paris"}' | node src/landmarks/main.ts   the best ones, and which of them have no model yet
 //   echo '{"model":{…}}' | node src/landmarks/main.ts                                           builds one of them
 
 import { readFile } from 'node:fs/promises';
@@ -11,7 +11,7 @@ import { text as all } from 'node:stream/consumers';
 import Anthropic from '@anthropic-ai/sdk';
 import { loadArea } from '../mapdata/store.ts';
 import { type Candidate, famous, type Site, siteOf } from './find.ts';
-import { Library, MOST, WORTH } from './library.ts';
+import { BUDGET, Library, pick, share, within, WORTH } from './library.ts';
 import { broke, choose, make, passing } from './model.ts';
 
 export interface Wanted {
@@ -54,7 +54,8 @@ async function find([lat, lon]: [number, number], half: number, turn: number, pl
   const list = await famous(lat, lon, half, turn);
   const have = new Map((await library.entries()).map((e) => [e.id, e]));
   let verdicts = await library.verdicts();
-  const fresh = list.filter((c) => !have.has(c.id) && !verdicts[c.id]).slice(0, 40);
+  const unknown = list.filter((c) => !have.has(c.id) && !verdicts[c.id]);
+  const fresh = [...unknown.filter((c) => c.monument).slice(0, 15), ...unknown.filter((c) => !c.monument).slice(0, 40)];
   let usd = 0;
   if (fresh.length) {
     say('choose');
@@ -73,19 +74,25 @@ async function find([lat, lon]: [number, number], half: number, turn: number, pl
   if (!good.length) return { t: 'found', best: [], missing: [], usd };
   say('data');
   const { area } = await loadArea({ lat, lon, half: Math.ceil(half * Math.SQRT2) + 150 }, { dir: join(state, 'mapdata') });
-  const best: Wanted[] = [];
+  const there: Wanted[] = [];
   for (const c of good) {
-    const site = siteOf(c, area);
+    const old = have.get(c.id);
+    const site = old ? { ...siteOf(c, area), lat: old.lat, lon: old.lon, yaw: old.yaw } : siteOf(c, area);
+    // What stands outside of the map, or is cut off by its edge, would take the place of something that players can see.
+    if (!within(site, lat, lon, half, turn) || share(site, site.outline ? [site.outline] : [], lat, lon, half, turn) < (old ? 0.5 : 0.7)) continue;
     // Two names for one building give one model.
-    if (best.length < MOST && !(site.osm && best.some((b) => b.site.osm === site.osm))) best.push({ c, site });
+    if (!(site.osm && there.some((b) => b.site.osm === site.osm))) there.push({ c, site });
   }
-  return { t: 'found', best: best.map((b) => b.c.name), missing: best.filter((b) => !b.site.done && !have.has(b.c.id)), usd };
+  const best = pick(there.map((b) => ({ ...b, score: score(b.c), links: b.c.links, far: Math.hypot(b.site.lat - lat, (b.site.lon - lon) * Math.cos((lat * Math.PI) / 180)), ...(b.c.monument && { monument: true as const }) })));
+  // The monument is modelled first, so that the money cannot run out before it.
+  const missing = best.filter((b) => !b.site.done && !have.has(b.c.id)).sort((a, b) => Number(!!b.monument) - Number(!!a.monument) || b.score - a.score || b.links - a.links);
+  return { t: 'found', best: best.map((b) => b.c.name), missing: missing.map(({ c, site }) => ({ c, site })), usd };
 }
 
-async function model({ c, site }: Wanted): Promise<Modelled> {
-  const entry = { id: c.id, name: c.name, lat: site.lat, lon: site.lon, yaw: site.yaw, ...(site.osm && { osm: site.osm }), links: c.links };
+async function model({ c, site }: Wanted, most: number): Promise<Modelled> {
+  const entry = { id: c.id, name: c.name, lat: site.lat, lon: site.lon, yaw: site.yaw, ...(site.osm && { osm: site.osm }), links: c.links, ...(c.monument && { monument: true as const }) };
   try {
-    const r = await make(c, site, await client(), say, (o, usd) => library.save({ ...entry, ...o, usd, made: new Date().toISOString(), seconds: since() }));
+    const r = await make(c, site, await client(), say, (o, usd) => library.save({ ...entry, ...o, usd, made: new Date().toISOString(), seconds: since() }), most);
     await library.save({ ...entry, model: r.model, firm: r.firm, looks: r.looks, usd: r.usd, made: new Date().toISOString(), seconds: since() });
     const notes = r.notes.join(', ');
     await library.pay({ what: 'model', id: c.id, name: c.name, ok: true, usd: r.usd, seconds: since(), notes });
@@ -100,7 +107,7 @@ async function model({ c, site }: Wanted): Promise<Modelled> {
   }
 }
 
-const job = JSON.parse(await all(process.stdin)) as { find?: [number, number]; half?: number; turn?: number; place?: string; model?: Wanted };
-const result = job.model ? await model(job.model) : await find(job.find!, job.half ?? 570, job.turn ?? 0, job.place ?? 'this spot');
+const job = JSON.parse(await all(process.stdin)) as { find?: [number, number]; half?: number; turn?: number; place?: string; model?: Wanted; most?: number };
+const result = job.model ? await model(job.model, job.most ?? BUDGET) : await find(job.find!, job.half ?? 570, job.turn ?? 0, job.place ?? 'this spot');
 console.log(JSON.stringify(result));
 process.exit(0);
