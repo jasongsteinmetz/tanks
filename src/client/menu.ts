@@ -52,12 +52,12 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Record<
 
 const CONTROLS: readonly (readonly [string, string])[] = [
   ['W S · ↑ ↓', 'Throttle up or down a quarter, hold to go on'], ['A D · ← →', 'Turn the hull'], ['Mouse', 'Aim the turret'], ['Left button', 'Main gun'], ['Right button', 'Hold for the sight'], ['Wheel', 'Into the sight, magnification'],
-  ['V', 'Camera: chase, wide chase, driver'], ['Space', 'Machine gun'], ['Shift', 'Engine surge'], ['1 · 2', 'AP or HE shells'], ['F', 'Smoke'], ['G', 'A-10 air support, once in each match: press to aim, again to call'], ['L', 'Headlights'], ['E', 'Hold still and repair, less each time'], ['Q', 'Mark a place'], ['C', 'Quick messages'], ['Tab', 'Scores'], ['M', 'Map of the whole place, press again to close'], ['P · Esc', 'Menu'],
+  ['V', 'Camera: chase, wide chase, driver'], ['Space', 'Machine gun'], ['Shift', 'Engine surge'], ['1 · 2', 'AP or HE shells'], ['F', 'Smoke'], ['G', 'A-10 air support, once in each match: press to aim, again to call'], ['L', 'Headlights'], ['E', 'Hold still and repair, less each time'], ['Q', 'Mark a place'], ['C', 'Quick messages'], ['Tab', 'Scores'], ['M', 'Map of the whole place, press again to close. The wheel zooms it, and the mouse then moves it'], ['P · Esc', 'Menu'],
 ];
 
 const TOUCHES: readonly (readonly [string, string])[] = [
   ['Left stick', 'Drive and turn. The further you pull, the faster. Pull far past the rim for extra engine power'], ['Right stick', 'Aim. Let go and tap it to fire the main gun. The settings can change it to aiming by dragging'], ['MG', 'Machine gun'], ['SIGHT', 'Gun sight on and off, then ZOOM for a closer look'],
-  ['AP · HE', 'Kind of shell'], ['SMOKE', 'Hide behind smoke'], ['REPAIR', 'Hold still and hold the button, less each time'], ['A-10', 'Air support, once in each match: tap to aim, again to call'], ['LIGHTS', 'Headlights on and off. Tanks notice you from further away while they are on'], ['VIEW', 'Camera: chase, wide chase, driver'], ['MARK · SAY', 'Mark a place, quick messages'], ['Small map', 'Opens the map of the whole place'], ['Time', 'Tap it for the scores'],
+  ['AP · HE', 'Kind of shell'], ['SMOKE', 'Hide behind smoke'], ['REPAIR', 'Hold still and hold the button, less each time'], ['A-10', 'Air support, once in each match: tap to aim, again to call'], ['LIGHTS', 'Headlights on and off. Tanks notice you from further away while they are on'], ['VIEW', 'Camera: chase, wide chase, driver'], ['MARK · SAY', 'Mark a place, quick messages'], ['Small map', 'Opens the map of the whole place. Pinch to zoom, drag to move, tap to close'], ['Time', 'Tap it for the scores'],
 ];
 
 /** Remembers a map together with its sky. */

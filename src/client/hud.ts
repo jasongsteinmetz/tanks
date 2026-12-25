@@ -333,6 +333,14 @@ export class Hud {
     this.root.classList.toggle('mapped', on);
   }
 
+  zoomMap(by: number): void {
+    this.big.zoom(by);
+  }
+
+  panMap(dx: number, dy: number): boolean {
+    return this.big.pan(dx, dy);
+  }
+
   get mapped(): boolean {
     return this.big.open;
   }
@@ -426,6 +434,7 @@ export class Hud {
       cells.smoke!.flag('none', a.smoke === 0 || a.smokeWait > 0);
       cells.mends!.set(finger ? `REPAIR ${a.mends}` : `E  REPAIR  ${a.mends}`);
       cells.mends!.flag('none', a.mends === 0 || a.repairWait > 0);
+      cells.mends!.flag('need', a.mends > 0 && a.repairWait === 0 && (own.body.parts !== 0 || own.hp < SPECS[own.body.cls]!.hp * 0.5));
       const flying = g.planes.some((o) => o.seat === net.seat?.id && o.t < 2);
       const asking = g.airUntil > env.time.value;
       cells.air!.set(flying ? (finger ? 'INBOUND' : 'A-10 INBOUND') : finger ? (asking ? 'AGAIN' : `A-10 ${net.seat?.air ? 1 : 0}`) : `G  A-10  ${net.seat?.air ? 1 : 0}`);
@@ -473,7 +482,7 @@ export class Hud {
     this.floating();
     this.directions(now);
     this.drawCompass();
-    if (now > this.mapAt) {
+    if (now > this.mapAt || this.big.busy) {
       this.mapAt = now + 66;
       if (this.big.open) this.big.draw();
       else this.drawMap();

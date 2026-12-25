@@ -580,8 +580,14 @@ export class Game {
 
     // Aim.
     const playing = !this.menu && !this.over;
-    if (playing) rig.turn(input.dx, input.dy, settings.sensitivity, settings.invert);
+    // The mouse moves a zoomed map, and the turret stays where it is.
+    const panned = playing && !input.touch && this.hud.panMap(input.dx * settings.sensitivity, input.dy * settings.sensitivity);
+    if (playing && !panned) rig.turn(input.dx, input.dy, settings.sensitivity, settings.invert);
     input.dx = input.dy = 0;
+    if (input.wheel && this.hud.mapped) {
+      this.hud.zoomMap(input.wheel < 0 ? 1.35 : 1 / 1.35);
+      input.wheel = 0;
+    }
     if (input.wheel) {
       // Scrolling in opens the sight. Scrolling out past the lowest step closes it.
       const next = rig.zoom - Math.sign(input.wheel);
