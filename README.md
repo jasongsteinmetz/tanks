@@ -124,7 +124,7 @@ starts a copy of the page that is packed into it, and single player works. That 
 the app, so make a new app now and then.
 
 The workflow "Android app" builds it after a change in `android`, or when started by hand, and plays
-on two emulated phones. The result is in the draft release "Android test builds". Sign it with
+on two emulated phones. The result is at the bottom of the run's page on GitHub. Sign it with
 `android/sign.sh`, always with the same key, which is not in this repository. To build it here instead:
 `npm run build`, then `./gradlew assembleDebug` in `android`, with the Android SDK installed.
 
