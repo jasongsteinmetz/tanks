@@ -228,6 +228,8 @@ type Bin = ReturnType<typeof emptyBin>;
 interface Share {
   corners: number[];
   index: number[];
+  /** Filled when the first copy is made. */
+  flat?: Float64Array;
 }
 
 /**
@@ -237,8 +239,20 @@ interface Share {
 function split(g: THREE.BufferGeometry): { large: Share; small: Share } {
   const names = ['position', 'normal', 'color', 'surf', 'pivot', 'blink'].map((n) => g.getAttribute(n));
   const pos = names[0]!;
-  const same = new Map<string, number>();
-  const spot = new Map<string, number>();
+  // Everything about each corner in thousandths, side by side.
+  const wide = names.reduce((n, a) => n + a.itemSize, 0);
+  const all = new Float64Array(pos.count * wide);
+  let from = 0;
+  for (const a of names) {
+    for (let i = 0; i < pos.count; i++) for (let k = 0; k < a.itemSize; k++) all[i * wide + from + k] = Math.round(a.getComponent(i, k) * 1000);
+    from += a.itemSize;
+  }
+  const alike = (a: number, b: number, n: number): boolean => {
+    for (let k = 0; k < n; k++) if (all[a * wide + k] !== all[b * wide + k]) return false;
+    return true;
+  };
+  /** The different corners at each place, by a number made from the place. Different places may share one. */
+  const spots = new Map<number, number[]>();
   const up: number[] = [];
   const find = (i: number): number => {
     while (up[i] !== i) i = up[i] = up[up[i]!]!;
@@ -247,18 +261,23 @@ function split(g: THREE.BufferGeometry): { large: Share; small: Share } {
   const corner: number[] = [];
   const place: number[] = [];
   for (let i = 0; i < pos.count; i++) {
-    const at = [pos.getX(i), pos.getY(i), pos.getZ(i)].map((v) => Math.round(v * 1000)).join();
-    let p = spot.get(at);
-    if (p === undefined) {
-      spot.set(at, (p = up.length));
-      up.push(p);
+    const o = i * wide;
+    const key = (Math.imul(all[o]!, 73856093) ^ Math.imul(all[o + 1]!, 19349663) ^ Math.imul(all[o + 2]!, 83492791)) | 0;
+    let there = spots.get(key);
+    if (!there) spots.set(key, (there = []));
+    let p = -1;
+    let c = -1;
+    for (const k of there) {
+      if (!alike(k, i, 3)) continue;
+      p = place[k]!;
+      if (!alike(k, i, wide)) continue;
+      c = k;
+      break;
     }
+    if (p < 0) up.push((p = up.length));
+    if (c < 0) there.push((c = i));
     place.push(p);
-    let key = '';
-    for (const a of names) for (let k = 0; k < a.itemSize; k++) key += Math.round(a.getComponent(i, k) * 1000) + ',';
-    const c = same.get(key);
-    if (c === undefined) same.set(key, i);
-    corner.push(c ?? i);
+    corner.push(c);
   }
   const order = g.index ? Array.from(g.index.array) : corner.map((_, i) => i);
   // Triangles that share a corner belong to the same part.
@@ -301,6 +320,24 @@ function split(g: THREE.BufferGeometry): { large: Share; small: Share } {
   return { large, small };
 }
 
+/** Numbers for each corner in `flatten`. */
+const FLAT = 16;
+
+/** The numbers of all corners in one row, ready to be copied many times. A red below zero stands for the paint of the copy. */
+function flatten(g: THREE.BufferGeometry, corners: number[]): Float64Array {
+  const [pos, nor, col, srf, blk, pvt] = ['position', 'normal', 'color', 'surf', 'blink', 'pivot'].map((n) => g.getAttribute(n)) as THREE.BufferAttribute[];
+  const out = new Float64Array(corners.length * FLAT);
+  corners.forEach((i, k) => {
+    const [r, gr, b] = [col!.getX(i), col!.getY(i), col!.getZ(i)];
+    const painted = r > 0.99 && gr < 0.01 && b > 0.99;
+    // Square roots keep dark colours precise in eight bits.
+    out.set([pos!.getX(i), pos!.getY(i), pos!.getZ(i), nor!.getX(i), nor!.getY(i), nor!.getZ(i),
+      painted ? -1 : Math.sqrt(r) * 255, Math.sqrt(gr) * 255, Math.sqrt(b) * 255, Math.min(255, srf!.getZ(i) * 25),
+      srf!.getX(i) * 255, srf!.getY(i) * 255, blk!.getX(i) * 16, pvt!.getX(i), pvt!.getY(i), pvt!.getZ(i)], k * FLAT);
+  });
+  return out;
+}
+
 /** Collects copies of templates, sorted into tiles of the map. */
 export class PieceBins {
   private readonly bins = new Map<string, Bin>();
@@ -329,37 +366,54 @@ export class PieceBins {
     const key = `${near},${Math.floor(foot.x / size)},${Math.floor(foot.z / size)}`;
     let bin = this.bins.get(key);
     if (!bin) this.bins.set(key, (bin = emptyBin(near)));
-    const g = t.geometry;
-    const pos = g.getAttribute('position');
-    const nor = g.getAttribute('normal');
-    const col = g.getAttribute('color');
-    const srf = g.getAttribute('surf');
-    const pvt = g.getAttribute('pivot');
-    const blk = g.getAttribute('blink');
+    const { loose } = t;
+    const count = share.corners.length;
+    const d = (share.flat ??= flatten(t.geometry, share.corners));
     const first = bin.position.length / 3;
     const list = bin.index.room(share.index.length);
-    share.index.forEach((k, i) => (list.data[list.at + i] = first + k));
+    for (let i = 0; i < share.index.length; i++) list.data[list.at + i] = first + share.index[i]!;
+    const position = bin.position.room(count * 3);
+    const normal = bin.normal.room(count * 4);
+    const color = bin.color.room(count * 4);
+    const piv = bin.piv.room(count * 4);
+    const surf = bin.surf.room(count * 4);
+    const tr = Math.sqrt(tint.r) * 255;
+    const tg = Math.sqrt(tint.g) * 255;
+    const tb = Math.sqrt(tint.b) * 255;
     c.copy(foot);
     let last = -1;
     let part = rnd;
-    for (const i of share.corners) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(m);
-      n.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
-      bin.position.push(v.x, v.y, v.z);
-      bin.normal.push(n.x * 127, n.y * 127, n.z * 127, 0);
-      const painted = col.getX(i) > 0.99 && col.getY(i) < 0.01 && col.getZ(i) > 0.99;
-      // Square roots keep dark colours precise in eight bits.
-      bin.color.push(Math.sqrt(painted ? tint.r : col.getX(i)) * 255, Math.sqrt(painted ? tint.g : col.getY(i)) * 255, Math.sqrt(painted ? tint.b : col.getZ(i)) * 255, Math.min(255, srf.getZ(i) * 25));
-      if (t.loose) {
-        const id2 = pvt.getX(i) * 7.1 + pvt.getY(i) * 13.7 + pvt.getZ(i) * 3.3;
+    for (let i = 0, o = 0, p = position.at, q = 0; i < count; i++, o += FLAT, p += 3, q += 4) {
+      v.set(d[o]!, d[o + 1]!, d[o + 2]!).applyMatrix4(m);
+      n.set(d[o + 3]!, d[o + 4]!, d[o + 5]!).applyMatrix3(nm).normalize();
+      position.data[p] = v.x;
+      position.data[p + 1] = v.y;
+      position.data[p + 2] = v.z;
+      normal.data[normal.at + q] = n.x * 127;
+      normal.data[normal.at + q + 1] = n.y * 127;
+      normal.data[normal.at + q + 2] = n.z * 127;
+      normal.data[normal.at + q + 3] = 0;
+      const painted = d[o + 6]! < 0;
+      color.data[color.at + q] = painted ? tr : d[o + 6]!;
+      color.data[color.at + q + 1] = painted ? tg : d[o + 7]!;
+      color.data[color.at + q + 2] = painted ? tb : d[o + 8]!;
+      color.data[color.at + q + 3] = d[o + 9]!;
+      if (loose) {
+        const id2 = d[o + 13]! * 7.1 + d[o + 14]! * 13.7 + d[o + 15]! * 3.3;
         if (id2 !== last) {
           last = id2;
           part = (Math.abs(Math.sin(id2 * 91.7 + rnd * 17)) * 43758.5) % 1;
-          c.fromBufferAttribute(pvt, i).applyMatrix4(m);
+          c.set(d[o + 13]!, d[o + 14]!, d[o + 15]!).applyMatrix4(m);
         }
       }
-      bin.piv.push(c.x, c.y, c.z, id);
-      bin.surf.push(srf.getX(i) * 255, srf.getY(i) * 255, blk.getX(i) * 16, (t.loose ? part : rnd) * 255);
+      piv.data[piv.at + q] = c.x;
+      piv.data[piv.at + q + 1] = c.y;
+      piv.data[piv.at + q + 2] = c.z;
+      piv.data[piv.at + q + 3] = id;
+      surf.data[surf.at + q] = d[o + 10]!;
+      surf.data[surf.at + q + 1] = d[o + 11]!;
+      surf.data[surf.at + q + 2] = d[o + 12]!;
+      surf.data[surf.at + q + 3] = (loose ? part : rnd) * 255;
     }
   }
 
