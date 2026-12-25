@@ -13,7 +13,7 @@ import { Place } from './gfx/place.ts';
 import type { Scenery } from './gfx/scenery.ts';
 import { Survivors } from './gfx/survivors.ts';
 import { Spectacle } from './gfx/spectacle.ts';
-import { type Quality, Stage, TIERS } from './gfx/stage.ts';
+import { type Quality, Stage, tierOf } from './gfx/stage.ts';
 import { settings } from './settings.ts';
 import { Effects } from './gfx/effects.ts';
 import { Beams, markerMaterial, markerShape, Supply, supplyShapes } from './gfx/extras.ts';
@@ -69,17 +69,17 @@ export class View {
 
   setQuality(q: Quality): void {
     this.stage.setQuality(q);
-    this.lights.grid.perCell = TIERS[q]!.lights;
+    this.lights.grid.perCell = tierOf(q).lights;
     this.lights.lead.castShadow = q > 0;
-    this.effects.amount = [0.4, 0.7, 1, 1.25][q]!;
+    this.effects.amount = [0.25, 0.4, 0.7, 1, 1.25][q + 1]!;
     this.setPieces();
-    this.rain.density([0.45, 0.8, 1, 1.4][q]!);
+    this.rain.density([0.3, 0.45, 0.8, 1, 1.4][q + 1]!);
   }
 
   /** Loose pieces for the graphics quality and the player's own choice. */
   setPieces(): void {
     const share = [0, 0.4, 1][settings.debris] ?? 1;
-    this.effects.setPieces(this.blind ? 0 : Math.round([110, 240, 420, 700][this.stage.quality]! * share));
+    this.effects.setPieces(this.blind ? 0 : Math.round([0, 110, 240, 420, 700][this.stage.quality + 1]! * share));
   }
 
   /** Draws everything once that appears only later, so that its shaders are ready. */

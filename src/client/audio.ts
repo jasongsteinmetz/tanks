@@ -82,6 +82,8 @@ export class Sound {
     };
     const start = (): void => this.open();
     addEventListener('pointerdown', start);
+    // For a finger, the browser counts only the end of a touch.
+    addEventListener('pointerup', start);
     addEventListener('keydown', start);
     onChange(() => this.volumes());
   }

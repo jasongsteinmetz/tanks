@@ -32,6 +32,7 @@ export class BigMap {
   /** Everything that stands still, at the size of the screen. */
   private readonly under = document.createElement('canvas');
   private readonly over = document.createElement('canvas');
+  private readonly close: HTMLElement;
   private key = '';
 
   constructor(g: Game, chart: Chart) {
@@ -59,15 +60,15 @@ export class BigMap {
     row('dot', TEAM_CSS[g.net.team === 0 && g.net.mode === 1 ? 1 : 2], 'Spotted enemy nearby');
     row('box', '#ffa030', 'Ammunition');
     row('box', '#30e090', 'Repairs');
-    const close = document.createElement('small');
-    close.textContent = 'M closes the map';
-    side.append(close);
+    this.close = document.createElement('small');
+    side.append(this.close);
     this.root.append(this.canvas, side);
   }
 
   show(on: boolean): void {
     this.open = on;
     this.root.hidden = !on;
+    this.close.textContent = this.g.input.touch ? 'Tap to close the map' : 'M closes the map';
     if (on) this.draw();
   }
 

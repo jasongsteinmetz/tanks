@@ -14,10 +14,12 @@ import { rainIn, Time, Weather } from '../../shared/sky.ts';
 import type { World } from '../../shared/world.ts';
 import { env } from './env.ts';
 import { cloudsOf, lightOf } from './light.ts';
+import { lite, repaint } from './lite.ts';
 import { setExtraTargets } from './overlay.ts';
 import { Reflections } from './reflect.ts';
 
-export type Quality = 0 | 1 | 2 | 3;
+/** -1 is for tablets with small graphics chips. */
+export type Quality = -1 | 0 | 1 | 2 | 3;
 
 interface Tier {
   /** Upper limit for the resolution, as a share of the window's own pixels. */
@@ -30,12 +32,15 @@ interface Tier {
   blur: boolean;
 }
 
-export const TIERS: readonly Tier[] = [
+const TIERS: readonly Tier[] = [
+  { scale: 0.7, shadow: 0, lights: 2, ao: false, ssr: false, blur: false },
   { scale: 0.75, shadow: 0, lights: 4, ao: false, ssr: false, blur: false },
   { scale: 1, shadow: 1024, lights: 6, ao: false, ssr: false, blur: false },
   { scale: 1, shadow: 2048, lights: 8, ao: true, ssr: true, blur: true },
   { scale: 1.5, shadow: 4096, lights: 12, ao: true, ssr: true, blur: true },
 ];
+
+export const tierOf = (q: Quality): Tier => TIERS[q + 1]!;
 
 export class Stage {
   readonly renderer: THREE.WebGPURenderer;
@@ -98,7 +103,11 @@ export class Stage {
   }
 
   private apply(): void {
-    const t = TIERS[this.quality]!;
+    const t = tierOf(this.quality);
+    if (lite.on !== this.quality < 0) {
+      lite.on = this.quality < 0;
+      repaint(this.scene);
+    }
     this.sun.castShadow = t.shadow > 0;
     if (t.shadow > 0 && this.sun.shadow.mapSize.x !== t.shadow) {
       this.sun.shadow.mapSize.set(t.shadow, t.shadow);
@@ -164,6 +173,12 @@ export class Stage {
       }
     }
     if (this.quality >= 2) color = mix(color, dof(color, scenePass.getViewZNode(), this.focusDistance, float(90), float(1.6)) as unknown as THREE.Node<'vec4'>, this.sight) as THREE.Node<'vec4'>;
+    if (this.quality < 0) {
+      // One pass less for each effect. Plain surfaces send back less light than shiny ones.
+      pipe.outputNode = this.grade(renderOutput(vec4(color.rgb.mul(1.3), 1)) as unknown as THREE.Node<'vec4'>);
+      pipe.outputColorTransform = false;
+      return pipe;
+    }
     const glow = bloom(color, 0.42, 0.55, 0.85);
     glow.setResolutionScale(this.quality === 0 ? 0.25 : 0.5);
     const mapped = renderOutput(vec4(color.rgb.add(glow.rgb), 1));
@@ -241,7 +256,7 @@ export class Stage {
   private fit(): void {
     this.resized = false;
     const ratio = Math.min(globalThis.devicePixelRatio || 1, 2);
-    this.renderer.setPixelRatio(Math.min(ratio, TIERS[this.quality]!.scale * Math.max(1, ratio)) * (this.quality === 0 ? TIERS[0]!.scale : 1) * this.auto);
+    this.renderer.setPixelRatio(Math.min(ratio, tierOf(this.quality).scale * Math.max(1, ratio)) * (this.quality <= 0 ? tierOf(this.quality).scale : 1) * this.auto);
     this.renderer.setSize(this.width, this.height, false);
   }
 
@@ -250,7 +265,7 @@ export class Stage {
     if (frameMs > 400) return;
     this.frameAvg += (frameMs - this.frameAvg) * 0.05;
     if (--this.hold > 0) return;
-    const target = this.quality === 0 ? 30 : 17.5;
+    const target = this.quality <= 0 ? 30 : 17.5;
     let next = this.auto;
     if (this.frameAvg > target * 1.12) next = Math.max(0.5, this.auto - 0.08);
     else if (this.frameAvg < target * 0.97 && this.auto < 1) next = Math.min(1, this.auto + 0.04);
@@ -258,6 +273,11 @@ export class Stage {
     this.auto = next;
     this.hold = 70;
     this.resize(this.width, this.height);
+  }
+
+  /** Whether the picture is slow although it cannot get any smaller. */
+  get struggling(): boolean {
+    return this.auto <= 0.5 && this.frameAvg > 36;
   }
 
   /** Sets the light for the time of day and the weather of a map. */

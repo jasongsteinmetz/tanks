@@ -68,6 +68,8 @@ test('the map maker asks for a code, works one by one, stops at the limit and ke
   for (const at of [[89, 2.35], ['x', 1], [28], 'here']) assert.equal((await call({ code, t: 'make', at })).status, 400, JSON.stringify(at));
   for (const half of [806, 100, 450.5, 'x']) assert.equal((await call({ code, t: 'make', text: 'Moab', half })).status, 400, 'only widths that are offered here');
   assert.equal(((await call({ code, t: 'cities' })).data.cities as unknown[]).length, 100);
+  const { halves, usual } = (await call({ code, t: 'cities' })).data;
+  assert.deepEqual([halves, usual], [[403, 570, 700], 570], 'up to 1,400 m, and 1,140 m unless somebody asks');
   assert.ok(((await call({ code, t: 'world' })).data.towns as unknown[]).length > 8000);
   for (const [at, turn] of [[[36.16, -86.78], -28], [[36.16, -86.78], -28], [[1, 1], null]] as const) assert.deepEqual((await call({ code, t: 'streets', at })).data, { turn }, 'found once, kept, and no harm without a connection');
   assert.equal((await call({ code, t: 'streets' })).status, 400);

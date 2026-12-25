@@ -271,6 +271,7 @@ export class PlaceGround extends Ground {
     });
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
+    this.small.push(mesh);
     return mesh;
   }
 

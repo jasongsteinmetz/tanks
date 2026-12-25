@@ -11,6 +11,7 @@ import { Chart } from './chart.ts';
 import type { Game } from './game.ts';
 import { env } from './gfx/env.ts';
 import { ZOOMS } from './rig.ts';
+import { settings } from './settings.ts';
 import { Hints } from './hints.ts';
 import { drawMarks, MINIMAP } from './marks.ts';
 import { badLine } from './link.ts';
@@ -106,6 +107,9 @@ export class Hud {
   private hitUntil = 0;
   private lowAt = 0;
   private readonly hints = new Hints();
+  private readonly line = el('div', 'line');
+  private frames = 0;
+  private framesAt = 0;
 
   constructor(ui: HTMLElement, g: Game) {
     this.g = g;
@@ -135,7 +139,7 @@ export class Hud {
     this.compass.width = 440;
     this.compass.height = 34;
     top.append(this.compass);
-    const line = el('div', 'line');
+    const { line } = this;
     make('scoreA', 'score a', line);
     make('time', 'time', line);
     make('scoreB', 'score b', line);
@@ -190,6 +194,7 @@ export class Hud {
     right.append(this.map);
     this.root.append(right, this.feedBox, this.sayBox, this.linesBox, this.scores);
     make('link', 'poor');
+    make('fps', 'fps');
     make('watch', 'watch');
     this.debug.hidden = true;
     this.root.append(this.debug);
@@ -203,6 +208,21 @@ export class Hud {
     this.chart = new Chart(g.net.world);
     this.big = new BigMap(g, this.chart);
     this.root.append(this.big.root);
+  }
+
+  /** Puts a layer below everything else but the sight, which blackens the screen. */
+  under(e: HTMLElement): void {
+    this.cells.sight!.e.after(e);
+  }
+
+  /** An element that a finger can press. */
+  part(name: 'ap' | 'he' | 'air' | 'smoke' | 'mends' | 'map' | 'big' | 'line'): HTMLElement {
+    return name === 'map' ? this.map : name === 'big' ? this.big.root : name === 'line' ? this.line : this.cells[name]!.e;
+  }
+
+  /** Runs for each short message, counted from 1. */
+  lines(fn: (row: HTMLElement, i: number) => void): void {
+    [...this.linesBox.children].forEach((e, i) => fn(e as HTMLElement, i + 1));
   }
 
   close(): void {
@@ -253,7 +273,7 @@ export class Hud {
     this.hurtBox.append(e);
     this.hurts.push({ e, fx, fz, until: performance.now() + 2200 });
     const broke = this.partNames(parts);
-    if (broke) this.notice(broke.toUpperCase(), 'bad', 'hold E to repair');
+    if (broke) this.notice(broke.toUpperCase(), 'bad', this.g.input.touch ? 'hold REPAIR' : 'hold E to repair');
     else if (outcome === Outcome.Ricochet) this.notice('SHELL BOUNCED OFF', 'good');
     else if (outcome === Outcome.NoPen) this.notice('ARMOUR HELD', 'good');
   }
@@ -328,6 +348,13 @@ export class Hud {
     const { g, cells } = this;
     const { net, rig } = g;
     const now = performance.now();
+    this.frames++;
+    if (now - this.framesAt >= 1000) {
+      const share = Math.round(g.view.stage.auto * 100);
+      cells.fps!.set(settings.fps ? `${Math.round((this.frames * 1000) / (now - this.framesAt))} fps${share < 100 ? ` · ${share}% size` : ''}` : '');
+      this.frames = 0;
+      this.framesAt = now;
+    }
     const own = net.own;
     const seat = net.seat;
     this.root.classList.toggle('dead', !own);
@@ -379,27 +406,29 @@ export class Hud {
       bad('.p-eng', (p & (Part.Engine | Part.Fire)) !== 0);
       bad('.p-tur', (p & Part.Turret) !== 0);
       bad('.p-gun', (p & Part.Gun) !== 0);
-      cells.parts!.set(own.arms.repair > 0 ? `REPAIRING ${Math.round(own.arms.repair * 100)}%` : p & Part.Fire ? 'ENGINE ON FIRE' : p ? 'DAMAGED · HOLD E' : own.protect > 0 ? 'PROTECTED' : own.hp < SPECS[own.body.cls]!.hp * 0.5 && own.arms.mends > 0 && own.arms.repairWait === 0 ? 'LOW · HOLD E' : '');
+      cells.parts!.set(own.arms.repair > 0 ? `REPAIRING ${Math.round(own.arms.repair * 100)}%` : p & Part.Fire ? 'ENGINE ON FIRE' : p ? (g.input.touch ? 'HOLD REPAIR' : 'DAMAGED · HOLD E') : own.protect > 0 ? 'PROTECTED' : own.hp < SPECS[own.body.cls]!.hp * 0.5 && own.arms.mends > 0 && own.arms.repairWait === 0 ? (g.input.touch ? 'HOLD REPAIR' : 'LOW · HOLD E') : '');
       cells.parts!.flag('good', own.arms.repair > 0 || (!p && own.protect > 0));
       const turn = -(g.drawn.yaw - rig.yaw);
       this.hull.setAttribute('transform', `rotate(${((turn * 180) / Math.PI).toFixed(1)})`);
       this.turret.setAttribute('transform', `rotate(${(((turn - g.drawn.turret) * 180) / Math.PI).toFixed(1)})`);
 
       const a = own.arms;
+      // Fingers press these themselves, so no key is named.
+      const finger = g.input.touch;
       const shell = (c: Cell, name: string, n: number, on: boolean, key: string): void => {
-        c.set(`${key}  ${name}  ${n}`);
+        c.set(finger ? `${name} ${n}` : `${key}  ${name}  ${n}`);
         c.flag('on', on);
         c.flag('none', n === 0);
       };
       shell(cells.ap!, 'AP', a.ap, a.type === Shell.Ap, '1');
       shell(cells.he!, 'HE', a.he, a.type === Shell.He, '2');
-      cells.smoke!.set(`F  SMOKE  ${a.smoke}/${START_SMOKE}`);
+      cells.smoke!.set(finger ? `SMOKE\n${a.smoke}` : `F  SMOKE  ${a.smoke}/${START_SMOKE}`);
       cells.smoke!.flag('none', a.smoke === 0 || a.smokeWait > 0);
-      cells.mends!.set(`E  REPAIR  ${a.mends}`);
+      cells.mends!.set(finger ? `REPAIR\n${a.mends}` : `E  REPAIR  ${a.mends}`);
       cells.mends!.flag('none', a.mends === 0 || a.repairWait > 0);
       const flying = g.planes.some((o) => o.seat === net.seat?.id && o.t < 2);
       const asking = g.airUntil > env.time.value;
-      cells.air!.set(flying ? 'A-10 INBOUND' : `G  A-10  ${net.seat?.air ? 1 : 0}`);
+      cells.air!.set(flying ? (finger ? 'A-10\nINBOUND' : 'A-10 INBOUND') : finger ? `A-10\n${asking ? 'AGAIN' : net.seat?.air ? 1 : 0}` : `G  A-10  ${net.seat?.air ? 1 : 0}`);
       cells.air!.flag('none', !net.seat?.air && !flying);
       cells.air!.flag('on', asking || flying);
       cells.mg!.style('transform', `scaleX(${a.mgHeat.toFixed(2)})`);

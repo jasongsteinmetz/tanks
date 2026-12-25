@@ -75,6 +75,10 @@ Roofs give shelter.
 
 Hit the side and the rear. Angled armour bounces shells.
 
+On phones and tablets a stick on the left drives, dragging anywhere else aims, and buttons do the rest.
+They begin with lighter graphics. *Lowest* draws simple shapes far away, but never leaves out a building or
+wall that stops shells. *Show the frame rate* in the settings helps to compare devices.
+
 ## Put it online
 
 The game needs one small Linux machine (1 processor, 1 GB of memory, Ubuntu 24.04). You

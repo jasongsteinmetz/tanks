@@ -22,6 +22,10 @@ export interface Actions {
   /** Another map was chosen for single player. */
   map: () => void;
   click: (name: string) => void;
+  /** The player is about to enter a match with others. */
+  ready: () => void;
+  /** Whether fingers play instead of a mouse. */
+  touch: () => boolean;
 }
 
 export const MODE_NAME = ['Single player', 'Co-op', 'Versus'] as const;
@@ -45,6 +49,11 @@ function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<Record<
 const CONTROLS: readonly (readonly [string, string])[] = [
   ['W S · ↑ ↓', 'Throttle up or down a quarter, hold to go on'], ['A D · ← →', 'Turn the hull'], ['Mouse', 'Aim the turret'], ['Left button', 'Main gun'], ['Right button', 'Hold for the sight'], ['Wheel', 'Into the sight, magnification'],
   ['V', 'Camera: chase, wide chase, driver'], ['Space', 'Machine gun'], ['Shift', 'Engine surge'], ['1 · 2', 'AP or HE shells'], ['F', 'Smoke'], ['G', 'A-10 air support, once in each match: press to aim, again to call'], ['L', 'Headlights'], ['E', 'Hold still and repair, less each time'], ['Q', 'Mark a place'], ['C', 'Quick messages'], ['Tab', 'Scores'], ['M', 'Map of the whole place, press again to close'], ['P · Esc', 'Menu'],
+];
+
+const TOUCHES: readonly (readonly [string, string])[] = [
+  ['Stick', 'Drive and turn. It stands wherever your left thumb lands. Pull far past the rim for extra engine power'], ['Drag', 'Aim, anywhere on the right'], ['FIRE', 'Main gun. Keep the finger there to go on aiming'], ['MG', 'Machine gun'], ['SIGHT', 'Gun sight on and off, then ZOOM for a closer look'],
+  ['AP · HE', 'Kind of shell'], ['SMOKE', 'Hide behind smoke'], ['REPAIR', 'Hold still and hold the button, less each time'], ['A-10', 'Air support, once in each match: tap to aim, again to call'], ['VIEW', 'Camera: chase, wide chase, driver'], ['MARK · SAY', 'Mark a place, quick messages'], ['Small map', 'Opens the map of the whole place'], ['Time', 'Tap it for the scores'],
 ];
 
 /** Remembers a map together with its sky. */
@@ -113,10 +122,10 @@ export class Menu {
   }
 
   /** Redraws when the lobby changed. Keeps the focus and the text that is being typed. */
-  refresh(): void {
+  refresh(force = false): void {
     if (this.screen === 'list' && this.online.lobby) this.screen = 'room';
     else if (this.screen === 'room' && !this.online.lobby) this.screen = 'list';
-    if (this.sub === '') this.draw(false);
+    if (this.sub === '' || force) this.draw(force);
   }
 
   private open(sub: typeof this.sub): void {
@@ -169,6 +178,7 @@ export class Menu {
       if (!name) return field.focus();
       change({ name });
       this.act.click('click');
+      this.act.ready();
       this.online.open(name, this.code);
       this.code = null;
       this.show(this.online.lobby ? 'room' : 'list');
@@ -252,8 +262,14 @@ export class Menu {
           history.replaceState(null, '', location.pathname + location.search);
         }),
         l.playing ? h('span', { class: 'dim' }, 'The match is starting')
-          : host ? this.button(waiting ? 'Waiting for everyone' : 'Start the match', () => online.send({ t: 'start' }), 'main', waiting)
-          : this.button(me.ready ? 'Not ready after all' : 'Ready', () => online.send({ t: 'ready', on: !me.ready }), me.ready ? '' : 'main')),
+          : host ? this.button(waiting ? 'Waiting for everyone' : 'Start the match', () => {
+            this.act.ready();
+            online.send({ t: 'start' });
+          }, 'main', waiting)
+          : this.button(me.ready ? 'Not ready after all' : 'Ready', () => {
+            this.act.ready();
+            online.send({ t: 'ready', on: !me.ready });
+          }, me.ready ? '' : 'main')),
       this.extras());
   }
 
@@ -327,7 +343,7 @@ export class Menu {
 
   private controls(): HTMLElement {
     return h('div', { class: 'panel' }, h('h2', {}, 'Controls'),
-      h('dl', { class: 'keys' }, ...CONTROLS.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
+      h('dl', { class: 'keys' }, ...(this.act.touch() ? TOUCHES : CONTROLS).flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
       h('p', { class: 'dim' }, 'Shells land somewhere inside the aiming ring. It grows when you drive, turn or fire, and shrinks while you hold steady. Aim for the side and the rear. Angled plates bounce shells. Turrets turn slowly, so turn the hull as well.'),
       h('div', { class: 'row' }, this.button('Back', () => this.open(''), 'main')));
   }
@@ -340,8 +356,8 @@ export class Menu {
         out.textContent = `${Math.round(settings[key] * 100)}%`;
       } }), out);
     };
-    const tick = (label: string, key: 'invert' | 'calmFlashes' | 'auto'): HTMLElement => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: settings[key], onchange: (e: Event) => change({ [key]: (e.target as HTMLInputElement).checked }) }), label);
-    const quality = h('div', { class: 'choice' }, ...['Low', 'Medium', 'High', 'Ultra'].map((name, i) => this.button(name, () => {
+    const tick = (label: string, key: 'invert' | 'calmFlashes' | 'auto' | 'fps'): HTMLElement => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: settings[key], onchange: (e: Event) => change({ [key]: (e.target as HTMLInputElement).checked }) }), label);
+    const quality = h('div', { class: 'choice' }, ...['Lowest', 'Low', 'Medium', 'High', 'Ultra'].map((name, at) => [name, at - 1] as const).filter(([, i]) => i >= 0 || this.act.touch() || settings.quality < 0).map(([name, i]) => this.button(name, () => {
       change({ quality: i as Quality });
       this.act.quality(i as Quality);
       this.draw(true);
@@ -353,11 +369,11 @@ export class Menu {
     }, settings.debris === i ? 'on' : '')));
     return h('div', { class: 'panel settings' }, h('h2', {}, 'Settings'),
       h('label', { class: 'group' }, h('span', {}, 'Graphics'), quality),
-      h('p', { class: 'dim' }, `Low suits computers without a graphics card, and less debris helps slow ones. Now drawing with ${this.backend}.`),
+      h('p', { class: 'dim' }, this.act.touch() ? `Lowest is for tablets that struggle, and Medium for fast phones. Now drawing with ${this.backend}.` : `Low suits computers without a graphics card, and less debris helps slow ones. Now drawing with ${this.backend}.`),
       h('label', { class: 'group' }, h('span', { title: 'Bricks, stones and vehicle parts that tumble and pile up' }, 'Debris'), debris),
-      tick('Lower the resolution when the picture gets slow', 'auto'),
-      slide('Volume', 'volume', 1), slide('Music', 'music', 1), slide('Mouse speed', 'sensitivity', 3), slide('Camera shake', 'shake', 1.5),
-      tick('Mouse up looks down', 'invert'), tick('Reduce flashing lights', 'calmFlashes'),
+      tick('Lower the resolution when the picture gets slow', 'auto'), tick('Show the frame rate', 'fps'),
+      slide('Volume', 'volume', 1), slide('Music', 'music', 1), slide(this.act.touch() ? 'Aiming speed' : 'Mouse speed', 'sensitivity', 3), slide('Camera shake', 'shake', 1.5),
+      tick(this.act.touch() ? 'Dragging up looks down' : 'Mouse up looks down', 'invert'), tick('Reduce flashing lights', 'calmFlashes'),
       h('div', { class: 'row' }, this.button('Back', () => this.open(''), 'main')));
   }
 }

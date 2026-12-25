@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import cities from '../mapdata/cities.json' with { type: 'json' };
-import { HALF, HALVES, LEAST } from '../maker/size.ts';
+import { HALF, HALVES, LEAST, WIDE } from '../maker/size.ts';
 import { onEarth, TOWNS } from '../maker/spot.ts';
 import type { Result } from '../maker/main.ts';
 import { Landmarks } from './landmarks.ts';
@@ -98,7 +98,7 @@ export class Maker {
 
   constructor(opt: MakerOptions) {
     this.opt = opt;
-    this.halves = HALVES.filter((h) => h <= (opt.widest ?? HALF));
+    this.halves = HALVES.filter((h) => h <= (opt.widest ?? WIDE));
     this.file = join(opt.dir, 'record.jsonl');
     mkdirSync(join(opt.dir, 'made'), { recursive: true });
     this.record = existsSync(this.file) ? readFileSync(this.file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Entry) : [];
@@ -124,7 +124,7 @@ export class Maker {
     const code = readFileSync(file, 'utf8').trim();
     const own = process.env.MAKER_OWNER_FILE ?? join(process.env.CREDENTIALS_DIRECTORY ?? '', 'maker-owner');
     const owner = existsSync(own) ? readFileSync(own, 'utf8').trim() : '';
-    return code.length < 8 ? undefined : new Maker({ dir, code, ...(owner.length >= 16 && owner !== code && { owner }), daily: Number(process.env.MAKER_DAILY ?? 60), widest: Number(process.env.MAKER_WIDEST ?? HALF), landmarks: Number(process.env.MAKER_LANDMARKS ?? 50), log });
+    return code.length < 8 ? undefined : new Maker({ dir, code, ...(owner.length >= 16 && owner !== code && { owner }), daily: Number(process.env.MAKER_DAILY ?? 60), widest: Number(process.env.MAKER_WIDEST ?? WIDE), landmarks: Number(process.env.MAKER_LANDMARKS ?? 50), log });
   }
 
   /** Answers what belongs to the map maker. False for everything else. */

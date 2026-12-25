@@ -10,6 +10,7 @@
 import * as THREE from 'three/webgpu';
 import sheets from './sheets.json' with { type: 'json' };
 import type { Sheet } from './sheet.ts';
+import { lite } from '../gfx/lite.ts';
 import type { Plan } from './shell.ts';
 
 const files = import.meta.glob('./svg/*.svg', { query: '?raw', import: 'default' });
@@ -165,6 +166,8 @@ export interface Pictures {
 /** Loads only the pictures these buildings need. On the graphics card a facade takes about 11 MB, and any other picture 3 MB. */
 export function startArt(plans: Iterable<Plan>, more: Pictures = { facades: [], walls: [], roofs: [] }): TemplateArt {
   const used = [...plans];
+  // Tablets have little memory: a quarter of the size.
+  const [wall, roof] = lite.on ? [WALL / 2, ROOF / 2] : [WALL, ROOF];
   const layers = new Map<string, number>();
   const jobs: Promise<void>[] = [];
   const made: THREE.DataArrayTexture[] = [];
@@ -210,9 +213,9 @@ export function startArt(plans: Iterable<Plan>, more: Pictures = { facades: [], 
   };
   const some = (pick: (p: Plan) => (string | null)[], extra: readonly string[]): string[] => [...new Set([...used.flatMap(pick), ...extra])].filter((n) => n !== null);
   const materials = some((p) => [p.wall], more.walls);
-  const facades = load(some((p) => [p.style.facade], more.facades), WALL, true);
-  const roofs = load(some((p) => (p.shape === 'gable' ? [p.roof, p.gable] : [p.roof]), more.roofs), ROOF);
-  const walls = materials.length ? load(materials, ROOF) : null;
+  const facades = load(some((p) => [p.style.facade], more.facades), wall, true);
+  const roofs = load(some((p) => (p.shape === 'gable' ? [p.roof, p.gable] : [p.roof]), more.roofs), roof);
+  const walls = materials.length ? load(materials, roof) : null;
   const layer = (name: string): number => {
     const v = layers.get(name);
     if (v === undefined) throw new Error(`Template ${name} was not loaded`);

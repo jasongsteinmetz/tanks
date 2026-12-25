@@ -10,6 +10,7 @@ import type { Rng } from '../../shared/math.ts';
 import { Kind, type Solid, topples, within, type World } from '../../shared/world.ts';
 import { blinkNode, blinkValue } from './blink.ts';
 import { env } from './env.ts';
+import { closer, Faraway, lite, reach } from './lite.ts';
 import { snowed } from './cover.ts';
 import { Blink, Skin } from './geo.ts';
 import type { Ground } from './ground.ts';
@@ -62,6 +63,7 @@ export abstract class Scenery {
   protected readonly surfaces: Surfaces;
   protected readonly lights: Lights;
   protected readonly tiles: { mesh: THREE.Object3D; x: number; z: number; r: number; far: number }[] = [];
+  private faraway: Faraway | null = null;
   protected readonly lamps: Lamp[] = [];
   protected readonly halos: Halo[] = [];
   /** State entry shared by loose things that never move. */
@@ -292,6 +294,8 @@ export abstract class Scenery {
     const old = this.world;
     this.world = world;
     this.ground.renew(world);
+    this.faraway?.dispose();
+    this.faraway = null;
     for (const s of world.solids) this.state.mend(s.id);
     this.panes.mend();
     for (const l of this.lamps) l.out = false;
@@ -318,6 +322,7 @@ export abstract class Scenery {
       m.dispatchEvent({ type: 'dispose' } as never);
       m.geometry.dispose();
     });
+    this.faraway?.dispose();
     this.ground.dispose();
     this.state.tex.dispose();
     this.panes.tex.dispose();
@@ -361,9 +366,26 @@ export abstract class Scenery {
     } else if (!b.hollow) this.state.damage(entry, stage as 1 | 2, at);
   }
 
+  /** The lightest graphics show less of what is small or far away. */
+  private simple(camera: THREE.Camera): void {
+    const { x, z } = camera.position;
+    const k = closer(camera);
+    if (!this.faraway) this.group.add((this.faraway = new Faraway(this.world, env.snow.value > 0)).group);
+    this.faraway.group.visible = true;
+    this.faraway.update(camera);
+    this.ground.thin(x, z, k);
+    const edge = this.world.half;
+    for (const t of this.tiles) t.mesh.visible = (Math.hypot(t.x - x, t.z - z) - t.r) * k < reach(this.world, t.far, Math.max(Math.abs(t.x), Math.abs(t.z)) > edge);
+  }
+
   update(camera: THREE.Camera): void {
     const { x, z } = camera.position;
-    for (const t of this.tiles) t.mesh.visible = Math.hypot(t.x - x, t.z - z) - t.r < t.far;
+    if (lite.on) this.simple(camera);
+    else {
+      if (this.faraway) this.faraway.group.visible = false;
+      this.ground.whole();
+      for (const t of this.tiles) t.mesh.visible = Math.hypot(t.x - x, t.z - z) - t.r < t.far;
+    }
     for (const l of this.lamps) l.source.power = l.out || (l.building >= 0 ? this.world.buildingState[l.building]! > 2 : this.world.state[l.solid]) ? 0 : l.power * blinkValue(l.code, l.rnd);
     this.state.flush();
   }

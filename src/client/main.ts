@@ -16,6 +16,7 @@ import { Game } from './game.ts';
 import { env } from './gfx/env.ts';
 import type { Quality } from './gfx/stage.ts';
 import { Input } from './input.ts';
+import { fingers, weak } from './touch.ts';
 import { badLine, type Link } from './link.ts';
 import { Menu } from './menu.ts';
 import { Online } from './online.ts';
@@ -46,6 +47,8 @@ async function start(): Promise<void> {
   /** Lets the browser draw before long work begins. */
   const breathe = (): Promise<void> => new Promise((done) => setTimeout(done, 30));
 
+  // Phones and tablets begin low, and small ones lowest. The player can choose more.
+  if (firstVisit && fingers()) settings.quality = weak() ? -1 : 0;
   if (query.has('q')) settings.quality = Number(query.get('q')) as Quality;
   badLine.delay = Number(query.get('delay') ?? 0);
   badLine.jitter = Number(query.get('jitter') ?? 0);
@@ -64,6 +67,9 @@ async function start(): Promise<void> {
     return;
   }
   const input = new Input(canvas);
+  input.useTouch(fingers());
+  // The lines of the menus and hints name keys or fingers.
+  input.onTouch = () => menu.refresh(true);
   const online = new Online();
   let game: Game | null = null;
   let link: Link | null = null;
@@ -77,11 +83,18 @@ async function start(): Promise<void> {
 
   const menu = new Menu(ui, online, {
     solo: () => {
+      fill();
       online.close();
       void solo(world.seed);
     },
-    resume: () => resume(),
-    restart: () => void solo(world.seed),
+    resume: () => {
+      fill();
+      resume();
+    },
+    restart: () => {
+      fill();
+      void solo(world.seed);
+    },
     quit: () => {
       const back = game?.net.mode !== Mode.Solo && game?.over && online.lobby;
       leave();
@@ -97,7 +110,16 @@ async function start(): Promise<void> {
       resize();
     },
     click: (name) => sound.ui(name, 0.25),
+    ready: () => fill(),
+    touch: () => input.touch,
   });
+
+  /** A phone or tablet has no room to spare for the browser's own bars. Works only right after a tap. */
+  function fill(): void {
+    if (!input.touch || document.fullscreenElement || !document.fullscreenEnabled) return;
+    const { orientation } = screen as { orientation?: { lock?: (o: string) => Promise<void> } };
+    document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => orientation?.lock?.('landscape')).catch(() => {});
+  }
 
   const resize = (): void => view.stage.resize(innerWidth, innerHeight);
   addEventListener('resize', resize);
@@ -333,6 +355,13 @@ async function start(): Promise<void> {
     const dt = clamp((now - last) / 1000, 0.0005, 1);
     last = now;
     frame(dt);
+    // A tablet that cannot keep up even with the smallest picture gets the lightest graphics.
+    if (input.touch && settings.auto && settings.quality === 0 && !query.has('q') && view.stage.struggling) {
+      change({ quality: -1 });
+      view.setQuality(-1);
+      resize();
+      menu.toast('Graphics set to Lowest, so that the game runs faster');
+    }
     // On the first visit, step the quality down until the picture is smooth.
     if (firstVisit && !query.has('q') && seen > 40 && seen < 600) {
       slow = dt > 0.03 ? slow + 1 : Math.max(0, slow - 0.5);

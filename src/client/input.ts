@@ -28,11 +28,15 @@ export class Input {
   he = false;
   lights = true;
   enabled = false;
+  /** Fingers play: the mouse is not taken, and the match shows its buttons. */
+  touch = false;
   /** While the message menu is open, digits choose a line. */
   picking = false;
   onKey: (k: Key, down: boolean) => void = () => {};
   /** The browser took the mouse away, for example with Escape. */
   onRelease: () => void = () => {};
+  /** The player changed between fingers and a mouse. */
+  onTouch: () => void = () => {};
   private readonly keys = new Set<string>();
   private fire = false;
   private readonly canvas: HTMLCanvasElement;
@@ -43,6 +47,7 @@ export class Input {
     addEventListener('keydown', (e) => this.key(e, true));
     addEventListener('keyup', (e) => this.key(e, false));
     addEventListener('blur', () => this.clear());
+    addEventListener('pointerdown', (e) => this.useTouch(e.pointerType === 'touch'), true);
     canvas.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;
       e.preventDefault();
@@ -77,12 +82,19 @@ export class Input {
     });
   }
 
+  useTouch(on: boolean): void {
+    document.documentElement.classList.toggle('touch', on);
+    if (on === this.touch) return;
+    this.touch = on;
+    this.onTouch();
+  }
+
   get grabbed(): boolean {
     return document.pointerLockElement === this.canvas;
   }
 
   grab(): void {
-    if (this.grabbed) return;
+    if (this.grabbed || this.touch) return;
     try {
       // The promise form fails when the player presses Escape and clicks again quickly.
       void Promise.resolve(this.canvas.requestPointerLock() as unknown as Promise<void> | undefined).catch(() => {});
@@ -134,10 +146,15 @@ export class Input {
       else this.keys.delete(e.code);
       return;
     }
-    if (down && once === 'ap') this.he = false;
-    if (down && once === 'he') this.he = true;
-    if (down && once === 'lights') this.lights = !this.lights;
-    this.onKey(once!, down);
+    this.once(once!, down);
+  }
+
+  /** Does what one of the single keys does. */
+  once(k: Key, down: boolean): void {
+    if (down && k === 'ap') this.he = false;
+    if (down && k === 'he') this.he = true;
+    if (down && k === 'lights') this.lights = !this.lights;
+    this.onKey(k, down);
   }
 
   private shift(by: number): void {
@@ -167,7 +184,7 @@ export class Input {
     return b;
   }
 
-  /** For automated checks, which cannot hold real keys in every window. */
+  /** Holds a control without a key: for the buttons on a touch screen, and for automated checks. */
   hold(code: string, down: boolean): void {
     if (code === 'Fire') this.fire = down;
     else if (code === 'Sight') this.sight = down;

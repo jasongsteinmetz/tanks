@@ -30,11 +30,14 @@ export const rainRipples = (p: Vec2): Vec2 => ripples(p.mul(1.7), float(0)).add(
 export abstract class Ground {
   private readonly pictures: THREE.DataTexture[] = [];
   readonly group = new THREE.Group();
+  /** What the lightest graphics leave out. */
+  protected readonly small: THREE.Object3D[] = [];
   protected world: World;
   /** Side of this ground, and of its picture in pixels. */
   protected readonly size: number;
   protected readonly pixels: number;
-  private readonly tiles: { mesh: THREE.Mesh; x: number; z: number }[] = [];
+  private readonly tiles: { mesh: THREE.Mesh; x: number; z: number; far: THREE.Mesh | null }[] = [];
+  private thinned = false;
   /** Four bytes for each pixel. The first three say how much is street, paving and rubble. */
   protected cover: Uint8Array;
 
@@ -54,7 +57,7 @@ export abstract class Ground {
         const mesh = new THREE.Mesh(this.tile(x, z), mat);
         mesh.receiveShadow = true;
         this.group.add(mesh);
-        this.tiles.push({ mesh, x, z });
+        this.tiles.push({ mesh, x, z, far: null });
       }
     }
     for (const d of world.decks) {
@@ -69,9 +72,35 @@ export abstract class Ground {
     }
   }
 
-  private tile(x0: number, z0: number): THREE.BufferGeometry {
-    const n = TILE / this.cell(x0 + TILE / 2, z0 + TILE / 2);
-    const g = new THREE.PlaneGeometry(TILE, TILE, n, n);
+  /** For the lightest graphics: a coarser ground far away. `k` tells how much closer a sight brings everything. */
+  thin(x: number, z: number, k: number): void {
+    this.thinned = true;
+    for (const t of this.tiles) {
+      const coarse = Math.hypot(t.x + TILE / 2 - x, t.z + TILE / 2 - z) * k > 150;
+      if (coarse && !t.far) {
+        t.far = new THREE.Mesh(this.tile(t.x, t.z, 16, 3), t.mesh.material);
+        this.group.add(t.far);
+      }
+      t.mesh.visible = !coarse;
+      if (t.far) t.far.visible = coarse;
+    }
+    for (const e of this.small) e.visible = false;
+  }
+
+  /** Everything again as it is meant to be. */
+  whole(): void {
+    if (!this.thinned) return;
+    this.thinned = false;
+    for (const t of this.tiles) {
+      t.mesh.visible = true;
+      if (t.far) t.far.visible = false;
+    }
+    for (const e of this.small) e.visible = true;
+  }
+
+  /** `more` makes it overlap its neighbours, which hides the gaps between fine and coarse ones. */
+  private tile(x0: number, z0: number, n = TILE / this.cell(x0 + TILE / 2, z0 + TILE / 2), more = 0): THREE.BufferGeometry {
+    const g = new THREE.PlaneGeometry(TILE + more, TILE + more, n, n);
     g.rotateX(-Math.PI / 2);
     g.translate(x0 + TILE / 2, 0, z0 + TILE / 2);
     this.shape(g);
@@ -117,6 +146,7 @@ export abstract class Ground {
     for (const t of this.tiles) {
       if (x + r < t.x || x - r > t.x + TILE || z + r < t.z || z - r > t.z + TILE) continue;
       this.shape(t.mesh.geometry);
+      if (t.far) this.shape(t.far.geometry);
     }
   }
 

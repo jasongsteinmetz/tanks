@@ -19,6 +19,7 @@ import { env } from './gfx/env.ts';
 import { sheltered } from './gfx/scenery.ts';
 import { Hud } from './hud.ts';
 import type { Input, Key } from './input.ts';
+import { Touch } from './touch.ts';
 import type { Link } from './link.ts';
 import { type LocalEvent, NetGame } from './netgame.ts';
 import { type CameraView, Rig, VIEW_NAMES, ZOOMS } from './rig.ts';
@@ -38,6 +39,7 @@ export class Game {
   readonly net: NetGame;
   readonly rig = new Rig();
   readonly hud: Hud;
+  private readonly touch: Touch;
   readonly view: View;
   readonly sound: Sound;
   readonly director: Director;
@@ -103,6 +105,8 @@ export class Game {
     for (const c of start.smokes) if (start.tick - c.born < 14 * TICK_RATE) view.effects.smokeScreen(c);
     this.trams = world.line && new Streetcars(view, sound, this.net);
     this.hud = new Hud(ui, this);
+    this.touch = new Touch(this, input);
+    this.hud.under(this.touch.root);
     this.director = new Director(view, sound, this.rig, world, (x, z) => this.tankNear(x, z));
     this.net.onEvents = (list) => {
       for (const e of list) this.sort(e);
@@ -521,6 +525,18 @@ export class Game {
     this.sound.ui('click');
   }
 
+  /** One step closer in the sight, and back to the widest after the last. */
+  nextZoom(): void {
+    if (!this.rig.inSight) return;
+    this.rig.zoom = (this.rig.zoom + 1) % ZOOMS.length;
+    this.sound.ui('zoom');
+  }
+
+  /** Whether other people play along. */
+  get crew(): boolean {
+    return this.net.mode !== Mode.Solo;
+  }
+
   /** The first press shows where the plane would shoot, the second one calls it. */
   private callAir(): void {
     if (this.over || !this.net.own) return;
@@ -586,7 +602,9 @@ export class Game {
     if (!net.own) {
       rig.scrolled = false;
       input.gear = 0;
+      if (input.touch) input.sight = false;
     }
+    this.touch.update();
     input.update();
     if (net.own) rig.setSight(playing && (input.sight || rig.scrolled), this.drawn);
     else if (rig.inSight) rig.setSight(false, this.drawn);
