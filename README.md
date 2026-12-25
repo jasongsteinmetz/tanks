@@ -64,7 +64,7 @@ connection can be resumed for 30 seconds.
 | Space, held | Machine gun | Shift, held | Engine surge |
 | 1, 2 | Armour piercing, high explosive | F | Smoke |
 | L | Headlights | E, held | Repair while standing still |
-| G, twice | Airstrike where you look, once in each match: a P-47 in the village, an A-10 elsewhere | | |
+| G, twice | Airstrike where you look, once in each match: a P-47 in the village and in Rothenburg, an A-10 elsewhere | | |
 | Q | Mark a place | C, held, then a number | Quick message |
 | M | Large map, press again to close | P or Esc | Menu |
 | Tab, held | Scores | V | Camera: chase, wide chase, driver |

@@ -1,5 +1,5 @@
 // What a call for air support looks and sounds like: red smoke on the target, the plane that
-// dives in over the caller, its guns, and the climb away. The village gets a plane of its time. The match decides what is hit.
+// dives in over the caller, its guns, and the climb away. The old towns get a plane of the war years. The match decides what is hit.
 
 import * as THREE from 'three/webgpu';
 import { AIR_LEAD, AIR_LONG, AIR_SECONDS } from '../shared/airstrike.ts';
@@ -48,7 +48,7 @@ export class AirSupport implements Run {
   private readonly view: View;
   private readonly sound: Sound;
   private readonly mesh: THREE.Mesh;
-  /** The propeller of the P-47, which flies over the village. */
+  /** The propeller of the P-47, which flies over the old towns. */
   private readonly screw: THREE.Mesh | null = null;
   /** Height at which it crosses the target. */
   private readonly low: number;
@@ -84,7 +84,7 @@ export class AirSupport implements Run {
     }
     this.low = top;
     this.turn = (Math.round(e.x + e.z) & 1) === 0 ? 1 : -1;
-    if (world.map === MapId.Village) {
+    if (world.map === MapId.Village || world.map === MapId.Rothenburg) {
       const f = (fighter ??= { body: thunderbolt(), screw: airscrew(), disc: new THREE.CircleGeometry(2, 40), blur: new THREE.MeshBasicNodeMaterial({ color: 0x15171a, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false }) });
       this.mesh = new THREE.Mesh(f.body, material());
       this.screw = new THREE.Mesh(f.screw, material());
