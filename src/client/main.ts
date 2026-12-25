@@ -1,7 +1,7 @@
 // Starts the page and moves between the start screen, lobbies and matches.
 
 import * as THREE from 'three/webgpu';
-import { MapId, Mode, TankClass, Team } from '../shared/config.ts';
+import { MapId, Mode, Team } from '../shared/config.ts';
 import { addMade, mapOf, MAPS } from '../shared/maps.ts';
 import { clamp } from '../shared/math.ts';
 import type { PlaceData } from '../shared/place.ts';
@@ -108,6 +108,10 @@ async function start(): Promise<void> {
       }
     },
     map: () => prepare(),
+    tank: () => {
+      if (parked) park();
+      if (online.lobby) online.send({ t: 'tank', tank: settings.tank });
+    },
     quality: (q) => {
       view.setQuality(q);
       resize();
@@ -224,8 +228,13 @@ async function start(): Promise<void> {
     director?.close();
     director = new Director(view, sound, null, world);
     env.dark.value = 0;
+    park();
+  }
+
+  /** Shows the chosen tank on the start screen. */
+  function park(): void {
     parked?.remove();
-    parked = new Actor(view, TankClass.Player, Team.A, false);
+    parked = new Actor(view, settings.tank, Team.A, false);
     parked.lights = true;
   }
 
@@ -316,7 +325,7 @@ async function start(): Promise<void> {
       if (game.net.mode === Mode.Solo) link?.close();
     }
     return new Promise((done) => {
-      const l = new WorkerLink(seed, settings.map, skyFor(settings.map), settings.name || 'You', settings.level, settings.mates, settings.map === MapId.Made ? made : undefined);
+      const l = new WorkerLink(seed, settings.map, skyFor(settings.map), settings.name || 'You', settings.level, settings.mates, settings.tank, settings.map === MapId.Made ? made : undefined);
       l.onMessage = (data) => {
         if (typeof data !== 'string') {
           if (link === l) game?.receiveState(data);

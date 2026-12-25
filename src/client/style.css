@@ -56,6 +56,7 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .team li { display: flex; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .team li.empty { color: rgba(163, 157, 144, .6); }
 .team li.you span { font-weight: 700; }
+.team li small { color: var(--dim); font-size: 14px; align-self: center; }
 .team li i { font-style: normal; color: var(--warm); font-size: 14px; }
 .team li b { margin-left: auto; font-weight: 400; color: var(--dim); }
 .team li b.yes { color: var(--good); }
@@ -83,6 +84,17 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .choice button { padding: 7px 12px; }
 .levels button, .maps button, .times button, .weathers button { flex: 1; font-size: 15px; text-align: center; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 .pick { display: grid; gap: 6px; }
+.tanks { display: grid; gap: 8px; }
+.tanks .choice button { flex: 1; font-size: 15px; text-align: center; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+.tanks .facts { display: grid; grid-template-columns: 1fr 210px; gap: 6px 24px; align-items: start; }
+.tanks .facts p { display: grid; gap: 2px; margin: 0; max-width: none; font-size: 15px; line-height: 1.3; }
+.tanks .facts b { font-size: 17px; font-weight: 600; color: var(--ink); }
+.tanks .facts small { color: var(--warm); font-size: 13px; }
+.tanks dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; margin: 0; font-size: 13px; color: var(--dim); }
+.tanks dd { margin: 0; height: 6px; background: rgba(0, 0, 0, .5); }
+.tanks dd i { display: block; height: 100%; background: var(--warm); }
+/* On the start screen the choice stands below the parked tank. */
+.title .tanks { position: absolute; right: 4vw; bottom: 4vh; width: min(560px, 50vw); padding: 14px 16px; box-sizing: border-box; background: var(--glass); border: 1px solid var(--line); }
 .source { font-size: 13px; color: var(--dim); }
 .choice button.on { border-color: var(--warm); background: rgba(255, 178, 62, .22); }
 .toasts { position: absolute; bottom: 5vh; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; }
@@ -346,12 +358,25 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .touch .title { box-sizing: border-box; }
 .touch .keys { grid-template-columns: auto 1fr; }
 
+@media (max-width: 900px), (orientation: portrait) {
+  .title .tanks { position: static; width: 300px; margin-top: 14px; }
+  .title .tanks .choice { flex-wrap: wrap; }
+  .title .tanks .facts { grid-template-columns: 1fr; }
+}
+
 /* A phone or a small tablet on its side: the start screen in two columns. */
 @media (max-height: 640px) and (orientation: landscape) {
   .touch .title { display: grid; grid-template-columns: auto 1fr; gap: 0 28px; width: 100%; }
   .touch .title h1 { font-size: 46px; }
   .touch .title p { margin: 6px 0; font-size: 14px; max-width: 15em; }
-  .touch .title .stack { grid-column: 2; grid-row: 1 / span 3; width: auto; max-width: 440px; gap: 6px; }
+  .touch .title .tanks { position: static; width: 250px; margin: 0; padding: 0; background: none; border: 0; gap: 6px; }
+  .touch .title .tanks .choice { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; }
+  .touch .title .tanks .choice button { grid-column: span 2; min-height: 36px; font-size: 14px; }
+  .touch .title .tanks .choice button:nth-child(n+4) { grid-column: span 3; }
+  .touch .title .tanks .facts { grid-template-columns: 1fr; }
+  .touch .title .tanks .facts p { font-size: 13px; margin: 0; }
+  .touch .title .tanks dl { display: none; }
+  .touch .title .stack { grid-column: 2; grid-row: 1 / span 4; width: auto; max-width: 440px; gap: 6px; }
   .touch .title .stack button { min-height: 38px; }
   .touch .title .row { align-self: end; margin: 0; gap: 0; }
   .touch .menu.start:not(.sub) { padding-left: max(24px, env(safe-area-inset-left)); }

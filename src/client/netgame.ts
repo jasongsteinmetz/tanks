@@ -191,7 +191,11 @@ export class NetGame {
         case 'building': {
           this.world.buildingState[e.id] = e.state;
           const b = this.world.buildings[e.id]!;
-          if (e.state === 3) for (let i = b.first; i < b.first + b.count; i++) this.world.state[i] = 1;
+          if (e.state === 3) for (let i = b.first; i < b.first + b.count; i++) {
+            this.world.state[i] = 1;
+            // A wall that this browser only guessed to be broken is gone for good now.
+            this.guessed.delete(i);
+          }
           break;
         }
         case 'wreck':
@@ -271,7 +275,7 @@ export class NetGame {
     }
     const fresh = !this.own;
     const before = this.own ? { x: this.own.body.x, y: this.own.body.y, z: this.own.body.z, yaw: this.own.body.yaw, turret: this.own.body.turret } : null;
-    const own: OwnTank = this.own ?? { body: newBody(s.own.body.cls, 0, 0, 0, 0), arms: newArms(), hp: 0, protect: 0, burning: false };
+    const own: OwnTank = this.own ?? { body: newBody(s.own.body.cls, 0, 0, 0, 0), arms: newArms(s.own.body.cls as TankClass), hp: 0, protect: 0, burning: false };
     this.own = own;
     copyBody(s.own.body, own.body);
     Object.assign(own.arms, s.own.arms);

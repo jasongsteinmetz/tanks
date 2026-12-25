@@ -1,6 +1,6 @@
 // Start screen, lobbies, settings, pause and the end of a match. Plain page elements over the scene.
 
-import { type Level, type MapId, Mode, Team } from '../shared/config.ts';
+import { DRIVABLE, type Level, type MapId, Mode, SPECS, Team } from '../shared/config.ts';
 import type { GameEvent } from '../shared/events.ts';
 import { mapOf, MAPS } from '../shared/maps.ts';
 import { type Sky, Time, TIMES, WEATHERS } from '../shared/sky.ts';
@@ -9,6 +9,7 @@ import { scoreTable, TEAM_CSS, TEAM_NAME } from './hud.ts';
 import type { Online } from './online.ts';
 import { reports } from './rescue.ts';
 import { change, settings, skyFor } from './settings.ts';
+import { FACTS, marks } from './tanks.ts';
 
 type Over = Extract<GameEvent, { k: 'over' }>;
 type Screen = 'start' | 'name' | 'list' | 'room' | 'pause' | 'end' | 'none';
@@ -22,6 +23,8 @@ export interface Actions {
   quality: (q: Quality) => void;
   /** Another map was chosen for single player. */
   map: () => void;
+  /** Another tank was chosen. */
+  tank: () => void;
   click: (name: string) => void;
   /** The player is about to enter a match with others. */
   ready: () => void;
@@ -173,6 +176,7 @@ export class Menu {
       h('div', { class: 'stack' },
         this.button('Single player', this.act.solo, 'big'), this.maps(), this.levels(), this.mates(),
         this.button('Join a lobby', () => this.show('name'), 'big')),
+      this.tanks(),
       this.extras());
   }
 
@@ -214,12 +218,12 @@ export class Menu {
     const code = h('input', { class: 'code', maxLength: 4, placeholder: 'CODE', autocomplete: 'off', spellcheck: false, 'aria-label': 'Lobby code' });
     const join = (e: Event): void => {
       e.preventDefault();
-      if (code.value.trim()) online.send({ t: 'join', code: code.value });
+      if (code.value.trim()) online.send({ t: 'join', code: code.value, tank: settings.tank });
     };
     // Kept outside this screen, which is drawn again whenever the list of lobbies changes.
     const open = h('input', { type: 'checkbox', id: 'open', checked: this.openLobby, onchange: () => { this.openLobby = open.checked; } });
-    const make = (mode: Mode): void => online.send({ t: 'create', mode, map: settings.map, sky: skyFor(settings.map), private: !this.openLobby });
-    const rows = online.lobbies.map((l) => h('button', { type: 'button', class: 'lobby', disabled: l.players >= l.max, onclick: () => online.send({ t: 'join', code: l.code }) },
+    const make = (mode: Mode): void => online.send({ t: 'create', mode, map: settings.map, sky: skyFor(settings.map), private: !this.openLobby, tank: settings.tank });
+    const rows = online.lobbies.map((l) => h('button', { type: 'button', class: 'lobby', disabled: l.players >= l.max, onclick: () => online.send({ t: 'join', code: l.code, tank: settings.tank }) },
       h('b', {}, l.code), h('span', {}, MODE_NAME[l.mode]), h('span', {}, MAPS[mapOf(l.map)]!.name), h('span', {}, `${l.players} of ${l.max} players`), h('i', {}, l.players >= l.max ? 'Full' : l.playing ? 'Playing · join now' : 'Waiting')));
     return h('div', { class: 'panel' }, h('h2', {}, 'Lobbies'),
       h('div', { class: 'lobbies' }, ...(rows.length ? rows : [h('p', { class: 'dim' }, 'No open lobbies. To play with friends, create one and share its link.')])),
@@ -238,7 +242,7 @@ export class Menu {
     const versus = l.mode === Mode.Versus;
     const link = `${location.origin}${location.pathname}#${l.code}`;
     const person = (m: (typeof l.members)[number]): HTMLElement => h('li', { class: m.id === l.you ? 'you' : '' },
-      h('span', {}, m.name), m.id === l.host && h('i', {}, 'host'), h('b', { class: !m.connected ? 'gone' : m.ready || m.id === l.host ? 'yes' : '' }, !m.connected ? 'reconnecting' : m.id === l.host ? '' : m.ready ? 'ready' : 'not ready'));
+      h('span', {}, m.name), h('small', {}, FACTS[m.tank]?.short ?? ''), m.id === l.host && h('i', {}, 'host'), h('b', { class: !m.connected ? 'gone' : m.ready || m.id === l.host ? 'yes' : '' }, !m.connected ? 'reconnecting' : m.id === l.host ? '' : m.ready ? 'ready' : 'not ready'));
     const team = (t: Team): HTMLElement => {
       const list = l.members.filter((m) => m.team === t);
       const head = h('h3', {}, versus ? `${TEAM_NAME[t]} team` : 'Crew');
@@ -261,6 +265,7 @@ export class Menu {
         choose(map, sky);
         online.send({ t: 'map', map, sky });
       }, !host || l.playing),
+      this.tanks(l.playing),
       h('div', { class: 'teams' }, team(Team.A), versus && team(Team.B)),
       h('div', { class: 'row' },
         this.button('Leave', () => {
@@ -298,6 +303,7 @@ export class Menu {
       h('h1', { class: won ? 'won' : 'lost' }, won ? 'VICTORY' : e.winner === -1 ? 'DRAW' : 'DEFEAT'),
       h('p', {}, `${e.reason}. ${mode === Mode.Versus ? `${score[0]} to ${score[1]}` : `${destroyed} of 5 command tanks`} in ${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}.`),
       scoreTable(e.seats, mode, score, you),
+      solo && this.tanks(),
       solo && this.maps(),
       solo && this.levels(), solo && this.mates(),
       h('div', { class: 'row' },
@@ -320,6 +326,25 @@ export class Menu {
       row('Time of day', 'times', Object.values(Time), TIMES, sky.time, (time) => ({ ...sky, time })),
       row('Weather', 'weathers', weathers, WEATHERS, sky.weather, (weather) => ({ ...sky, weather })),
       source && h('a', { class: 'source', href: source.url, target: '_blank', rel: 'noopener' }, source.text));
+  }
+
+  /** The tank for the next match, with what sets it apart. */
+  private tanks(off = false): HTMLElement {
+    const now = settings.tank;
+    const { real, tip } = FACTS[now]!;
+    return h('div', { class: 'tanks' },
+      h('div', { class: 'choice', role: 'group', 'aria-label': 'Your tank' }, ...DRIVABLE.map((cls) => this.button(FACTS[cls]!.short, () => {
+        if (cls === now) return;
+        change({ tank: cls });
+        this.act.tank();
+        this.draw(true);
+      }, cls === now ? 'on' : '', off))),
+      h('div', { class: 'facts' }, h('p', {}, h('b', {}, SPECS[now]!.name), h('small', {}, real), h('span', {}, tip)),
+        h('dl', {}, ...marks(now).flatMap(([name, v]) => {
+          const bar = h('i');
+          bar.style.width = `${Math.round(Math.min(1, v) * 100)}%`;
+          return [h('dt', {}, name), h('dd', {}, bar)];
+        }))));
   }
 
   /** Map of the next single-player match. */

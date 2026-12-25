@@ -9,6 +9,7 @@ import { clamp } from '../../shared/math.ts';
 import { env } from './env.ts';
 import { snowed } from './cover.ts';
 import { ModelBuilder } from './geo.ts';
+import { REAL, realTank, type Shapes, stencil } from './realtanks.ts';
 import type { Surfaces } from './textures.ts';
 
 const PATH = 128;
@@ -18,19 +19,27 @@ const ROWS = 96;
 /** Value that differs from tank to tank while all share one material. */
 const perTank = (key: string): THREE.Node<'float'> => uniform(0).onObjectUpdate(({ object }) => (object!.userData[key] as number | undefined) ?? 0) as unknown as THREE.Node<'float'>;
 
-interface Look {
+export interface Look {
   body: number;
   dark: number;
   wheels: number;
   wheelR: number;
   trackW: number;
   accent: number;
+  /** Height of the covers over the tracks, radius of the end wheels and places of the road wheels, if not the usual ones. */
+  deck?: number;
+  end?: number;
+  wheelZ?: number[];
 }
 
 const TEAM_COLOUR: Record<number, number> = { [Team.A]: 0x2f9bff, [Team.B]: 0xff8a1f, [Team.Machines]: 0xff2a14 };
 
 const LOOKS: Record<number, Look> = {
-  [TankClass.Player]: { body: 0x4d5240, dark: 0x23261f, wheels: 7, wheelR: 0.36, trackW: 0.6, accent: 0 },
+  [TankClass.Player]: { body: 0x4d5240, dark: 0x23261f, wheels: 7, wheelR: 0.33, trackW: 0.63, accent: 0, deck: 1.05, end: 0.32 },
+  [TankClass.Leopard]: { body: 0x47513a, dark: 0x20241c, wheels: 7, wheelR: 0.35, trackW: 0.63, accent: 0, deck: 1.08, end: 0.31, wheelZ: [-2.48, -1.74, -1.0, -0.12, 0.62, 1.5, 2.36] },
+  [TankClass.T72]: { body: 0x4a5034, dark: 0x22241a, wheels: 6, wheelR: 0.38, trackW: 0.58, accent: 0, deck: 0.98, end: 0.28, wheelZ: [-2.2, -1.32, -0.44, 0.42, 1.28, 2.14] },
+  [TankClass.Challenger]: { body: 0x434a38, dark: 0x1f221b, wheels: 6, wheelR: 0.4, trackW: 0.65, accent: 0, deck: 1.08, end: 0.31, wheelZ: [-2.42, -1.48, -0.54, 0.42, 1.36, 2.3] },
+  [TankClass.Sherman]: { body: 0x4b4a30, dark: 0x232218, wheels: 6, wheelR: 0.26, trackW: 0.58, accent: 0, deck: 1.2, end: 0.32, wheelZ: [-1.8, -1.2, -0.28, 0.32, 1.24, 1.84] },
   [TankClass.Drifter]: { body: 0x4a4238, dark: 0x241f1b, wheels: 6, wheelR: 0.38, trackW: 0.52, accent: 0x7a3a1c },
   [TankClass.Hound]: { body: 0x383d40, dark: 0x1b1e20, wheels: 5, wheelR: 0.33, trackW: 0.4, accent: 0x6a2a1a },
   [TankClass.Sleeper]: { body: 0x3f3a36, dark: 0x1d1a19, wheels: 8, wheelR: 0.38, trackW: 0.7, accent: 0x5e3420 },
@@ -71,41 +80,20 @@ export function tankParts(cls: TankClass, team: Team): TankParts {
   return p;
 }
 
-/** Bars of the digits 0 to 9: top, upper right, lower right, bottom, lower left, upper left, middle. */
-const DIGITS = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
-const BARS: readonly (readonly [number, number, boolean])[] = [[0, 1, false], [0.5, 0.5, true], [0.5, -0.5, true], [0, -1, false], [-0.5, -0.5, true], [-0.5, 0.5, true], [0, 0, false]];
-
-/** Stencilled number on a plate. `right` and `up` span the plate, `h` is half the height of a digit. */
-function stencil(m: ModelBuilder, value: string, at: THREE.Vector3, right: THREE.Vector3, up: THREE.Vector3, h: number, style: { color: number; rough: number; metal: number; glow: number }): void {
-  const turn = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, right.clone().cross(up)), 'YXZ');
-  [...value].forEach((d, k) => {
-    const x0 = (k - (value.length - 1) / 2) * h * 1.6;
-    BARS.forEach(([x, y, tall], i) => {
-      if (!(DIGITS[Number(d)]! & (1 << i))) return;
-      const p = at.clone().addScaledVector(right, x0 + x * h).addScaledVector(up, y * h);
-      m.box([p.x, p.y, p.z], tall ? [h * 0.24, h * 0.84, 0.01] : [h * 0.8, h * 0.24, 0.01], style, [turn.x, turn.y, turn.z], 0);
-    });
-  });
-}
-
-function build(cls: TankClass, team: Team): TankParts {
+/** The machines, and the small tanks that team mates drive. */
+function drawMachine(cls: TankClass, team: Team, deck: number, m: ModelBuilder): Shapes {
   const spec = SPECS[cls]!;
   const look = LOOKS[cls]!;
   const { hx, hz, hullH } = spec;
   const machine = team === Team.Machines;
   const mark = TEAM_COLOUR[team]!;
-  const steel = { color: 0x55565a, rough: 0.42, metal: 0.85 };
   const dark = { color: look.dark, rough: 0.8, metal: 0.25 };
-  const rubber = { color: 0x101010, rough: 0.92, metal: 0 };
   const glass = { color: 0x0a1418, rough: 0.08, metal: 0.3 };
   const canvas = { color: 0x3a3527, rough: 0.96, metal: 0 };
   // Friends wear the same paint as the player, whatever they drive.
-  const paint = { color: machine ? look.body : LOOKS[TankClass.Player]!.body, rough: 0.68, metal: 0.25 };
-  const m = new ModelBuilder();
-  m.style = { ...paint, glow: 0, blink: 0 };
+  const paint = paintOf(cls, team);
 
   const tw = look.trackW;
-  const deck = hullH * 0.64;
   const inner = (hx - tw - 0.04) * 2;
   const lamps: THREE.Vector3[] = [];
   const exhausts: THREE.Vector3[] = [];
@@ -126,8 +114,7 @@ function build(cls: TankClass, team: Team): TankParts {
       if (machine && (i * 7 + cls * 3 + (s > 0 ? 1 : 0)) % 5 === 0) continue;
       const len = (hz * 1.86) / plates;
       const z = -hz * 0.93 + len * (i + 0.5);
-      const heavy = cls === TankClass.Player && i > plates * 0.45;
-      m.box([s * (hx + (heavy ? 0.02 : -0.01)), deck - 0.17, z], [heavy ? 0.1 : 0.045, 0.46, len - 0.03], i % 3 === 1 ? { color: scale(look.body, 0.88) } : {}, [0, 0, s * 0.02]);
+      m.box([s * (hx - 0.01), deck - 0.17, z], [0.045, 0.46, len - 0.03], i % 3 === 1 ? { color: scale(look.body, 0.88) } : {}, [0, 0, s * 0.02]);
       m.cyl([s * (hx + 0.045), deck - 0.02, z - len * 0.32], 0.022, 0.022, 0.05, 'x', steel, 6);
       m.cyl([s * (hx + 0.045), deck - 0.02, z + len * 0.32], 0.022, 0.022, 0.05, 'x', steel, 6);
     }
@@ -173,34 +160,6 @@ function build(cls: TankClass, team: Team): TankParts {
   if (!machine) {
     m.box([0, hullH + 0.012, -hz * 0.28], [hx * 1.5, 0.02, 0.16], { color: mark, rough: 0.6, metal: 0, glow: 0.05 }, undefined, 0.004);
     m.box([-hx * 0.62, (hullH + deck) / 2 + 0.05, hz * 0.7], [0.16, 0.05, hz * 0.4], { color: mark, rough: 0.6, metal: 0, glow: 0.05 }, [slope, 0, 0], 0.004);
-  }
-  if (cls === TankClass.Player) {
-    // Weld seams, bolts, a tow cable and a stencilled number on the long front plate.
-    const on = (x: number, along: number, lift: number): [number, number, number] => [x, hullH - 0.02 - Math.sin(slope) * along + Math.cos(slope) * lift, hz * 0.4 + Math.cos(slope) * along + Math.sin(slope) * lift];
-    const reach = hz * 0.6;
-    for (const x of [-hx * 0.36, hx * 0.36]) m.box(on(x, reach * 0.42, 0.03), [0.03, 0.03, reach * 0.8], dark, [slope, 0, 0], 0);
-    m.box(on(0, reach * 0.24, 0.03), [hx * 1.7, 0.03, 0.03], dark, [slope, 0, 0], 0);
-    for (let i = 0; i < 12; i++) for (const a of [0.06, 0.36]) m.cyl(on(-hx * 0.82 + (i * hx * 1.64) / 11, reach * a, 0.03), 0.017, 0.017, 0.03, 'y', steel, 6);
-    m.tube([on(-0.1, reach * 0.5, 0.06), on(0.35, reach * 0.44, 0.06), on(0.8, reach * 0.52, 0.06), on(1.02, reach * 0.7, 0.06), on(0.72, reach * 0.82, 0.06), on(0.2, reach * 0.74, 0.06), on(-0.1, reach * 0.84, 0.06)], 0.026, steel);
-    m.box(on(-0.62, reach * 0.3, 0.09), [0.5, 0.1, 0.22], { color: scale(look.body, 0.8) }, [slope, 0, 0]);
-    // What a crew ties to the back of its tank: cans, a rolled net, a crate and a spare wheel.
-    const back = -hz * 0.9;
-    for (const [x, turn] of [[-0.62, 0.05], [-0.36, -0.04], [0.98, 0.1]] as const) {
-      m.box([x, hullH + 0.24, back], [0.2, 0.42, 0.34], { color: 0x33382a, rough: 0.75, metal: 0.35 }, [0, turn, 0], 0.035);
-      m.box([x, hullH + 0.47, back], [0.05, 0.04, 0.24], steel, [0, turn, 0], 0);
-      m.cyl([x + 0.03, hullH + 0.47, back + 0.12], 0.035, 0.035, 0.05, 'y', steel, 8);
-    }
-    m.cyl([0.36, hullH + 0.19, back - 0.02], 0.17, 0.15, 0.92, 'x', canvas, 12);
-    for (const x of [0.08, 0.36, 0.64]) m.cyl([x, hullH + 0.19, back - 0.02], 0.178, 0.178, 0.035, 'x', { color: 0x15120d, rough: 0.9, metal: 0 }, 12);
-    m.tube([[-1.18, hullH + 0.02, back - 0.2], [-1.18, hullH + 0.3, back - 0.24], [1.18, hullH + 0.3, back - 0.24], [1.18, hullH + 0.02, back - 0.2]], 0.02, steel);
-    for (const x of [-0.8, 0, 0.8]) m.cyl([x, hullH + 0.15, back - 0.23], 0.014, 0.014, 0.3, 'y', steel, 6);
-    // Fuel caps, lifting eyes and bolted covers around the grilles.
-    for (const s of [-1, 1]) {
-      m.cyl([s * hx * 0.72, hullH - 0.005, -hz * 0.42], 0.1, 0.09, 0.05, 'y', dark, 12);
-      m.box([s * hx * 0.7, hullH + 0.005, -hz * 0.66], [0.3, 0.035, 0.62], { color: scale(look.body, 0.82) }, undefined, 0.012);
-      for (const [bx, bz] of [[-0.12, 0.27], [0.12, 0.27], [-0.12, -0.27], [0.12, -0.27]] as const) m.cyl([s * hx * 0.7 + bx, hullH + 0.028, -hz * 0.66 + bz], 0.018, 0.018, 0.016, 'y', steel, 6);
-      for (const z of [-hz * 0.36, hz * 0.3]) m.add(new THREE.TorusGeometry(0.06, 0.017, 5, 10, Math.PI), [s * hx * 0.56, hullH + 0.01, z], [0, 0, 0], steel);
-    }
   }
   const hull = m.build();
 
@@ -266,7 +225,7 @@ function build(cls: TankClass, team: Team): TankParts {
     for (const s of [-1, 1]) m.box([s * thx * 0.98, waist, thz * 0.1], [0.16, 0.5, thz * 0.8], { color: look.accent }, [0, s * -0.12, 0]);
   }
   // Extra armour bricks on the cheeks.
-  if (cls === TankClass.Player || cls === TankClass.Drifter || cls === TankClass.Sleeper) {
+  if (cls === TankClass.Drifter || cls === TankClass.Sleeper) {
     for (const s of [-1, 1]) {
       const a = Math.atan2(thx * (1 - wedge), thz * 0.77);
       for (let i = 0; i < 3; i++) {
@@ -309,7 +268,23 @@ function build(cls: TankClass, team: Team): TankParts {
   }
   m.cyl([0, 0, gunLen + 0.001], bore * 0.9, bore * 0.9, 0.012, 'z', { color: 0x010101, rough: 1, metal: 0 }, 16);
   m.cyl([thx * 0.27, 0.05, pivot + 0.52], 0.035, 0.03, 0.42, 'z', steel, 10);
-  const gun = m.build();
+  return { hull, turret, gun: m.build(), lamps, exhausts };
+}
+
+const steel = { color: 0x55565a, rough: 0.42, metal: 0.85 };
+const rubber = { color: 0x101010, rough: 0.92, metal: 0 };
+
+// The small tanks of team mates wear the green of the first tank.
+const paintOf = (cls: TankClass, team: Team): { color: number; rough: number; metal: number } => ({ color: (team === Team.Machines || REAL(cls) ? LOOKS[cls] : LOOKS[TankClass.Player])!.body, rough: 0.68, metal: 0.25 });
+
+function build(cls: TankClass, team: Team): TankParts {
+  const { hx, hz, hullH } = SPECS[cls]!;
+  const look = LOOKS[cls]!;
+  const deck = look.deck ?? hullH * 0.64;
+  const tw = look.trackW;
+  const m = new ModelBuilder();
+  m.style = { ...paintOf(cls, team), glow: 0, blink: 0 };
+  const { hull, turret, gun, lamps, exhausts } = REAL(cls) ? realTank(cls, team, look, deck, TEAM_COLOUR[team]!, m) : drawMachine(cls, team, deck, m);
 
   // ---- running gear ----
   const wr = look.wheelR;
@@ -331,8 +306,8 @@ function build(cls: TankClass, team: Team): TankParts {
   const thick = 0.07;
   const wheelY = wr + thick;
   const span = hz * 1.36;
-  const wheelZ = Array.from({ length: look.wheels }, (_, i) => -span / 2 + (span * i) / (look.wheels - 1) - 0.05);
-  const end = Math.min(0.34, wr * 0.92);
+  const wheelZ = look.wheelZ ?? Array.from({ length: look.wheels }, (_, i) => -span / 2 + (span * i) / (look.wheels - 1) - 0.05);
+  const end = look.end ?? Math.min(0.34, wr * 0.92);
   const front = { y: deck - end - 0.14, z: hz - end - 0.16, r: end };
   const rear = { y: deck - end - 0.14, z: -hz + end + 0.16, r: end };
   const loop = loopLength(front, rear, wheelZ, wheelY, wr);

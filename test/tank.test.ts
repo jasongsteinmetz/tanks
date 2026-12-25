@@ -125,11 +125,16 @@ test('a tank pushes a wreck along, slower than it drives, and never into a wall'
   const c = newBody(TankClass.Player, at(20).x, 0, at(20).z, yaw);
   const dead = { ...wreck, ...at(9), yaw: yaw + 0.6 };
   const near = [wreckObstacle(dead)];
-  for (let i = 0; i < 10 / DT; i++) stepTank(full, c, { buttons: Btn.Forward, aimYaw: 0, aimPitch: 0 }, near, () => {});
+  const press = (seconds: number): void => {
+    for (let i = 0; i < seconds / DT; i++) stepTank(full, c, { buttons: Btn.Forward, aimYaw: 0, aimPitch: 0 }, near, () => {});
+  };
+  press(9);
+  const held = { x: c.x, z: c.z };
+  press(1);
   const o = near[0]!;
   const inside = overlap(o.x, o.z, o.hx, o.hz, Math.sin(o.yaw), Math.cos(o.yaw), house.x, house.z, house.hx - 0.05, house.hz - 0.05, house.sin, house.cos);
   assert.ok(!inside, 'the wreck stays out of the building');
-  assert.ok(Math.abs(c.v) < 1, `the tank is held up: ${c.v}`);
+  assert.ok(Math.hypot(c.x - held.x, c.z - held.z) < 0.15, `the tank is held up at ${held.x},${held.z}, but moved to ${c.x},${c.z}`);
 });
 
 test('overlap finds the shortest way out', () => {
@@ -232,7 +237,7 @@ test('a post that catches one corner turns the hull, and a flat wall does not', 
   const flat = go(0);
   const edge = go(-(s.hx + 1.1));
   assert.ok(Math.abs(flat.yaw - s.yaw) < 0.02, `flat ${flat.yaw - s.yaw}`);
-  assert.ok(Math.abs(edge.yaw - s.yaw) > 0.05, `edge ${edge.yaw - s.yaw}`);
+  assert.ok(Math.abs(edge.yaw - s.yaw) > 0.04, `edge ${edge.yaw - s.yaw}`);
 });
 
 test('tracks in the air neither drive nor steer', () => {

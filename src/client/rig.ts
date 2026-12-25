@@ -129,7 +129,7 @@ export class Rig {
     const along = x * gx + (z - s.turretZ) * gz;
     if (along > 0) {
       const aside = Math.abs(x * gz - (z - s.turretZ) * gx);
-      const under = Math.max(s.hullH + 0.04, Math.min(y, s.gunY + Math.tan(b.gun) * along - 0.34));
+      const under = Math.max(s.hullH - 0.02, Math.min(y, s.gunY + Math.tan(b.gun) * along - 0.38));
       y = lerp(under, y, smoothstep(0.25, 0.6, aside));
     }
     hullToWorld(b, x, y, z, out);

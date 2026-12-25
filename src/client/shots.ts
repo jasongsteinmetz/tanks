@@ -1,4 +1,4 @@
-import { TankClass, Team } from '../shared/config.ts';
+import { DRIVABLE, TankClass, Team } from '../shared/config.ts';
 import { mapOf } from '../shared/maps.ts';
 import { skyIn } from './settings.ts';
 import { World } from '../shared/world.ts';
@@ -21,10 +21,18 @@ const z = num('z', street.z + 10);
 const tank = view.tank(num('cls', TankClass.Player) as TankClass, num('team', Team.A) as Team);
 tank.pose({ x: x + 2, y: world.ground(x + 2, z, 1), z, yaw: num('yaw', 0.4), pitch: 0, roll: 0, turret: num('turret', 0.5), gun: 0.03 }, 0);
 tank.look(0, 0, num('cloak', 0));
+// The tanks of the players side by side.
+if (q.has('five')) {
+  tank.root.visible = false;
+  DRIVABLE.forEach((c, i) => {
+    const tx = x + 11 - i * 5.5;
+    view.tank(c, num('team', Team.A) as Team).pose({ x: tx, y: world.ground(tx, z, 1), z, yaw: num('yaw', 0.4), pitch: 0, roll: 0, turret: num('turret', 0.5), gun: 0.03 }, 0);
+  });
+}
 // One of each machine side by side, starting left of the tank.
 if (q.has('all')) {
   tank.root.visible = false;
-  Object.values(TankClass).filter((c): c is TankClass => typeof c === 'number' && c !== TankClass.Player).forEach((c, i) => {
+  Object.values(TankClass).filter((c): c is TankClass => typeof c === 'number' && !DRIVABLE.includes(c as TankClass)).forEach((c, i) => {
     const tx = x + 11 - i * 5.5;
     view.tank(c, Team.Machines).pose({ x: tx, y: world.ground(tx, z, 1), z, yaw: num('yaw', 0.4), pitch: 0, roll: 0, turret: num('turret', 0.5), gun: 0.03 }, 0);
   });

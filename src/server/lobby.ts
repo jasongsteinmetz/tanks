@@ -2,7 +2,7 @@
 
 import { randomBytes, randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
-import { DT, type MapId, MAX_COOP, MAX_PLAYERS, Mode, RECONNECT_SECONDS, Team, teamSize } from '../shared/config.ts';
+import { DT, type MapId, MAX_COOP, MAX_PLAYERS, Mode, RECONNECT_SECONDS, TankClass, tankOf, Team, teamSize } from '../shared/config.ts';
 import { mapOf, MAPS } from '../shared/maps.ts';
 import type { Seat } from '../shared/match.ts';
 import { type ClientMessage, decodeInput, PROTOCOL, type ServerMessage } from '../shared/protocol.ts';
@@ -25,6 +25,8 @@ interface Client {
   goneAt: number;
   room: Room | null;
   team: Team;
+  /** What this player drives in the next match. */
+  tank: TankClass;
   ready: boolean;
   seat: Seat | null;
   frames: Bucket;
@@ -221,7 +223,7 @@ export class Hub {
       return known;
     }
     const c: Client = {
-      id: this.nextId++, token: randomBytes(16).toString('hex'), name: cleanName(name), sock, goneAt: 0, room: null, team: Team.A, ready: false, seat: null,
+      id: this.nextId++, token: randomBytes(16).toString('hex'), name: cleanName(name), sock, goneAt: 0, room: null, team: Team.A, tank: TankClass.Player, ready: false, seat: null,
       frames: new Bucket(90, 180), talk: new Bucket(8, 24), creates: new Bucket(0.2, 3),
     };
     this.clients.set(c.token, c);
@@ -272,6 +274,7 @@ export class Hub {
         const mode = msg.mode === Mode.Versus ? Mode.Versus : Mode.Coop;
         const made: Room = { code: this.newCode(), mode, map: mapOf(msg.map), sky: skyOf(MAPS[mapOf(msg.map)]!, msg.sky), private: msg.private !== false, host: c, members: [], seed: this.newSeed(), session: null };
         this.rooms.set(made.code, made);
+        c.tank = tankOf(msg.tank);
         return this.enter(c, made);
       }
       case 'join': {
@@ -279,6 +282,7 @@ export class Hub {
         const found = this.rooms.get(String(msg.code).toUpperCase().trim());
         if (!found) return this.tell(c, { t: 'error', text: 'That lobby does not exist any more.' });
         if (found.members.length >= capacity(found.mode)) return this.tell(c, { t: 'error', text: 'That lobby is full.' });
+        c.tank = tankOf(msg.tank);
         return this.enter(c, found);
       }
       case 'leave':
@@ -290,6 +294,10 @@ export class Hub {
         if (team !== c.team && room.members.filter((m) => m.team === team).length < MAX_PLAYERS / 2) c.team = team;
         return this.announce(room);
       }
+      case 'tank':
+        if (!room || room.session) return;
+        c.tank = tankOf(msg.tank);
+        return this.announce(room);
       case 'ready':
         if (!room || room.session) return;
         c.ready = msg.on === true;
@@ -356,8 +364,8 @@ export class Hub {
   private seatIn(c: Client, session: Session): void {
     const m = session.match;
     const spare = m.seats.find((s) => !s.human && s.team === c.team);
-    if (spare) m.takeSeat(spare, c.name);
-    c.seat = spare ?? m.addSeat(c.id, c.name, c.team, true);
+    if (spare) m.takeSeat(spare, c.name, c.tank);
+    c.seat = spare ?? m.addSeat(c.id, c.name, c.team, true, c.tank);
     this.watch(c, session);
   }
 
@@ -365,7 +373,7 @@ export class Hub {
     const session = new Session({ seed: room.seed, map: room.map, sky: room.sky, mode: room.mode, seconds: this.opt.matchSeconds });
     room.session = session;
     // Everybody needs a seat before the first update, so that all of them see the same teams.
-    for (const c of room.members) c.seat = session.match.addSeat(c.id, c.name, c.team, true);
+    for (const c of room.members) c.seat = session.match.addSeat(c.id, c.name, c.team, true, c.tank);
     if (room.mode === Mode.Versus) fillTeams(session.match, teamSize(session.match.world.half), () => this.nextId++);
     for (const c of room.members) {
       if (c.sock) this.watch(c, session);
@@ -404,7 +412,7 @@ export class Hub {
   }
 
   private announce(room: Room): void {
-    const members = room.members.map((m) => ({ id: m.id, name: m.name, team: m.team, ready: m.ready, connected: m.sock !== null }));
+    const members = room.members.map((m) => ({ id: m.id, name: m.name, team: m.team, ready: m.ready, tank: m.tank, connected: m.sock !== null }));
     for (const c of room.members) {
       this.tell(c, { t: 'lobby', code: room.code, private: room.private, seed: room.seed, map: room.map, sky: room.sky, mode: room.mode, host: room.host.id, you: c.id, playing: room.session !== null, members });
     }

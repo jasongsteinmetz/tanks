@@ -2,7 +2,7 @@
 // binary, everything else is JSON. Nothing here depends on WebSockets.
 
 import type { Arms } from './arms.ts';
-import { BTN_MASK, type MapId, type Mode, type Team } from './config.ts';
+import { BTN_MASK, type MapId, type Mode, type TankClass, type Team } from './config.ts';
 import type { GameEvent, SeatInfo, SmokeInfo, WreckInfo } from './events.ts';
 import type { InputFrame } from './match.ts';
 import { clamp, TAU } from './math.ts';
@@ -10,7 +10,7 @@ import type { Sky } from './sky.ts';
 import type { Body } from './tank.ts';
 import type { Run } from './tram.ts';
 
-export const PROTOCOL = 8;
+export const PROTOCOL = 9;
 const MSG_INPUT = 1;
 const MSG_STATE = 2;
 
@@ -19,6 +19,7 @@ export interface LobbyMember {
   name: string;
   team: Team;
   ready: boolean;
+  tank: TankClass;
   connected: boolean;
 }
 
@@ -34,8 +35,9 @@ export interface LobbySummary {
 export type ClientMessage =
   | { t: 'hello'; v: number; name: string; token?: string }
   | { t: 'list' }
-  | { t: 'create'; mode: Mode; map: MapId; sky?: Sky; private: boolean }
-  | { t: 'join'; code: string }
+  | { t: 'create'; mode: Mode; map: MapId; sky?: Sky; private: boolean; tank?: TankClass }
+  | { t: 'join'; code: string; tank?: TankClass }
+  | { t: 'tank'; tank: TankClass }
   | { t: 'leave' }
   | { t: 'team'; team: Team }
   | { t: 'ready'; on: boolean }

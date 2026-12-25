@@ -77,7 +77,7 @@ export const ONLINE = { harm: 1, crowd: 0, wait: 0, gap: 1.7, pack: 5, guards: 2
 export const Team = { A: 0, B: 1, Machines: 2 } as const;
 export type Team = (typeof Team)[keyof typeof Team];
 
-export const TankClass = { Player: 0, Drifter: 1, Hound: 2, Sleeper: 3, Stalker: 4, Command: 5 } as const;
+export const TankClass = { Player: 0, Drifter: 1, Hound: 2, Sleeper: 3, Stalker: 4, Command: 5, Leopard: 6, T72: 7, Challenger: 8, Sherman: 9 } as const;
 export type TankClass = (typeof TankClass)[keyof typeof TankClass];
 
 export const Shell = { Ap: 0, He: 1 } as const;
@@ -114,6 +114,11 @@ export interface Armour {
 export interface TankSpec {
   name: string;
   hp: number;
+  /** Weight in tonnes. */
+  mass: number;
+  /** Shells that fit on board. */
+  ap: number;
+  he: number;
   /** Half width, half length and roof height of the hull. */
   hx: number;
   hz: number;
@@ -145,48 +150,77 @@ export interface TankSpec {
 }
 
 export const SPECS: readonly TankSpec[] = [
+  // The tanks that players drive. Size, weight, turret speed, shells on board and loading time are
+  // those of the real tanks. Speeds are those off the road, and armour and penetration are about a third
+  // of the real figures. The Sherman's gun and armour are kinder than that, or it could hurt nothing.
   {
-    name: 'Player', hp: 1000, hx: 1.8, hz: 3.7, hullH: 1.45, thx: 1.35, thz: 1.75, turretTop: 2.45, turretZ: -0.15,
-    gunY: 1.92, gunLen: 5.4, maxFwd: 14, maxRev: 5.5, accel: 4.6, turn: 0.78, turretRate: 0.72, gunRate: 0.5,
-    gunMin: -0.16, gunMax: 0.36, reload: 5, spread: 0.0038, settle: 1.6, damageMul: 1, penMul: 1,
-    armour: { front: 150, side: 80, rear: 38, turretFront: 175, turretSide: 95, turretRear: 45 },
+    name: 'M1A1 Abrams', hp: 1000, mass: 57, ap: 26, he: 14, hx: 1.83, hz: 3.95, hullH: 1.45, thx: 1.55, thz: 2, turretTop: 2.44, turretZ: -0.1,
+    gunY: 1.89, gunLen: 5.75, maxFwd: 14, maxRev: 5.5, accel: 4.6, turn: 0.78, turretRate: 0.7, gunRate: 0.5,
+    gunMin: -0.17, gunMax: 0.35, reload: 5, spread: 0.0038, settle: 1.6, damageMul: 1, penMul: 1,
+    armour: { front: 150, side: 80, rear: 38, turretFront: 180, turretSide: 95, turretRear: 45 },
   },
   {
-    name: 'Drifter', hp: 620, hx: 1.7, hz: 3.4, hullH: 1.4, thx: 1.2, thz: 1.5, turretTop: 2.35, turretZ: 0,
+    name: 'Drifter', hp: 620, mass: 47.8, ap: 24, he: 14, hx: 1.7, hz: 3.4, hullH: 1.4, thx: 1.2, thz: 1.5, turretTop: 2.35, turretZ: 0,
     gunY: 1.85, gunLen: 4.4, maxFwd: 8.5, maxRev: 4, accel: 3.2, turn: 0.6, turretRate: 0.5, gunRate: 0.35,
     gunMin: -0.14, gunMax: 0.35, reload: 6.4, spread: 0.0046, settle: 2.2, damageMul: 0.52, penMul: 0.85,
     armour: { front: 115, side: 62, rear: 32, turretFront: 130, turretSide: 70, turretRear: 35 },
   },
   {
-    name: 'Hound', hp: 340, hx: 1.45, hz: 2.8, hullH: 1.2, thx: 0.95, thz: 1.2, turretTop: 1.95, turretZ: -0.1,
+    name: 'Hound', hp: 340, mass: 28.8, ap: 24, he: 14, hx: 1.45, hz: 2.8, hullH: 1.2, thx: 0.95, thz: 1.2, turretTop: 1.95, turretZ: -0.1,
     gunY: 1.58, gunLen: 3.2, maxFwd: 17, maxRev: 8, accel: 7, turn: 1.25, turretRate: 0.95, gunRate: 0.6,
     gunMin: -0.14, gunMax: 0.35, reload: 4.2, spread: 0.0052, settle: 1.3, damageMul: 0.28, penMul: 0.5,
     armour: { front: 60, side: 34, rear: 20, turretFront: 65, turretSide: 38, turretRear: 22 },
   },
   {
-    name: 'Sleeper', hp: 1250, hx: 1.95, hz: 4, hullH: 1.6, thx: 1.5, thz: 2, turretTop: 2.75, turretZ: -0.2,
+    name: 'Sleeper', hp: 1250, mass: 73.7, ap: 24, he: 14, hx: 1.95, hz: 4, hullH: 1.6, thx: 1.5, thz: 2, turretTop: 2.75, turretZ: -0.2,
     gunY: 2.1, gunLen: 6.2, maxFwd: 5.5, maxRev: 2.8, accel: 2, turn: 0.38, turretRate: 0.3, gunRate: 0.25,
     gunMin: -0.12, gunMax: 0.32, reload: 9, spread: 0.0032, settle: 2.6, damageMul: 1.05, penMul: 1.1,
     armour: { front: 190, side: 100, rear: 48, turretFront: 210, turretSide: 110, turretRear: 55 },
   },
   {
-    name: 'Stalker', hp: 480, hx: 1.6, hz: 3.3, hullH: 1.2, thx: 1.1, thz: 1.5, turretTop: 1.95, turretZ: -0.1,
+    name: 'Stalker', hp: 480, mass: 37.4, ap: 24, he: 14, hx: 1.6, hz: 3.3, hullH: 1.2, thx: 1.1, thz: 1.5, turretTop: 1.95, turretZ: -0.1,
     gunY: 1.6, gunLen: 4.6, maxFwd: 18, maxRev: 7, accel: 8, turn: 1.1, turretRate: 0.8, gunRate: 0.5,
     gunMin: -0.14, gunMax: 0.35, reload: 7.5, spread: 0.004, settle: 1.7, damageMul: 0.8, penMul: 0.95,
     armour: { front: 80, side: 45, rear: 25, turretFront: 85, turretSide: 50, turretRear: 28 },
   },
   {
-    name: 'Command', hp: 2300, hx: 2.05, hz: 4.3, hullH: 1.7, thx: 1.6, thz: 2.2, turretTop: 3, turretZ: -0.25,
+    name: 'Command', hp: 2300, mass: 88.5, ap: 24, he: 14, hx: 2.05, hz: 4.3, hullH: 1.7, thx: 1.6, thz: 2.2, turretTop: 3, turretZ: -0.25,
     gunY: 2.25, gunLen: 6.4, maxFwd: 8, maxRev: 4, accel: 2.8, turn: 0.5, turretRate: 0.42, gunRate: 0.3,
     gunMin: -0.12, gunMax: 0.34, reload: 7, spread: 0.0036, settle: 2.2, damageMul: 0.95, penMul: 1.05,
     armour: { front: 200, side: 105, rear: 52, turretFront: 220, turretSide: 120, turretRear: 60 },
   },
+  {
+    name: 'Leopard 2A6', hp: 980, mass: 62.3, ap: 28, he: 14, hx: 1.87, hz: 3.86, hullH: 1.5, thx: 1.5, thz: 2, turretTop: 2.64, turretZ: -0.1,
+    gunY: 2, gunLen: 6.9, maxFwd: 13.6, maxRev: 6, accel: 4.2, turn: 0.74, turretRate: 0.7, gunRate: 0.5,
+    gunMin: -0.16, gunMax: 0.35, reload: 5.6, spread: 0.0034, settle: 1.7, damageMul: 1.02, penMul: 1.16,
+    armour: { front: 150, side: 70, rear: 36, turretFront: 195, turretSide: 85, turretRear: 42 },
+  },
+  {
+    name: 'T-72B', hp: 920, mass: 44.5, ap: 24, he: 15, hx: 1.79, hz: 3.43, hullH: 1.25, thx: 1.3, thz: 1.4, turretTop: 2.23, turretZ: 0.1,
+    gunY: 1.66, gunLen: 6.1, maxFwd: 12.2, maxRev: 1.9, accel: 3.6, turn: 0.72, turretRate: 0.38, gunRate: 0.4,
+    gunMin: -0.1, gunMax: 0.24, reload: 6.5, spread: 0.0044, settle: 1.9, damageMul: 1.2, penMul: 0.95,
+    armour: { front: 160, side: 70, rear: 36, turretFront: 185, turretSide: 90, turretRear: 40 },
+  },
+  {
+    name: 'Challenger 2', hp: 1150, mass: 64, ap: 31, he: 16, hx: 1.9, hz: 4.1, hullH: 1.45, thx: 1.55, thz: 2.05, turretTop: 2.49, turretZ: -0.1,
+    gunY: 1.92, gunLen: 6.6, maxFwd: 11.2, maxRev: 5, accel: 3.3, turn: 0.66, turretRate: 0.7, gunRate: 0.5,
+    gunMin: -0.17, gunMax: 0.35, reload: 5.8, spread: 0.0032, settle: 1.6, damageMul: 1.02, penMul: 1.05,
+    armour: { front: 165, side: 85, rear: 40, turretFront: 215, turretSide: 105, turretRear: 48 },
+  },
+  {
+    name: 'M4A3E8 Sherman', hp: 850, mass: 33.7, ap: 45, he: 26, hx: 1.5, hz: 3.1, hullH: 1.9, thx: 1.15, thz: 1.5, turretTop: 2.9, turretZ: 0.2,
+    gunY: 2.3, gunLen: 4.5, maxFwd: 10.5, maxRev: 2.6, accel: 3, turn: 0.85, turretRate: 0.42, gunRate: 0.5,
+    gunMin: -0.17, gunMax: 0.38, reload: 3.4, spread: 0.0046, settle: 1.8, damageMul: 0.75, penMul: 0.66,
+    armour: { front: 80, side: 42, rear: 30, turretFront: 90, turretSide: 50, turretRear: 40 },
+  },
 ];
 
-export const START_AP = 24;
-export const START_HE = 14;
-export const MAX_AP = 30;
-export const MAX_HE = 18;
+/** What players can drive, in the order of the menu. */
+export const DRIVABLE: readonly TankClass[] = [TankClass.Player, TankClass.Leopard, TankClass.T72, TankClass.Challenger, TankClass.Sherman];
+
+/** A tank that players can drive. Anything unknown becomes the first one. */
+export const tankOf = (v: unknown): TankClass => DRIVABLE.find((c) => c === v) ?? TankClass.Player;
+
 export const START_SMOKE = 3;
 
 /** Largest distance, in metres, that a shell can still be compensated for a slow connection, as ticks. */

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import { CameraView, Rig } from '../src/client/rig.ts';
-import { MapId, Mode, SPECS, Team } from '../src/shared/config.ts';
+import { DRIVABLE, MapId, Mode, SPECS, Team } from '../src/shared/config.ts';
 import { Match } from '../src/shared/match.ts';
 import { hullToWorld } from '../src/shared/tank.ts';
 
@@ -44,10 +44,10 @@ test('changing the view keeps the spot that the player aims at', () => {
   }
 });
 
-test('the gun never swings through the head of the driver', () => {
+for (const cls of DRIVABLE) test(`the gun never swings through the head of the driver: ${SPECS[cls]!.name}`, () => {
   const rig = new Rig();
   rig.view = CameraView.Driver;
-  const own = { ...b, pitch: 0, roll: 0 };
+  const own = { ...b, cls, pitch: 0, roll: 0 };
   const spec = SPECS[own.cls]!;
   const at = { x: 0, y: 0, z: 0 };
   for (own.gun of [-0.1, 0, 0.2]) for (own.turret = -0.8; own.turret < 0.8; own.turret += 0.02) {

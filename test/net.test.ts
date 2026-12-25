@@ -4,7 +4,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { WebSocket } from 'ws';
 import { Pipe } from '../src/client/link.ts';
 import { NetGame } from '../src/client/netgame.ts';
-import { Btn, DT, MapId, Mode, Team, TICK_RATE } from '../src/shared/config.ts';
+import { Btn, DT, MapId, Mode, TankClass, Team, TICK_RATE } from '../src/shared/config.ts';
 import type { GameEvent } from '../src/shared/events.ts';
 import { MAPS } from '../src/shared/maps.ts';
 import { type ClientMessage, decodeInput, decodeState, encodeInput, encodeState, type Packed, packTank, PROTOCOL, roundAim, type ServerMessage, type TankView } from '../src/shared/protocol.ts';
@@ -361,4 +361,23 @@ test('floods and nonsense do not disturb the server', async () => {
   assert.ok(refused, 'other sites cannot connect');
   assert.equal(TICK_RATE, 40);
 });
+});
+
+test('everyone sees which tank a friend chose, and it is the one they drive', async () => {
+  const { join } = await host();
+  const a = await join('Caleb');
+  const b = await join('Max');
+  a.send({ t: 'create', mode: Mode.Coop, map: MapId.Desert, private: true, tank: TankClass.Leopard });
+  await until(() => a.lobby !== null, 'the lobby');
+  b.send({ t: 'join', code: a.lobby!.code, tank: TankClass.Command });
+  await until(() => a.lobby?.members.length === 2, 'the second player');
+  assert.deepEqual(a.lobby!.members.map((m) => m.tank), [TankClass.Leopard, TankClass.Player], 'only tanks for players are given out');
+  b.send({ t: 'tank', tank: TankClass.Sherman });
+  await until(() => a.lobby!.members[1]!.tank === TankClass.Sherman, 'the other tank');
+  b.send({ t: 'ready', on: true });
+  await until(() => a.lobby!.members[1]!.ready, 'Max to be ready');
+  a.send({ t: 'start' });
+  await until(() => b.game?.own != null && a.game?.own != null, 'the match');
+  assert.equal(a.game!.own!.body.cls, TankClass.Leopard);
+  assert.equal(b.game!.own!.body.cls, TankClass.Sherman);
 });

@@ -4,6 +4,7 @@ import config from '../../game.config.json' with { type: 'json' };
 import { RECONNECT_SECONDS } from '../shared/config.ts';
 import { type ClientMessage, type LobbySummary, type MatchStart, PROTOCOL, type ServerMessage } from '../shared/protocol.ts';
 import { type Link, SocketLink } from './link.ts';
+import { settings } from './settings.ts';
 
 export type LobbyState = Extract<ServerMessage, { t: 'lobby' }>;
 
@@ -108,7 +109,7 @@ export class Online {
 
   private joinWanted(): void {
     if (!this.wanted || this.lobby) return;
-    this.send({ t: 'join', code: this.wanted });
+    this.send({ t: 'join', code: this.wanted, tank: settings.tank });
     this.wanted = null;
   }
 

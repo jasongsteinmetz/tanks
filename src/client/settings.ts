@@ -1,6 +1,6 @@
 // The player's choices, kept in this browser.
 
-import { Level, MapId } from '../shared/config.ts';
+import { Level, MapId, TankClass, tankOf } from '../shared/config.ts';
 import { MAPS } from '../shared/maps.ts';
 import { type Sky, skyOf, type Time, TIMES, type Weather, WEATHERS } from '../shared/sky.ts';
 import type { Quality } from './gfx/stage.ts';
@@ -12,6 +12,8 @@ export interface Settings {
   level: Level;
   /** Computer-controlled team mates in single player, 0 to 3. */
   mates: number;
+  /** The tank that the player drives. */
+  tank: TankClass;
   /** Map of single player and of new lobbies. */
   map: MapId;
   /** Time of day and weather last chosen for each map, by its short name. */
@@ -39,7 +41,7 @@ export interface Settings {
 }
 
 const KEY = 'tanks.settings';
-const defaults: Settings = { name: '', quality: 2, level: Level.Normal, mates: 0, map: MapId.Village, edition: 2, skies: {}, auto: true, volume: 0.8, music: 0.6, sensitivity: 1, invert: false, shake: 1, calmFlashes: false, debris: 2, view: 0, fps: false, gl: false, aimStick: true };
+const defaults: Settings = { name: '', quality: 2, level: Level.Normal, mates: 0, tank: TankClass.Player, map: MapId.Village, edition: 2, skies: {}, auto: true, volume: 0.8, music: 0.6, sensitivity: 1, invert: false, shake: 1, calmFlashes: false, debris: 2, view: 0, fps: false, gl: false, aimStick: true };
 
 function read(): Settings {
   try {
@@ -47,6 +49,7 @@ function read(): Settings {
     const out = { ...defaults };
     for (const k of Object.keys(defaults) as (keyof Settings)[]) if (typeof saved[k] === typeof defaults[k]) (out as Record<string, unknown>)[k] = saved[k];
     out.skies = { ...out.skies };
+    out.tank = tankOf(out.tank);
     // The first list began with a city that is gone.
     if (saved.map !== undefined && saved.edition !== 2) Object.assign(out, { map: Math.max(0, out.map - 1), edition: 2 });
     return out;

@@ -154,7 +154,8 @@ export class Actor {
       this.smokeOwed += dt * (3 + this.load * 22) * (b.parts & Part.Engine ? 1.6 : 1);
       while (this.smokeOwed > 1) {
         this.smokeOwed--;
-        const e = this.model.parts.exhausts[Math.random() < 0.5 ? 0 : 1]!;
+        const { exhausts } = this.model.parts;
+        const e = exhausts[Math.floor(Math.random() * exhausts.length)]!;
         hullToWorld(b as never, e.x, e.y, e.z, p3);
         effects.exhaust(b.x + p3.x, b.y + p3.y, b.z + p3.z, fwdX * b.v * 0.5 - fwdX * 1.6, fwdZ * b.v * 0.5 - fwdZ * 1.6, b.parts & Part.Engine ? 1 : this.load);
       }

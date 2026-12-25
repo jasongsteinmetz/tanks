@@ -335,7 +335,7 @@ function collide(world: World, b: Body, hx: number, hz: number, driving: boolean
 
 /** Fastest that a tank shoves a wreck of its own weight along, in metres per second. */
 const PUSH_SPEED = 3.6;
-const weight = (cls: TankClass): number => SPECS[cls]!.hx * SPECS[cls]!.hz * SPECS[cls]!.hullH;
+const weight = (cls: TankClass): number => SPECS[cls]!.mass;
 
 /** Seconds that a tank has to lean on a thing before it gives way without a run-up. Solid ones take longer. */
 const leanFor = (drag: number): number => 0.1 + drag * 1.2;

@@ -796,7 +796,7 @@ export class Game {
         if (!h) continue;
         t = h.t;
         met = true;
-        this.gunGuess = r.now.team === net.team ? -1 : guessHit(r.now.cls, h, type);
+        this.gunGuess = r.now.team === net.team ? -1 : guessHit(r.now.cls, h, type, SPECS[net.own?.body.cls ?? TankClass.Player]!.penMul);
       }
       if (met || i === STEPS - 1) {
         this.gunPoint.set(x + dx * t, y + dy * t, z + dz * t);

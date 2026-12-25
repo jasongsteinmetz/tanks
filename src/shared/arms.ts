@@ -1,6 +1,6 @@
 // Reloading, heat, smoke and repairs. The browser predicts these with the same code.
 
-import { Btn, DT, MAX_AP, MAX_HE, Part, Shell, SPECS, START_AP, START_HE, START_SMOKE, type TankClass } from './config.ts';
+import { Btn, DT, Part, Shell, SPECS, START_SMOKE, TankClass } from './config.ts';
 import { clamp } from './math.ts';
 
 export interface Arms {
@@ -33,9 +33,10 @@ export const MEND_FADE = 0.7;
 export const MG_INTERVAL = 0.1;
 export const SWITCH_SECONDS = 2.6;
 
-export function newArms(): Arms {
+export function newArms(cls: TankClass = TankClass.Player): Arms {
+  const { ap, he } = SPECS[cls]!;
   return {
-    reload: 0, type: Shell.Ap, ap: START_AP, he: START_HE, smoke: START_SMOKE, smokeWait: 0,
+    reload: 0, type: Shell.Ap, ap, he, smoke: START_SMOKE, smokeWait: 0,
     mgHeat: 0, mgHot: false, mgWait: 0, repair: 0, repairWait: 0, mends: 0,
   };
 }
@@ -88,8 +89,9 @@ export function stepArms(cls: TankClass, a: Arms, parts: number, buttons: number
   return act;
 }
 
-export function resupply(a: Arms): void {
-  a.ap = Math.min(MAX_AP, a.ap + 12);
-  a.he = Math.min(MAX_HE, a.he + 8);
+export function resupply(cls: TankClass, a: Arms): void {
+  const { ap, he } = SPECS[cls]!;
+  a.ap = Math.min(ap, a.ap + 12);
+  a.he = Math.min(he, a.he + 8);
   a.smoke = Math.min(START_SMOKE, a.smoke + 1);
 }

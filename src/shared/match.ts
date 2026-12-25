@@ -194,13 +194,21 @@ export class Match {
   }
 
   /** Lets a person take over a computer-controlled seat together with its tank. */
-  takeSeat(seat: Seat, name: string): void {
+  takeSeat(seat: Seat, name: string, cls: TankClass = seat.cls): void {
     seat.name = name;
     seat.human = true;
     seat.connected = true;
     seat.away = 0;
     seat.queue.length = 0;
     seat.lastSeq = 0;
+    if (seat.cls !== cls) {
+      // They bring their own tank instead of the one that the computer drove.
+      seat.cls = cls;
+      if (seat.tank) {
+        this.removeTank(seat.tank);
+        this.spawnSeat(seat);
+      }
+    }
     if (seat.tank) seat.tank.brain = null;
     this.seatsDirty = true;
   }
@@ -337,7 +345,7 @@ export class Match {
   private addTank(cls: TankClass, team: Team, x: number, z: number, yaw: number): Tank {
     const body = newBody(cls, x, this.world.ground(x, z, 40), z, yaw);
     const t: Tank = {
-      id: this.nextId++, body, team, hp: SPECS[cls]!.hp, arms: newArms(), input: { buttons: 0, aimYaw: yaw, aimPitch: 0 }, seat: null, brain: null,
+      id: this.nextId++, body, team, hp: SPECS[cls]!.hp, arms: newArms(cls), input: { buttons: 0, aimYaw: yaw, aimPitch: 0 }, seat: null, brain: null,
       site: -1, lights: false, idle: 0, noise: 0, sinceFire: 99, protect: 0, burn: 0, blind: 0, cloak: 0, dormant: false, mgOn: false,
       lastBy: null, lastName: '', lastTeam: Team.Machines, dealt: [0, 0, 0], history: [], mercy: 0, dead: false,
     };
@@ -993,7 +1001,7 @@ export class Match {
         const spec = SPECS[t.body.cls]!;
         if (spot.type === 0) {
           if (t.arms.ap > 20 && t.arms.he > 12 && t.arms.smoke > 1) continue;
-          resupply(t.arms);
+          resupply(t.body.cls, t.arms);
         } else {
           if (t.hp > spec.hp * 0.92 && !t.body.parts) continue;
           t.hp = Math.min(spec.hp, t.hp + spec.hp * 0.45);
@@ -1043,11 +1051,14 @@ export class Match {
 
 /** True for team mates in single player, which drive a small tank. */
 function small(t: Tank): boolean {
-  return t.seat !== null && t.seat.cls !== TankClass.Player;
+  return t.seat !== null && t.seat.cls === TankClass.Hound;
 }
 
+/** How hard a shot pushes the tank of the player. Bigger guns push more, and heavier tanks give way less. */
+const RECOIL = 0.95;
+
 export function recoilOf(cls: TankClass): number {
-  return cls === TankClass.Hound ? 0.45 : cls === TankClass.Player ? 0.95 : 0.8;
+  return cls === TankClass.Hound ? 0.45 : cls === TankClass.Player || cls >= TankClass.Leopard ? RECOIL * SPECS[cls]!.damageMul * (SPECS[TankClass.Player]!.mass / SPECS[cls]!.mass) : 0.8;
 }
 
 export function wreckObstacle(w: WreckInfo): Obstacle {
