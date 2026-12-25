@@ -123,6 +123,12 @@ async function elsewhere(online) {
     sh('input keyevent KEYCODE_BACK');
     await until(page, `location.pathname === '/' && ${showing('start')}`, 'Back returns to the game', 240);
   }
+  if (!online) {
+    await press(page, 'Maze', `document.querySelector('.mazes')`, 'mazes can be chosen', 15);
+    await press(page, 'Single player', `${showing('none')} && document.querySelector('.hud')`, 'a maze starts', 90);
+    await sleep(4000);
+    shot('8-maze-offline');
+  }
   await page.run(`setTimeout(() => { location.search = '?made=aaaa'; }) && 1`);
   await until(page, `location.search === '?made=aaaa' && ${showing('start')}`, 'a made map opens in the app', 240);
   shot(online ? '9-made' : '9-made-offline');

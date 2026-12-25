@@ -5,6 +5,7 @@ dist/
 *.log
 shots/
 mapdata/
+site/*.apk
 !src/mapdata/
 /made/
 /record.jsonl

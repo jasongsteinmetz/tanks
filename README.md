@@ -136,6 +136,10 @@ on two emulated phones. The result is at the bottom of the run's page on GitHub.
 `android/sign.sh`, always with the same key, which is not in this repository. To build it here instead:
 `npm run build`, then `./gradlew assembleDebug` in `android`, with the Android SDK installed.
 
+To offer the signed app for download, save it as `site/tanks.apk` and run `npm run deploy:site`. It is
+then at `/tanks.apk` on the landing page's address, and no page mentions it. Git ignores the file. A
+later deploy without it keeps the one on the server.
+
 ## Work on it
 
 | Command | What it does |
