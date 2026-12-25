@@ -7,11 +7,14 @@ import type { Plan } from './layout.ts';
 import { MAPS } from './maps.ts';
 import { clamp, noise2, smoothstep } from './math.ts';
 import { type Sky, skyOf } from './sky.ts';
-import { type Building, type Deck, type FirePoint, type Hole, type Mound, type Patch, type Path, type Solid, type Spot, type SupplySpot } from './things.ts';
+import { type Building, type Deck, type FirePoint, type Hole, Kind, type Mound, type Patch, type Path, type Solid, type Spot, type SupplySpot } from './things.ts';
 
 export * from './things.ts';
 
 const CELL = 8;
+
+/** Vehicles that stay lying in the way as flat metal. */
+const FLATTENS = new Set<number>([Kind.Car, Kind.Van, Kind.Humvee, Kind.Bus, Kind.Tanker]);
 
 export interface RayHit {
   t: number;
@@ -109,6 +112,15 @@ export class World {
     }
   }
 
+  /** Everything whose cell touches the square around a point, standing or broken. */
+  around(x: number, z: number, r: number): Set<Solid> {
+    const out = new Set<Solid>();
+    const i1 = this.cellOf(x + r);
+    const j1 = this.cellOf(z + r);
+    for (let j = this.cellOf(z - r); j <= j1; j++) for (let i = this.cellOf(x - r); i <= i1; i++) for (const id of this.cells[j * this.across + i]!) out.add(this.solids[id]!);
+    return out;
+  }
+
   /** Ground including rubble, but not decks. */
   terrain(x: number, z: number): number {
     const h = this.plan.height(x, z);
@@ -136,6 +148,22 @@ export class World {
       if (h > best && h <= y + 1.3) best = h;
     }
     return best;
+  }
+
+  /** Like `ground`, with the flattened vehicles that a tank climbs over. */
+  tread(x: number, z: number, y: number): number {
+    const best = this.ground(x, z, y);
+    let top = best;
+    for (const id of this.cells[this.cellOf(z) * this.across + this.cellOf(x)]!) {
+      if (!this.state[id]) continue;
+      const s = this.solids[id]!;
+      if (!FLATTENS.has(s.kind) || s.y0 > y + 1.3 || s.y0 < y - 3) continue;
+      const dx = x - s.x;
+      const dz = z - s.z;
+      const t = Math.min(s.hx - Math.abs(dx * s.cos - dz * s.sin), s.hz - Math.abs(dx * s.sin + dz * s.cos)) / 0.6;
+      if (t > 0) top = Math.max(top, best + Math.min(0.38, (s.y1 - s.y0) * 0.26) * smoothstep(0, 1, t));
+    }
+    return top;
   }
 
   /** First thing hit along a ray. The direction must have unit length. */

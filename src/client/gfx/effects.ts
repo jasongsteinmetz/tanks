@@ -11,6 +11,8 @@ import { env } from './env.ts';
 import type { Lights, LightSource } from './lights.ts';
 import { Mark, Marks } from './marks.ts';
 import { overlay } from './overlay.ts';
+import { Debris, fetchEngine, Form, type Hull } from '../debris.ts';
+import { Loose } from './loose.ts';
 import type { Broken } from './panes.ts';
 import { Look, Particles } from './particles.ts';
 import type { Surfaces } from './textures.ts';
@@ -23,6 +25,19 @@ const SMOKE: Rgb = [0.55, 0.53, 0.5];
 const DARK_SMOKE: Rgb = [0.13, 0.12, 0.115];
 const DUST: Rgb = [0.75, 0.66, 0.54];
 const HOT: Rgb = [3.2, 1.7, 0.55];
+
+const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
+const STONES = [0x57534b, 0x48443e, 0x625d53, 0x3a3731];
+const SANDSTONES = [0xa88d63, 0x957b55, 0xb79c72];
+const BRICKS = [0x5b352a, 0x674236, 0x4b2c24, 0x755648];
+const BOARDS = [0x4a3825, 0x5b452c, 0x382a1c, 0x6a543a];
+const STEEL = [0x2b2d31, 0x4a4d50, 0x1f1f21, 0x4d463c, 0x5a3a28];
+const RUBBER = 0x131314;
+/** Beyond this distance from the camera pieces are only drawn, not simulated. */
+const CLOSE = 85;
+
+/** Things that lose wheels and sheet metal. */
+const VEHICLES = new Set<number>([Kind.Car, Kind.Van, Kind.Humvee, Kind.Bus, Kind.Tanker]);
 
 /** A shell in flight, as it is drawn. */
 export interface FlyingShell {
@@ -65,6 +80,10 @@ export class Effects {
   readonly group = new THREE.Group();
   readonly particles: Particles;
   readonly marks: Marks;
+  /** Pieces that Rapier moves. Null until the engine has arrived, or when they are turned off. */
+  debris: Debris | null = null;
+  private readonly loose: Loose;
+  private pieces = 0;
   readonly shells: FlyingShell[] = [];
   /** Share of the usual particle numbers, lower on slow machines. Never applied to smoke screens. */
   amount = 1;
@@ -81,7 +100,8 @@ export class Effects {
     this.lights = lights;
     this.particles = new Particles(s);
     this.marks = new Marks(s);
-    this.group.add(this.particles.group, this.marks.group);
+    this.loose = new Loose(s);
+    this.group.add(this.particles.group, this.marks.group, this.loose.group);
     const g = new THREE.CylinderGeometry(0.02, 0.085, 5, 8, 1, false);
     g.rotateX(Math.PI / 2);
     g.translate(0, 0, -2.5);
@@ -90,11 +110,65 @@ export class Effects {
 
   load(world: World): void {
     this.world = world;
+    this.debris?.dispose();
+    this.debris = null;
+    this.setPieces(this.pieces);
     for (const f of this.fires) this.lights.sources.delete(f.light);
     this.fires.clear();
     for (const s of this.shells) this.retire(s);
     this.shells.length = 0;
     for (const f of world.fires) this.fire(f.x, world.terrain(f.x, f.z) + 0.2, f.z, f.size, Infinity);
+  }
+
+  /** Sets how many loose pieces there may be. 0 turns the simulation off. */
+  setPieces(n: number): void {
+    this.pieces = n;
+    if (!n) {
+      this.debris?.dispose();
+      this.debris = null;
+    } else if (this.debris) this.debris.most = n;
+    else if (this.world) {
+      const { world } = this;
+      fetchEngine().then((r) => {
+        if (this.world === world && this.pieces && !this.debris) this.debris = new Debris(r, world, this.pieces);
+      }, (err: unknown) => console.warn('no physics for debris', err));
+    }
+  }
+
+  /** Prepares the shaders of the loose pieces. */
+  reveal(on: boolean): void {
+    this.loose.reveal(on);
+  }
+
+  /** Tells the loose pieces where the tanks and wrecks are. */
+  hulls(list: readonly Hull[]): void {
+    this.debris?.place(list);
+  }
+
+  private near(x: number, y: number, z: number): Debris | null {
+    return this.debris && this.far(x, y, z) < CLOSE ? this.debris : null;
+  }
+
+  /** A stone or lump of concrete. Far away, or without the engine, it only looks as if it fell. */
+  private stone(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, ground: number, hot: number): void {
+    const d = size > 0.09 ? this.near(x, y, z) : null;
+    if (!d) return this.marks.chunk(x, y, z, vx, vy, vz, size, ground, hot);
+    const h = size / 2;
+    d.add(Form.Rock, x, y, z, vx, vy, vz, h * rand(0.8, 1.1), h * rand(0.5, 0.9), h * rand(0.6, 1), pick(env.sand.value ? SANDSTONES : STONES), hot);
+  }
+
+  /** Flat or long pieces of a thing that broke. `hot` ones glow for a while. */
+  private parts(what: 'brick' | 'board' | 'sheet' | 'wheel' | 'link', n: number, x: number, y: number, z: number, wide: number, dx: number, dz: number, push: number, up: number, hot = 0): void {
+    const d = this.near(x, y, z);
+    if (!d) return;
+    for (let i = Math.round(n * Math.min(1, this.amount)); i > 0; i--) {
+      const at = [x + spread(wide), y + rand(-0.4, 0.8), z + spread(wide), dx * push * rand(0.3, 1.1) + spread(up * 0.6), rand(0.3, 1) * up, dz * push * rand(0.3, 1.1) + spread(up * 0.6)] as const;
+      if (what === 'brick') d.add(Form.Box, ...at, 0.16, 0.08, 0.09, pick(BRICKS), hot);
+      else if (what === 'board') d.add(Form.Box, ...at, rand(0.05, 0.09), 0.022, rand(0.3, 0.8), pick(BOARDS), hot);
+      else if (what === 'sheet') d.add(Form.Sheet, ...at, rand(0.12, 0.38), 0.025, rand(0.16, 0.48), pick(STEEL), hot);
+      else if (what === 'wheel') d.add(Form.Wheel, ...at, 0.33, 0.12, 0.33, RUBBER, hot);
+      else d.add(Form.Box, ...at, 0.24, 0.045, 0.085, pick(STEEL), hot);
+    }
   }
 
   private far(x: number, y: number, z: number): number {
@@ -238,7 +312,9 @@ export class Effects {
     for (let i = this.count(steel ? 34 : 14, d); i > 0; i--) p.add({ x, y, z, vx: nx * rand(2, 15) + spread(11), vy: ny * 9 + rand(-1, 11), vz: nz * rand(2, 15) + spread(11), drag: 0.9, fall: 13, life: rand(0.25, 1.1), size: 0.02, grow: 0.026, look: Look.Spark, color: HOT, floor: ground });
     if (steel) return;
     for (let i = this.count(10, d); i > 0; i--) p.add({ x, y, z, vx: nx * rand(1, 7) + spread(2.4), vy: ny * 5 + rand(0, 3.6), vz: nz * rand(1, 7) + spread(2.4), drag: 2.4, fall: 0.5, life: rand(1, 2.6), size: 0.3, grow: rand(1.4, 2.8), look: Look.Dust, color: DUST, alpha: 0.5, floor: ground - 0.4 });
-    for (let i = this.count(9, d); i > 0; i--) this.marks.chunk(x + nx * 0.2, y + ny * 0.2, z + nz * 0.2, nx * rand(2, 8) + spread(3), ny * 5 + rand(1, 5.5), nz * rand(2, 8) + spread(3), rand(0.08, 0.28), ground, 0);
+    for (let i = this.count(9, d); i > 0; i--) this.stone(x + nx * 0.2, y + ny * 0.2, z + nz * 0.2, nx * rand(2, 8) + spread(3), ny * 5 + rand(1, 5.5), nz * rand(2, 8) + spread(3), rand(0.08, 0.28), ground, 0);
+    if (kind === Kind.Brick || kind === Kind.Collapse) this.parts('brick', 6, x + nx * 0.4, y, z + nz * 0.4, 0.2, nx, nz, 6, 3);
+    else if (kind === Kind.Plank || kind === Kind.Cart) this.parts('board', 4, x + nx * 0.4, y, z + nz * 0.4, 0.2, nx, nz, 5, 3);
     this.marks.spot(ny > 0.7 ? Mark.Scorch : Mark.Hole, x, y, z, nx, ny, nz, ny > 0.7 ? 0.9 : 0.75, 0.8);
   }
 
@@ -267,6 +343,7 @@ export class Effects {
     const p = this.particles;
     const d = this.far(x, y, z);
     const ground = this.world?.terrain(x, z) ?? 0;
+    this.debris?.blast(x, y, z, size);
     this.lights.flash(x, y + 1.5 * size, z, 0xff9a48, 6500 * size, 70 + 50 * size, 0.35 + size * 0.22);
     p.add({ x, y: y + 0.4 * size, z, life: 0.16 + size * 0.04, size: 4 * size, grow: 9 * size, look: Look.Flash, color: [6, 3.6, 1.7] });
     for (let i = this.count(12 + size * 12, d); i > 0; i--) {
@@ -288,7 +365,7 @@ export class Effects {
         p.add({ x: x + Math.cos(a) * 1.2, y: ground + 0.3, z: z + Math.sin(a) * 1.2, vx: Math.cos(a) * out, vy: rand(0.3, 1.8), vz: Math.sin(a) * out, drag: 2.2, life: rand(1.2, 2.8), size: 0.8, grow: rand(2.4, 4.6) * size ** 0.6, look: Look.Dust, color: DUST, alpha: 0.4, floor: ground - 0.3 });
       }
     }
-    for (let i = this.count(10 + size * 12, d); i > 0; i--) this.marks.chunk(x, y + 0.4, z, spread(12 * size ** 0.5), rand(3, 13) * size ** 0.4, spread(12 * size ** 0.5), rand(0.1, 0.42), ground, rand(0, 1.4));
+    for (let i = this.count(10 + size * 12, d); i > 0; i--) this.stone(x, y + 0.4, z, spread(12 * size ** 0.5), rand(3, 13) * size ** 0.4, spread(12 * size ** 0.5), rand(0.1, 0.42), ground, rand(0, 1.4));
     if (wall) this.marks.spot(wall[1] > 0.7 ? Mark.Scorch : Mark.Hole, x, wall[1] > 0.7 ? ground : y, z, wall[0], wall[1], wall[2], 2.6 * size ** 0.6, 1);
   }
 
@@ -305,7 +382,7 @@ export class Effects {
     // A cloud that hangs over the strip for a while.
     for (let i = this.count(2, d); i > 0; i--) p.add({ x: x + spread(1.5), y: y + 0.8, z: z + spread(1.5), vx: spread(1.5), vy: rand(1, 3), vz: spread(1.5), drag: 0.9, life: rand(3.5, 6.5), size: 1.4, grow: rand(4, 6.5), look: Look.Dust, color: dust, alpha: 0.42, floor: ground - 0.3 });
     for (let i = this.count(8, d); i > 0; i--) p.add({ x, y: y + 0.2, z, vx: spread(16), vy: rand(2, 12), vz: spread(16), drag: 1, fall: 11, life: rand(0.25, 0.9), size: 0.022, grow: 0.022, look: Look.Spark, color: HOT, floor: ground });
-    if (Math.random() < 0.6) this.marks.chunk(x, y + 0.3, z, spread(6), rand(3, 9), spread(6), rand(0.08, 0.24), ground, 0);
+    if (Math.random() < 0.6) this.stone(x, y + 0.3, z, spread(6), rand(3, 9), spread(6), rand(0.08, 0.24), ground, 0);
     if (wall && wall[1] < 0.7) this.marks.spot(Mark.Hole, x, y, z, wall[0], wall[1], wall[2], 1.1, 1);
     else this.marks.spot(Mark.Scorch, x, wall ? y : ground, z, 0, 1, 0, 1.5, 1);
   }
@@ -335,16 +412,22 @@ export class Effects {
     if (wooden) {
       // Splinters, chaff and a little dust.
       const hay = kind === Kind.Hay;
+      if (!hay) this.parts('board', kind === Kind.Plank ? 9 : 5, x, y, z, wide, dx, dz, Math.min(speed, 9), 3);
       for (let i = this.count(hay ? 40 : 26, d); i > 0; i--) p.add({ x: x + spread(wide), y: y + rand(-0.6, 1.6), z: z + spread(wide), vx: dx * rand(1, 8) + spread(3), vy: rand(0.6, 5), vz: dz * rand(1, 8) + spread(3), fall: hay ? 3 : 9, drag: hay ? 2.2 : 0.9, life: rand(0.8, 2.2), size: rand(0.02, 0.05), grow: 0.01, look: Look.Dust, color: hay ? [0.5, 0.4, 0.17] : [0.22, 0.17, 0.11], alpha: 0.95, floor: ground });
       for (let i = this.count(hay ? 9 : 6, d); i > 0; i--) p.add({ x: x + spread(wide), y: y + rand(-0.8, 1), z: z + spread(wide), vx: dx * rand(1, 4) + spread(1.4), vy: rand(0, 1.6), vz: dz * rand(1, 4) + spread(1.4), drag: 1.8, life: rand(1, 2.4), size: 0.5, grow: rand(1.4, 2.6), look: Look.Dust, color: DUST, alpha: 0.32, floor: ground - 0.4 });
       return;
     }
     if (wall) {
+      if (kind === Kind.Brick) this.parts('brick', 24, x, y, z, wide, dx, dz, Math.min(speed, 9), 2.4);
       for (let i = this.count(16, d); i > 0; i--) p.add({ x: x + spread(wide), y: y + rand(-1.5, 1.8), z: z + spread(wide), vx: dx * rand(1, 6) + spread(1.6), vy: rand(-0.5, 2), vz: dz * rand(1, 6) + spread(1.6), drag: 1.7, fall: 0.3, life: rand(1.6, 4), size: 0.7, grow: rand(2.4, 4.2), look: Look.Dust, color: DUST, alpha: 0.55, floor: ground - 0.4 });
-      for (let i = this.count(12, d); i > 0; i--) this.marks.chunk(x + spread(wide), y + rand(-1, 2), z + spread(wide), dx * speed * rand(0.4, 1.2) + spread(2), rand(0.5, 4), dz * speed * rand(0.4, 1.2) + spread(2), rand(0.1, 0.36), ground, 0);
+      for (let i = this.count(12, d); i > 0; i--) this.stone(x + spread(wide), y + rand(-1, 2), z + spread(wide), dx * speed * rand(0.4, 1.2) + spread(2), rand(0.5, 4), dz * speed * rand(0.4, 1.2) + spread(2), rand(0.1, 0.36), ground, 0);
     } else if (kind === Kind.Glass || kind === Kind.Shelter) {
       for (let i = this.count(40, d); i > 0; i--) p.add({ x: x + spread(wide), y: y + rand(-1, 1.8), z: z + spread(wide), vx: dx * rand(1, 8) + spread(2), vy: rand(0, 3), vz: dz * rand(1, 8) + spread(2), fall: 10, drag: 0.7, life: rand(0.5, 1.4), size: 0.012, grow: 0.012, look: Look.Spark, color: [0.5, 0.62, 0.75], floor: ground });
     } else {
+      if (VEHICLES.has(kind)) {
+        this.parts('wheel', kind === Kind.Bus || kind === Kind.Tanker ? 3 : 2, x, y - 0.3, z, wide * 0.7, dx, dz, Math.min(speed, 10), 3.5);
+        this.parts('sheet', 7, x, y, z, wide * 0.7, dx, dz, Math.min(speed, 10), 4);
+      } else if (kind === Kind.Metal) this.parts('sheet', 5, x, y, z, wide, dx, dz, Math.min(speed, 9), 2.5);
       for (let i = this.count(18, d); i > 0; i--) p.add({ x: x + spread(0.6), y: y + rand(-0.4, 0.6), z: z + spread(0.6), vx: dx * rand(1, 8) + spread(4), vy: rand(1, 6), vz: dz * rand(1, 8) + spread(4), fall: 11, drag: 0.9, life: rand(0.3, 1), size: 0.018, grow: 0.02, look: Look.Spark, color: HOT, floor: ground });
       for (let i = 0; i < 4; i++) p.add({ x: x + spread(0.8), y, z: z + spread(0.8), vx: spread(2), vy: rand(0.5, 2), vz: spread(2), drag: 2, life: rand(0.8, 1.8), size: 0.4, grow: 1.6, look: Look.Dust, color: DUST, alpha: 0.32, floor: ground - 0.3 });
     }
@@ -378,7 +461,15 @@ export class Effects {
       p.add({ x, y: b.y + rand(0.3, stage >= 3 ? b.h * 0.4 : b.h * 0.8), z, vx: vu * b.cos + vv * b.sin, vy: rand(-0.4, 3.4), vz: vv * b.cos - vu * b.sin, drag: 0.8, fall: 0.05, life: rand(4, 9.5), size: 1.6 + area * 0.09, grow: rand(5, 10) * (stage >= 3 ? 1 : 0.5), look: Look.Dust, color: DUST, alpha: 0.62, floor: b.y - 0.6, wait });
     }
     if (stage < 3 || tower) return;
-    for (let i = this.count(40, d); i > 0; i--) this.marks.chunk(b.x + spread(b.hx), b.y + rand(1, b.h * 0.7), b.z + spread(b.hz), spread(9), rand(-2, 4), spread(9), rand(0.2, 0.9), b.y, 0);
+    for (let i = this.count(40, d); i > 0; i--) this.stone(b.x + spread(b.hx), b.y + rand(1, b.h * 0.7), b.z + spread(b.hz), spread(9), rand(-2, 4), spread(9), rand(0.2, 0.9), b.y, 0);
+  }
+
+  /** Track links, road wheels and torn plates of a tank that blew up. */
+  scrap(x: number, y: number, z: number, big: boolean): void {
+    const k = big ? 1.6 : 1;
+    this.parts('link', 8 * k, x, y - 0.6, z, 1.6, 0, 0, 0, 8 * k, 0.5);
+    this.parts('wheel', 3 * k, x, y - 0.5, z, 1.6, 0, 0, 0, 7 * k, 0.3);
+    this.parts('sheet', 8 * k, x, y, z, 1.2, 0, 0, 0, 9 * k, 1.2);
   }
 
   /** Sparks from torn cables, in a few bursts. */
@@ -545,6 +636,8 @@ export class Effects {
     this.eye.copy(camera.position);
     this.fly(dt, hit);
     this.burn(dt);
+    this.debris?.update(dt);
+    this.loose.update(this.debris);
     this.particles.flush();
   }
 }

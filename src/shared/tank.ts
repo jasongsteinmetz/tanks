@@ -2,7 +2,7 @@
 // prediction all run this same step, so they agree unless a message was late.
 
 import { kickBloom, stepBloom } from './aim.ts';
-import { Btn, DT, GRAVITY, Part, SPECS, type TankClass } from './config.ts';
+import { Btn, DT, GRAVITY, Part, SPECS, TankClass } from './config.ts';
 import { approach, clamp, wrapAngle } from './math.ts';
 import { RULES, type Solid, type World } from './world.ts';
 
@@ -55,6 +55,10 @@ export interface Obstacle {
   hz: number;
   /** Set when it is a wreck, which gives way when a tank pushes it. */
   wreck?: Hulk;
+  /** Set when it is a tank that still drives: which one, and how fast it moves. */
+  cls?: TankClass;
+  vx?: number;
+  vz?: number;
 }
 
 /** Where a wreck lies. The movement step changes it. */
@@ -203,6 +207,8 @@ export function stepTank(world: World, b: Body, input: TankInput, others: readon
   if (quarters) throttle *= quarters / 4;
   let steer = (btn & Btn.Left ? 1 : 0) - (btn & Btn.Right ? 1 : 0);
   let traction = 1;
+  // Tracks that hang in the air neither drive nor steer.
+  const airborne = b.vy !== 0;
   if (left && right) {
     throttle = 0;
     steer = 0;
@@ -222,7 +228,9 @@ export function stepTank(world: World, b: Body, input: TankInput, others: readon
   const top = (throttle >= 0 ? spec.maxFwd : spec.maxRev) * engine * traction * (surge ? 1.32 : 1) * (1 - 0.3 * Math.abs(steer));
   const goal = throttle * top;
   const before = b.v;
-  if (throttle !== 0 && b.v * throttle >= -0.05) {
+  if (airborne) {
+    // It flies on as it left the ground.
+  } else if (throttle !== 0 && b.v * throttle >= -0.05) {
     const share = Math.abs(b.v) / Math.max(top, 0.1);
     if (share < 1) b.v = approach(b.v, goal, spec.accel * engine * (surge ? 1.6 : 1) * (1.15 - share * share) * DT);
     else b.v = approach(b.v, goal, 3 * DT);
@@ -230,15 +238,15 @@ export function stepTank(world: World, b: Body, input: TankInput, others: readon
     b.v = approach(b.v, 0, (throttle !== 0 ? spec.accel * 2.1 : 2.6) * DT);
   }
   // Slopes pull on the hull, but tracks hold a parked tank.
-  if (throttle !== 0 || Math.abs(b.v) > 0.4) b.v -= Math.sin(b.pitch) * GRAVITY * 0.42 * DT;
+  if (!airborne && (throttle !== 0 || Math.abs(b.v) > 0.4)) b.v -= Math.sin(b.pitch) * GRAVITY * 0.42 * DT;
   const drive = (b.v - before) / DT;
 
   // Steer. A lost track drags the hull towards its own side.
   let turnGoal = steer * spec.turn * engine * (traction === 1 ? 1 : 0.45) * (1.12 - 0.3 * clamp(Math.abs(b.v) / spec.maxFwd, 0, 1));
   if (left !== right && throttle !== 0) turnGoal += (left ? 1 : -1) * throttle * spec.turn * 0.55;
-  b.w = approach(b.w, turnGoal, spec.turn * (steer === 0 ? 4.5 : 3) * DT);
+  if (!airborne) b.w = approach(b.w, turnGoal, spec.turn * (steer === 0 ? 4.5 : 3) * DT);
   b.yaw = wrapAngle(b.yaw + b.w * DT);
-  b.slip = approach(b.slip - b.w * b.v * DT * 0.32, 0, 9 * DT);
+  if (!airborne) b.slip = approach(b.slip - b.w * b.v * DT * 0.32, 0, 9 * DT);
 
   b.x += (sin * b.v + cos * b.slip) * DT;
   b.z += (cos * b.v - sin * b.slip) * DT;
@@ -275,23 +283,25 @@ function collide(world: World, b: Body, hx: number, hz: number, driving: boolean
       const into = -(vx * push.nx + vz * push.nz);
       const speed = Math.max(into, rule.crush < 1.5 ? Math.abs(b.v) : 0);
       if (rule.crush !== Infinity) pressed = true;
-      if (speed >= rule.crush || (rule.crush !== Infinity && b.press > 0.5)) {
+      if (speed >= rule.crush || (rule.crush !== Infinity && b.press > leanFor(rule.drag))) {
         onCrush(s, speed);
-        b.v *= 1 - rule.drag;
+        b.v = through(b, rule.drag);
         b.pitchV += rule.drag * Math.min(Math.abs(b.v), 8) * 0.05;
         b.press = 0;
         continue;
       }
-      shove(b, sin, cos, push.nx, push.nz, push.depth, 0);
+      const { nx, nz, depth } = push;
+      if (into > 0.5) deflect(b, hx, hz, s, nx, nz, into);
+      shove(b, sin, cos, nx, nz, depth, 0);
       moved = true;
     }
     for (const o of others) {
       const gave = o.wreck !== undefined && pushWreck(world, b, hx, hz, sin, cos, o, others, (s) => {
         // A wreck in front of the tank breaks what the tank itself would break.
-        const { crush } = RULES[s.kind]!;
+        const { crush, drag } = RULES[s.kind]!;
         if (crush === Infinity) return false;
         pressed = true;
-        if (Math.abs(b.v) < crush && b.press <= 0.5) return false;
+        if (Math.abs(b.v) < crush && b.press <= leanFor(drag)) return false;
         onCrush(s, Math.abs(b.v));
         b.press = 0;
         return true;
@@ -301,7 +311,12 @@ function collide(world: World, b: Body, hx: number, hz: number, driving: boolean
       const dz = b.z - o.z;
       const r = reach + Math.hypot(o.hx, o.hz);
       if (dx * dx + dz * dz > r * r || Math.abs(b.y - o.y) > 2.4) continue;
-      if (!overlap(b.x, b.z, hx, hz, sin, cos, o.x, o.z, o.hx, o.hz, Math.sin(o.yaw), Math.cos(o.yaw))) continue;
+      const skin = o.cls === undefined ? 0 : SQUEEZE;
+      if (!overlap(b.x, b.z, hx + skin, hz + skin, sin, cos, o.x, o.z, o.hx, o.hz, Math.sin(o.yaw), Math.cos(o.yaw))) continue;
+      if (o.cls !== undefined) {
+        if (ram(b, sin, cos, o, pass === 0)) moved = true;
+        continue;
+      }
       if (gave && push.depth < 0.06) {
         // The wreck is on its way already. Only the last bit of overlap is left.
         b.x += push.nx * push.depth;
@@ -319,6 +334,66 @@ function collide(world: World, b: Body, hx: number, hz: number, driving: boolean
 /** Fastest that a tank shoves a wreck of its own weight along, in metres per second. */
 const PUSH_SPEED = 3.6;
 const weight = (cls: TankClass): number => SPECS[cls]!.hx * SPECS[cls]!.hz * SPECS[cls]!.hullH;
+
+/** Seconds that a tank has to lean on a thing before it gives way without a run-up. Solid ones take longer. */
+const leanFor = (drag: number): number => 0.1 + drag * 1.2;
+
+/**
+ * Speed left after breaking something. Most of what it costs is energy, so a heavy tank at
+ * full speed hardly notices a car, while a light or slow one is nearly stopped by it.
+ */
+function through(b: Body, drag: number): number {
+  const v = Math.abs(b.v);
+  const toll = (64 * (1 - (1 - drag) ** 2) * weight(TankClass.Player)) / weight(b.cls);
+  const left = Math.sqrt(Math.max(0, v * v - toll * 0.7)) * (1 - drag * 0.35);
+  return Math.sign(b.v) * Math.max(left, v * (1 - Math.min(0.85, drag * 1.5)));
+}
+
+/** A hull that strikes a wall or post beside its middle is turned by it, and then slides along. */
+function deflect(b: Body, hx: number, hz: number, s: Solid, nx: number, nz: number, into: number): void {
+  contact({ x: b.x, y: 0, z: b.z, yaw: b.yaw, hx, hz }, { x: s.x, y: 0, z: s.z, yaw: Math.atan2(s.sin, s.cos), hx: s.hx, hz: s.hz }, at);
+  const arm = (at.z - b.z) * nx - (at.x - b.x) * nz;
+  const inertia = (hx * hx + hz * hz) / 3;
+  // The tracks hold most of the turn back.
+  const turn = ((into / (1 + (arm * arm) / inertia)) * arm * 0.35) / inertia;
+  if (Math.abs(b.w + turn) > Math.abs(b.w)) b.w = clamp(b.w + turn, -Math.max(0.9, Math.abs(b.w)), Math.max(0.9, Math.abs(b.w)));
+}
+
+/**
+ * Two driving tanks take turns to move, so each may briefly sit this far in the other, and
+ * already feels it from this far away. Otherwise only the first of them would notice a push.
+ */
+const SQUEEZE = 0.12;
+
+/**
+ * Two driving tanks share a collision by weight: a heavy one shoves a light one along. Each
+ * works out only its own half here. The other half follows when the other tank moves. Returns
+ * whether this one had to give way.
+ */
+function ram(b: Body, sin: number, cos: number, o: Obstacle, first: boolean): boolean {
+  const { nx, nz } = push;
+  const depth = push.depth - SQUEEZE;
+  const other = weight(o.cls!);
+  const share = other / (other + weight(b.cls));
+  if (depth > 0) {
+    const move = Math.max(depth * share, depth - SQUEEZE);
+    b.x += nx * move;
+    b.z += nz * move;
+  }
+  // The speed changes once in a tick, or the first of the two would take the whole blow.
+  if (!first) return depth > 0.01;
+  let vx = sin * b.v + cos * b.slip;
+  let vz = cos * b.v - sin * b.slip;
+  const into = (vx - o.vx!) * nx + (vz - o.vz!) * nz;
+  if (into >= 0) return depth > 0.01;
+  vx -= into * 1.1 * share * nx;
+  vz -= into * 1.1 * share * nz;
+  const v = vx * sin + vz * cos;
+  if (into < -2) b.pitchV += clamp((b.v - v) * 0.05, -0.5, 0.5);
+  b.v = v;
+  b.slip = clamp(vx * cos - vz * sin, -3, 3);
+  return depth > 0.01;
+}
 
 /** Middle of the corners that two overlapping boxes have inside each other. */
 function contact(a: Obstacle, b: Obstacle, out: { x: number; z: number }): void {
@@ -365,6 +440,9 @@ function nudge(o: Obstacle, px: number, pz: number, nx: number, nz: number, d: n
 const overlapping = (a: Obstacle, b: Obstacle): boolean =>
   overlap(a.x, a.z, a.hx, a.hz, Math.sin(a.yaw), Math.cos(a.yaw), b.x, b.z, b.hx, b.hz, Math.sin(b.yaw), Math.cos(b.yaw));
 
+/** Weight of the other wrecks that the one in front pushes along. */
+let towed = 0;
+
 /** Slides a wreck out of walls and other tanks. Returns how deep it still sits in one of them. */
 function makeRoom(world: World, o: Obstacle, others: readonly Obstacle[], breaks: (s: Solid) => boolean, chain: number): number {
   let worst = 0;
@@ -392,6 +470,7 @@ function makeRoom(world: World, o: Obstacle, others: readonly Obstacle[], breaks
         nudge(other, at.x, at.z, nx, nz, depth + 0.001);
         if (makeRoom(world, other, others.filter((x) => x !== o), breaks, chain - 1) <= 0.02) {
           rest(world, other);
+          towed += weight(other.wreck.cls);
           continue;
         }
         Object.assign(other, old);
@@ -411,12 +490,12 @@ function rest(world: World, o: Obstacle): void {
   const cos = Math.cos(o.yaw);
   const ex = o.hx * 0.85;
   const ez = o.hz * 0.8;
-  const h = (lx: number, lz: number): number => world.ground(o.x + cos * lx + sin * lz, o.z - sin * lx + cos * lz, o.y);
+  const h = (lx: number, lz: number): number => world.tread(o.x + cos * lx + sin * lz, o.z - sin * lx + cos * lz, o.y);
   const fl = h(ex, ez);
   const fr = h(-ex, ez);
   const bl = h(ex, -ez);
   const br = h(-ex, -ez);
-  o.y = Math.max((fl + fr + bl + br) / 4, world.ground(o.x, o.z, o.y) - 0.25);
+  o.y = Math.max((fl + fr + bl + br) / 4, world.tread(o.x, o.z, o.y) - 0.25);
   w.x = o.x;
   w.y = o.y;
   w.z = o.z;
@@ -437,14 +516,15 @@ function pushWreck(world: World, b: Body, hx: number, hz: number, sin: number, c
     nudge(o, at.x, at.z, -push.nx, -push.nz, push.depth + 0.002);
     if (!overlapping(hull, o)) break;
   }
+  towed = 0;
   if (makeRoom(world, o, others, breaks, 2) > 0.02) {
     Object.assign(o, before);
     return false;
   }
   rest(world, o);
-  // Fifty tons of dead steel take the speed out of the tank.
-  const share = weight(b.cls) / weight(o.wreck!.cls);
-  const limit = PUSH_SPEED * clamp(share, 0.35, 1.25);
+  // Fifty tons of dead steel take the speed out of the tank, and a row of wrecks takes more.
+  const share = weight(b.cls) / (weight(o.wreck!.cls) + towed);
+  const limit = PUSH_SPEED * clamp(share, 0.25, 1.4);
   const vx = sin * b.v + cos * b.slip;
   const vz = cos * b.v - sin * b.slip;
   const into = -(vx * nx + vz * nz);
@@ -481,12 +561,12 @@ function settle(world: World, b: Body, hx: number, hz: number, drive: number): v
   const cos = Math.cos(b.yaw);
   const ex = hx * 0.85;
   const ez = hz * 0.8;
-  const at = (lx: number, lz: number): number => world.ground(b.x + cos * lx + sin * lz, b.z - sin * lx + cos * lz, b.y);
+  const at = (lx: number, lz: number): number => world.tread(b.x + cos * lx + sin * lz, b.z - sin * lx + cos * lz, b.y);
   const fl = at(ex, ez);
   const fr = at(-ex, ez);
   const bl = at(ex, -ez);
   const br = at(-ex, -ez);
-  const target = Math.max((fl + fr + bl + br) / 4, world.ground(b.x, b.z, b.y) - 0.25);
+  const target = Math.max((fl + fr + bl + br) / 4, world.tread(b.x, b.z, b.y) - 0.25);
   if (b.y - target > 0.3) {
     b.vy -= GRAVITY * DT;
     b.y += b.vy * DT;

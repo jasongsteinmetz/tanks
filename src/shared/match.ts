@@ -501,7 +501,9 @@ export class Match {
     for (const o of this.tanks) {
       if (o === t || Math.abs(o.body.x - b.x) > 12 || Math.abs(o.body.z - b.z) > 12) continue;
       const s = SPECS[o.body.cls]!;
-      out.push({ x: o.body.x, y: o.body.y, z: o.body.z, yaw: o.body.yaw, hx: s.hx, hz: s.hz });
+      const sin = Math.sin(o.body.yaw);
+      const cos = Math.cos(o.body.yaw);
+      out.push({ x: o.body.x, y: o.body.y, z: o.body.z, yaw: o.body.yaw, hx: s.hx, hz: s.hz, cls: o.body.cls, vx: sin * o.body.v + cos * o.body.slip, vz: cos * o.body.v - sin * o.body.slip });
     }
     for (const w of this.wrecks) {
       if (Math.abs(w.x - b.x) > 12 || Math.abs(w.z - b.z) > 12) continue;

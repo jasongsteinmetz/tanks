@@ -108,7 +108,7 @@ export class Actor {
     if (near < 60) {
       model.suspend((x, z) => {
         hullToWorld(b as never, x, 0, z, p3);
-        return world.ground(b.x + p3.x, b.z + p3.z, b.y + 0.5) - (b.y + p3.y);
+        return world.tread(b.x + p3.x, b.z + p3.z, b.y + 0.5) - (b.y + p3.y);
       }, dt);
     }
     this.glow = lerp(this.glow, b.parts & Part.Fire ? 0.3 : 0, Math.min(1, dt * 2));
@@ -217,7 +217,7 @@ export class Wreck {
   private readonly world: World;
   private readonly fire: Fire | null = null;
   /** Where it is drawn, which follows the place where it lies. */
-  private readonly drawn: Pick<Posed, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll'>;
+  readonly drawn: Pick<Posed, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll'>;
   /** How fast it is being pushed, in metres per second. */
   speed = 0;
   /** Resting place in the world of a turret that was thrown off. */
@@ -265,7 +265,7 @@ export class Wreck {
     const { drawn: d, world } = this;
     this.model.suspend((x, z) => {
       hullToWorld(d as never, x, 0, z, p3);
-      return world.ground(d.x + p3.x, d.z + p3.z, d.y + 0.5) - (d.y + p3.y);
+      return world.tread(d.x + p3.x, d.z + p3.z, d.y + 0.5) - (d.y + p3.y);
     }, dt);
   }
 

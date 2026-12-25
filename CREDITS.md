@@ -31,7 +31,7 @@ when the page opens (`src/client/synth.ts`).
 
 ## Libraries
 
-[three.js](https://threejs.org) (MIT) draws the game, [ws](https://github.com/websockets/ws)
+[three.js](https://threejs.org) (MIT) draws the game, [Rapier](https://rapier.rs) (Apache 2.0) moves the loose debris, [ws](https://github.com/websockets/ws)
 (MIT) carries the online messages. [hyparquet](https://github.com/hyparam/hyparquet) and
 [geotiff.js](https://github.com/geotiffjs/geotiff.js) (both MIT) read the map data. Vite, esbuild, TypeScript and Playwright are used only
 while building and testing.

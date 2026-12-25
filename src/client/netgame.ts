@@ -291,7 +291,9 @@ export class NetGame {
       const v = r.now;
       if (Math.abs(v.x - b.x) > 13 || Math.abs(v.z - b.z) > 13) continue;
       const spec = SPECS[v.cls]!;
-      out.push({ x: v.x + Math.sin(v.yaw) * v.v * lead, y: v.y, z: v.z + Math.cos(v.yaw) * v.v * lead, yaw: v.yaw, hx: spec.hx, hz: spec.hz });
+      const vx = Math.sin(v.yaw) * v.v;
+      const vz = Math.cos(v.yaw) * v.v;
+      out.push({ x: v.x + vx * lead, y: v.y, z: v.z + vz * lead, yaw: v.yaw, hx: spec.hx, hz: spec.hz, cls: v.cls as TankClass, vx, vz });
     }
     for (const w of this.wrecks) if (Math.abs(w.x - b.x) < 13 && Math.abs(w.z - b.z) < 13) out.push(wreckObstacle(w));
     return out;

@@ -14,6 +14,7 @@ import type { Scenery } from './gfx/scenery.ts';
 import { Survivors } from './gfx/survivors.ts';
 import { Spectacle } from './gfx/spectacle.ts';
 import { type Quality, Stage, TIERS } from './gfx/stage.ts';
+import { settings } from './settings.ts';
 import { Effects } from './gfx/effects.ts';
 import { Beams, markerMaterial, markerShape, Supply, supplyShapes } from './gfx/extras.ts';
 import { Rain } from './gfx/rain.ts';
@@ -71,7 +72,14 @@ export class View {
     this.lights.grid.perCell = TIERS[q]!.lights;
     this.lights.lead.castShadow = q > 0;
     this.effects.amount = [0.4, 0.7, 1, 1.25][q]!;
+    this.setPieces();
     this.rain.density([0.45, 0.8, 1, 1.4][q]!);
+  }
+
+  /** Loose pieces for the graphics quality and the player's own choice. */
+  setPieces(): void {
+    const share = [0, 0.4, 1][settings.debris] ?? 1;
+    this.effects.setPieces(this.blind ? 0 : Math.round([110, 240, 420, 700][this.stage.quality]! * share));
   }
 
   /** Draws everything once that appears only later, so that its shaders are ready. */
@@ -86,6 +94,7 @@ export class View {
       shown.push(t);
     }
     this.spectacle.reveal(true);
+    this.effects.reveal(true);
     this.effects.splash(at.x, at.y, at.z, 0.2);
     this.update(0.016);
     try {
@@ -95,6 +104,7 @@ export class View {
     }
     this.render();
     this.spectacle.reveal(false);
+    this.effects.reveal(false);
     for (const t of shown) this.park(t);
   }
 

@@ -149,3 +149,100 @@ test('the movement step is cheap', () => {
   const each = (performance.now() - start) / 400;
   assert.ok(each < 6, `40 tanks took ${each.toFixed(2)} ms per tick, ${SPECS.length} classes`);
 });
+
+/** Two tanks on open ground, each run by its own controls, as in a match. */
+function duel(a: Body, b: Body, seconds: number, ka: number, kb: number): void {
+  const w = new World(1, FIELD);
+  const as = (o: Body) => {
+    const s = SPECS[o.cls]!;
+    return { x: o.x, y: o.y, z: o.z, yaw: o.yaw, hx: s.hx, hz: s.hz, cls: o.cls, vx: Math.sin(o.yaw) * o.v + Math.cos(o.yaw) * o.slip, vz: Math.cos(o.yaw) * o.v - Math.sin(o.yaw) * o.slip };
+  };
+  for (let i = 0; i < seconds / DT; i++) {
+    stepTank(w, a, { buttons: ka, aimYaw: a.yaw, aimPitch: 0 }, [as(b)], () => {});
+    stepTank(w, b, { buttons: kb, aimYaw: b.yaw, aimPitch: 0 }, [as(a)], () => {});
+    const sa = SPECS[a.cls]!;
+    const sb = SPECS[b.cls]!;
+    assert.ok(!overlap(a.x, a.z, sa.hx - 0.3, sa.hz - 0.3, Math.sin(a.yaw), Math.cos(a.yaw), b.x, b.z, sb.hx, sb.hz, Math.sin(b.yaw), Math.cos(b.yaw)), `they drove into each other in tick ${i}`);
+  }
+}
+
+test('a heavy tank shoves a light one along, and hardly the other way round', () => {
+  const run = (first: TankClass, second: TankClass): number => {
+    const a = newBody(first, -70, 0, -100, 0);
+    const b = newBody(second, -70, 0, -80, 0);
+    a.v = 8;
+    duel(a, b, 5, Btn.Forward, 0);
+    return b.z + 80;
+  };
+  const light = run(TankClass.Command, TankClass.Hound);
+  const heavy = run(TankClass.Hound, TankClass.Command);
+  assert.ok(light > 8, `the light one was moved ${light}`);
+  assert.ok(heavy < light / 2, `the heavy one was moved ${heavy}`);
+});
+
+/** A map on which only one thing of a kind still stands. */
+function lonely(kind: Kind): { w: World; s: World['solids'][number]; level: number } {
+  const w = new World(1, MAPS[MapId.Tampa]!);
+  const s = w.solids.find((o) => o.kind === kind && !w.mounds.some((m) => Math.hypot(m.x - o.x, m.z - o.z) < 45))!;
+  for (const o of w.solids) if (o !== s) w.state[o.id] = 1;
+  return { w, s, level: w.ground(s.x, s.z, s.y0) };
+}
+
+test('crushing a car costs a slow or light tank more, and the hull climbs over what is left', () => {
+  const kept = (cls: TankClass, v: number): { share: number; rise: number } => {
+    const { w, s, level } = lonely(Kind.Car);
+    for (const o of w.solids) if (o !== s && o.kind !== Kind.Car) o.y0 = -90;
+    const b = newBody(cls, s.x - s.cos * 9, level, s.z + s.sin * 9, s.yaw + Math.PI / 2);
+    b.v = v;
+    let share = 1;
+    let rise = 0;
+    for (let i = 0; i < 2 / DT; i++) {
+      const before = b.v;
+      let hit = false;
+      stepTank(w, b, { buttons: Btn.Forward, aimYaw: b.yaw, aimPitch: 0 }, [], (o) => {
+        w.state[o.id] = 1;
+        hit ||= o === s;
+      });
+      if (hit) share = b.v / before;
+      rise = Math.max(rise, b.y - w.ground(b.x, b.z, b.y));
+    }
+    return { share, rise };
+  };
+  const fast = kept(TankClass.Player, 13);
+  const slow = kept(TankClass.Player, 4);
+  const light = kept(TankClass.Hound, 13);
+  assert.ok(fast.share > 0.8 && fast.share < 1, `fast ${fast.share}`);
+  assert.ok(slow.share < fast.share - 0.08, `slow ${slow.share}`);
+  assert.ok(light.share < fast.share - 0.015, `light ${light.share}`);
+  assert.ok(fast.rise > 0.1 && fast.rise < 1.2, `rise ${fast.rise}`);
+});
+
+test('a post that catches one corner turns the hull, and a flat wall does not', () => {
+  const { w, s, level } = lonely(Kind.Mass);
+  // Head-on into a wide face, then with only the left corner of the hull.
+  const go = (side: number): Body => {
+    const b = newBody(TankClass.Player, 0, level, 0, s.yaw);
+    b.x = s.x - s.sin * (s.hz + 8) + s.cos * side;
+    b.z = s.z - s.cos * (s.hz + 8) - s.sin * side;
+    b.y = w.ground(b.x, b.z, 3);
+    b.v = 9;
+    for (let i = 0; i < 1.2 / DT; i++) stepTank(w, b, { buttons: Btn.Forward, aimYaw: b.yaw, aimPitch: 0 }, [], (o) => (w.state[o.id] = 1));
+    return b;
+  };
+  const flat = go(0);
+  const edge = go(-(s.hx + 1.1));
+  assert.ok(Math.abs(flat.yaw - s.yaw) < 0.02, `flat ${flat.yaw - s.yaw}`);
+  assert.ok(Math.abs(edge.yaw - s.yaw) > 0.05, `edge ${edge.yaw - s.yaw}`);
+});
+
+test('tracks in the air neither drive nor steer', () => {
+  const w = new World(1, FIELD);
+  const b = newBody(TankClass.Player, -70, 6, -100, 0);
+  b.v = 5;
+  drive(w, b, DT * 2, Btn.Forward | Btn.Left);
+  const { v, w: turn } = b;
+  drive(w, b, 0.4, Btn.Forward | Btn.Left);
+  assert.ok(b.y > 1 && b.v === v && b.w === turn, `${b.y} ${b.v} ${b.w}`);
+  drive(w, b, 1.5, Btn.Forward);
+  assert.ok(b.v > v && b.y < 0.2);
+});

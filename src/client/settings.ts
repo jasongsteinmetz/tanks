@@ -26,10 +26,12 @@ export interface Settings {
   invert: boolean;
   shake: number;
   calmFlashes: boolean;
+  /** Loose debris that tumbles and piles up: 0 off, 1 some, 2 all. */
+  debris: number;
 }
 
 const KEY = 'tanks.settings';
-const defaults: Settings = { name: '', quality: 2, level: Level.Normal, mates: 0, map: MapId.Village, edition: 2, skies: {}, auto: true, volume: 0.8, music: 0.6, sensitivity: 1, invert: false, shake: 1, calmFlashes: false };
+const defaults: Settings = { name: '', quality: 2, level: Level.Normal, mates: 0, map: MapId.Village, edition: 2, skies: {}, auto: true, volume: 0.8, music: 0.6, sensitivity: 1, invert: false, shake: 1, calmFlashes: false, debris: 2 };
 
 function read(): Settings {
   try {

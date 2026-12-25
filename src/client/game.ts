@@ -13,6 +13,7 @@ import { Actor, Wreck } from './actors.ts';
 import { AirSupport } from './airsupport.ts';
 import type { Sound } from './audio.ts';
 import { Director } from './director.ts';
+import type { Hull } from './debris.ts';
 import type { FlyingShell } from './gfx/effects.ts';
 import { env } from './gfx/env.ts';
 import { sheltered } from './gfx/scenery.ts';
@@ -301,6 +302,7 @@ export class Game {
         this.wrecks.set(w.id, new Wreck(view, world, w, model, false));
         const y = w.y + 1.6;
         effects.blast(w.x, y, w.z, w.blown ? 1.9 : 1.05, null);
+        effects.scrap(w.x, y, w.z, w.blown);
         this.glassOut(w.x, y, w.z, w.blown ? 15 : 9);
         sound.blast(w.blown ? 1.9 : 1.1, w.x, y, w.z);
         rig.shake((w.blown ? 1.5 : 0.9) / (1 + this.dist(w.x, y, w.z) / 16));
@@ -612,6 +614,7 @@ export class Game {
       s.update(dt);
     });
     this.director.update(net.time, dt, camera, net.destroyed / COMMAND_TANKS);
+    if (view.effects.debris) view.effects.hulls(this.hullsNear(camera.position));
     view.effects.update(dt, camera, this.meets);
     view.stage.hurt.value = Math.max(view.stage.hurt.value - dt * 0.8, net.own && net.own.hp < 250 ? 0.35 + 0.15 * Math.sin(env.time.value * 5) : 0);
     view.stage.sight.value = rig.blend;
@@ -625,6 +628,18 @@ export class Game {
     hud.update(dt);
     view.update(dt);
     view.render();
+  }
+
+  /** Tanks and wrecks that can shove loose pieces around. */
+  private hullsNear(eye: THREE.Vector3): Hull[] {
+    const out: Hull[] = [];
+    const put = (id: number, cls: number, p: Omit<Hull, 'id' | 'cls'>): void => {
+      if (Math.abs(p.x - eye.x) < 90 && Math.abs(p.z - eye.z) < 90) out.push({ id, cls: cls as TankClass, x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, roll: p.roll });
+    };
+    if (this.net.own) put(-1, this.drawn.cls, this.drawn);
+    for (const r of this.net.remotes.values()) if (r.id !== this.ownId) put(r.id, r.now.cls, r.now);
+    for (const w of this.wrecks.values()) put(w.info.id, w.info.cls, w.drawn);
+    return out;
   }
 
   private followOwn(me: Body | null, dt: number): void {

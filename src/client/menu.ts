@@ -346,9 +346,15 @@ export class Menu {
       this.act.quality(i as Quality);
       this.draw(true);
     }, settings.quality === i ? 'on' : '')));
+    const debris = h('div', { class: 'choice' }, ...['Off', 'Some', 'Full'].map((name, i) => this.button(name, () => {
+      change({ debris: i });
+      this.act.quality(settings.quality);
+      this.draw(true);
+    }, settings.debris === i ? 'on' : '')));
     return h('div', { class: 'panel settings' }, h('h2', {}, 'Settings'),
       h('label', { class: 'group' }, h('span', {}, 'Graphics'), quality),
-      h('p', { class: 'dim' }, `Low suits computers without a graphics card. Now drawing with ${this.backend}.`),
+      h('p', { class: 'dim' }, `Low suits computers without a graphics card, and less debris helps slow ones. Now drawing with ${this.backend}.`),
+      h('label', { class: 'group' }, h('span', { title: 'Bricks, stones and vehicle parts that tumble and pile up' }, 'Debris'), debris),
       tick('Lower the resolution when the picture gets slow', 'auto'),
       slide('Volume', 'volume', 1), slide('Music', 'music', 1), slide('Mouse speed', 'sensitivity', 3), slide('Camera shake', 'shake', 1.5),
       tick('Mouse up looks down', 'invert'), tick('Reduce flashing lights', 'calmFlashes'),
