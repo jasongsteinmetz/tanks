@@ -38,7 +38,7 @@ const LOOKS: Record<number, Look> = {
   [TankClass.Player]: { body: 0x4d5240, dark: 0x23261f, wheels: 7, wheelR: 0.33, trackW: 0.63, accent: 0, deck: 1.05, end: 0.32 },
   [TankClass.Leopard]: { body: 0x47513a, dark: 0x20241c, wheels: 7, wheelR: 0.35, trackW: 0.63, accent: 0, deck: 1.08, end: 0.31, wheelZ: [-2.48, -1.74, -1.0, -0.12, 0.62, 1.5, 2.36] },
   [TankClass.T72]: { body: 0x4a5034, dark: 0x22241a, wheels: 6, wheelR: 0.38, trackW: 0.58, accent: 0, deck: 0.98, end: 0.28, wheelZ: [-2.2, -1.32, -0.44, 0.42, 1.28, 2.14] },
-  [TankClass.Challenger]: { body: 0x434a38, dark: 0x1f221b, wheels: 6, wheelR: 0.4, trackW: 0.65, accent: 0, deck: 1.08, end: 0.31, wheelZ: [-2.42, -1.48, -0.54, 0.42, 1.36, 2.3] },
+  [TankClass.Panzer]: { body: 0x75683f, dark: 0x2a261a, wheels: 8, wheelR: 0.235, trackW: 0.4, accent: 0, deck: 1.02, end: 0.32, wheelZ: [-1.86, -1.36, -0.86, -0.36, 0.14, 0.64, 1.14, 1.64] },
   [TankClass.Sherman]: { body: 0x4b4a30, dark: 0x232218, wheels: 6, wheelR: 0.26, trackW: 0.58, accent: 0, deck: 1.2, end: 0.32, wheelZ: [-1.8, -1.2, -0.28, 0.32, 1.24, 1.84] },
   [TankClass.Drifter]: { body: 0x4a4238, dark: 0x241f1b, wheels: 6, wheelR: 0.38, trackW: 0.52, accent: 0x7a3a1c },
   [TankClass.Hound]: { body: 0x383d40, dark: 0x1b1e20, wheels: 5, wheelR: 0.33, trackW: 0.4, accent: 0x6a2a1a },

@@ -490,86 +490,114 @@ const t72: Draw = {
   },
 };
 
-const challenger: Draw = {
+const panzer: Draw = {
   hull(k) {
     const { m, deck, look, spec: { hx, hz } } = k;
     const dark = { color: look.dark, rough: 0.8, metal: 0.25 };
-    tub(k, 0.9, 0.5, 0.46, 0.82);
-    const front = 1.55;
-    m.profile([[-hz, deck - 0.04], [-hz + 0.06, 1.38], [-1.5, 1.44], [front, 1.4], [hz - 0.1, 0.95], [hz, 0.84], [hz - 0.55, deck - 0.05]], hx * 2 - 0.14);
-    const slope = Math.atan2(0.45, hz - 0.1 - front);
-    const on = (x: number, z: number, lift = 0.02): P3 => [x, 1.4 - (z - front) * Math.tan(slope) + lift, z];
-    // Long armour boxes hang over the tracks, and a block guards the nose.
+    const pale = { color: shade(look.body, 0.92) };
+    const w = (hx - look.trackW - 0.04) * 2;
+    // Narrow tub with a stepped nose, and the upright box over the tracks behind it.
+    m.profile([[-hz + 0.1, deck], [-hz + 0.35, 0.42], [hz - 0.7, 0.42], [hz - 0.12, 0.66], [hz - 0.1, 0.92], [hz - 0.42, 1.06], [1.3, 1.24], [-hz + 0.1, 1.24]], w, 0, { color: shade(look.body, 0.9) });
+    m.profile([[-hz + 0.04, 1.1], [-hz + 0.16, 1.56], [-1.05, 1.66], [1.26, 1.66], [1.36, deck + 0.03], [-hz + 0.08, deck + 0.03]], 2.56);
+    const slope = Math.atan2(0.18, 1.24);
+    const on = (x: number, z: number, lift = 0.02): P3 => [x, 1.24 - (z - 1.3) * Math.tan(slope) + lift, z];
+    // Driver's slit and the ball of the hull gun in the front plate.
+    m.box([0.62, 1.47, 1.35], [0.42, 0.17, 0.09], pale, [-0.17, 0, 0], 0.02);
+    m.box([0.62, 1.44, 1.405], [0.27, 0.025, 0.012], hole, [-0.17, 0, 0], 0);
+    m.add(new THREE.SphereGeometry(0.16, 14, 10), [-0.6, 1.45, 1.33], [0, 0, 0], pale);
+    m.cyl([-0.6, 1.45, 1.6], 0.024, 0.02, 0.36, 'z', steel, 8);
     for (const s of SIDES) {
-      for (let i = 0; i < 5; i++) m.box([s * (hx + 0.01), 1.0, -2.1 + i * 1.14], [0.17, 0.66, 1.1], { color: shade(look.body, i % 2 ? 0.92 : 1) }, undefined, 0.035);
-      m.box([s * (hx - 0.04), 1.02, -3.25], [0.04, 0.5, 1.1], { color: shade(look.body, 0.88) });
-      for (let i = 0; i < 5; i++) m.box([s * (hx - 0.03), 0.66, -2.1 + i * 1.14], [0.02, 0.14, 1.04], rubber, undefined, 0.004);
+      hatch(m, [s * 0.62, 1.68, 0.98], 0.24, { color: shade(look.body, 0.86) });
+      // Hatches over the brakes, spare links on the nose and long covers over the tracks.
+      m.box(on(s * 0.5, 1.95, 0.03), [0.52, 0.04, 0.5], pale, [slope, 0, 0], 0.012);
+      m.box([s * (hx - 0.21), deck + 0.03, 0], [0.43, 0.035, hz * 2 - 0.1], pale);
+      m.box([s * (hx - 0.21), deck - 0.07, hz + 0.01], [0.42, 0.03, 0.26], pale, [0.9, 0, 0]);
+      // Four small rollers carry the upper run of the track, and leaf springs sit between pairs of wheels.
+      for (const z of [-1.6, -0.62, 0.38, 1.36]) m.cyl([s * (hx - look.trackW / 2), 0.7, z], 0.11, 0.11, 0.3, 'x', rubber, 14);
+      for (const z of [-1.61, -0.61, 0.39, 1.39]) {
+        m.box([s * (w / 2 + 0.03), 0.52, z], [0.1, 0.16, 0.5], dark);
+        m.box([s * (w / 2 + 0.03), 0.4, z + 0.12], [0.08, 0.05, 0.66], steel, [0.08, 0, 0], 0.01);
+      }
+      // Thin skirts hang from a rail beside the tracks. One plate has gone missing.
+      m.box([s * (hx + 0.06), 1.52, -0.3], [0.025, 0.03, 4.7], steel, undefined, 0);
+      for (const z of [-2.2, -0.9, 0.4, 1.7]) m.box([s * (hx - 0.08), 1.5, z], [0.32, 0.03, 0.04], steel, undefined, 0);
+      for (let n = 0; n < 5; n++) {
+        if (s > 0 && n === 4) continue;
+        m.box([s * (hx + 0.085), 1.04, -2.14 + n * 0.93], [0.016, 0.94, 0.91], n % 2 ? { color: shade(look.body, 0.9) } : {}, [0, 0, s * 0.015], 0.004);
+      }
+      m.add(new THREE.TorusGeometry(0.075, 0.026, 6, 12), [s * 0.72, 0.66, hz - 0.08], [0, 0, 0], steel);
     }
-    m.box([0, 0.7, hz - 0.06], [2.1, 0.42, 0.16], { color: shade(look.body, 0.93) }, [0.42, 0, 0], 0.03);
-    bricks(m, (u, v) => ({ p: on(-0.95 + u * 1.9, 2.35 + v * 1.0, 0.06), r: [slope, 0, 0] }), 5, 3, [0.44, 0.09, 0.42], look.body);
-    mudflaps(k, 0.8);
-    headlamps(k, hx * 0.72, on(0, hz * 0.87)[1] + 0.16, hz * 0.87);
-    hatch(m, [0, 1.44, 1.42], 0.3, { color: shade(look.body, 0.86) });
-    m.box([0, 1.45, 1.76], [0.3, 0.09, 0.09], glass, undefined, 0.012);
-    // Engine deck in long panels, two exhausts and the drums on the rear plate.
-    for (const s of SIDES) {
-      louvres(m, [s * 0.62, 1.42, -2.2], 1.08, 0.8, 8);
-      louvres(m, [s * 0.62, 1.4, -3.25], 1.08, 0.9, 8);
-      m.box([s * 1.36, 1.44, -2.5], [0.42, 0.14, 1.7], { color: shade(look.body, 0.92) });
-      m.cyl([s * 1.42, 1.3, -hz - 0.04], 0.1, 0.12, 0.26, 'z', { color: 0x2a2019, rough: 0.9, metal: 0.4 }, 14);
-      m.cyl([s * 1.42, 1.3, -hz - 0.175], 0.09, 0.09, 0.01, 'z', hole, 14);
-      k.exhausts.push(new THREE.Vector3(s * 1.42, 1.32, -hz - 0.3));
-      m.cyl([s * 0.62, 1.12, -hz - 0.24], 0.27, 0.27, 0.98, 'x', {}, 20);
-      for (const a of [-0.32, 0.32]) m.cyl([s * 0.62 + a, 1.12, -hz - 0.24], 0.282, 0.282, 0.04, 'x', dark, 20);
-      m.add(new THREE.TorusGeometry(0.08, 0.028, 6, 12), [s * 0.8, 0.64, hz + 0.02], [0, 0, 0], steel);
-      m.tube([[s * 1.62, 1.44, 1.3], [s * 1.66, 1.44, 0.2], [s * 1.62, 1.44, -1.2]], 0.024, steel);
-    }
-    tailLamps(k, hx * 0.88, 1.12, -hz - 0.02);
-    stripe(k, [0, 1.455, -1.55], [hx * 1.4, 0.02, 0.14]);
-    stripe(k, on(-hx * 0.74, 2.05, 0.012), [0.16, 0.02, 0.8], slope);
+    for (let n = 0; n < 6; n++) m.box([-0.75 + n * 0.3, 0.8, hz - 0.06], [0.27, 0.16, 0.06], { color: 0x3a302a, rough: 0.75, metal: 0.7 }, [-0.05, 0, 0]);
+    headlamps(k, hx - 0.24, deck + 0.2, hz - 0.5, 0.08);
+    // Engine deck, the big silencer across the rear plate, and tools.
+    for (const s of SIDES) louvres(m, [s * 0.55, 1.615, -2.1], 0.86, 0.95, 8);
+    m.cyl([-0.25, 1.0, -hz - 0.1], 0.2, 0.2, 1.3, 'x', { color: 0x4a2f20, rough: 0.95, metal: 0.4 }, 18);
+    m.cyl([0.72, 0.98, -hz - 0.08], 0.13, 0.13, 0.45, 'x', { color: 0x4a2f20, rough: 0.95, metal: 0.4 }, 14);
+    k.exhausts.push(new THREE.Vector3(-0.25, 1.2, -hz - 0.2));
+    m.box([hx - 0.2, deck + 0.14, -1.6], [0.3, 0.18, 0.8], pale);
+    m.cyl([-hx + 0.2, deck + 0.1, 1.9], 0.022, 0.022, 1.2, 'z', wood, 6);
+    m.tube([[-1.16, 1.69, 0.9], [-1.2, 1.69, 0], [-1.14, 1.67, -1.0], [-0.98, 1.64, -2.2]], 0.022, steel);
+    for (const s of SIDES) cross(m, [s * 1.29, 1.42, -1.3], s);
+    tailLamps(k, 1.04, 1.46, -hz + 0.08);
+    stripe(k, [0, 1.675, -1.4], [2.1, 0.02, 0.13]);
+    stripe(k, on(0, 2.25, 0.02), [0.13, 0.02, 0.5], slope);
   },
   turret(k) {
     const { m, look, spec: { hullH } } = k;
     const dark = { color: look.dark, rough: 0.8, metal: 0.25 };
-    const y0 = hullH + 0.01;
-    const roof = 2.2;
-    m.cyl([0, hullH - 0.01, 0], 1.25, 1.25, 0.08, 'y', dark, 28);
-    // A long wedge: the front slopes far back to the roof and the flanks run straight to a square bustle.
-    m.loft(both([[0.42, 1.98], [1.34, 1.3], [1.58, 0.3], [1.52, -2.0]]), both([[0.5, 2.05], [1.42, 1.32], [1.62, 0.25], [1.54, -2.02]]), y0, y0 + 0.26);
-    m.loft(both([[0.5, 2.05], [1.42, 1.32], [1.62, 0.25], [1.54, -2.02]]), both([[0.36, 0.98], [1.0, 0.7], [1.3, 0.1], [1.3, -1.98]]), y0 + 0.26, roof);
+    const pale = { color: shade(look.body, 0.92) };
+    const y0 = hullH + 0.02;
+    const roof = 2.42;
+    m.cyl([0, hullH, 0], 0.88, 0.88, 0.06, 'y', dark, 28);
+    // Flat plates: a narrow front, flanks that widen to the hatches, and a short bin behind.
+    m.loft(both([[0.72, 0.92], [0.96, 0.3], [0.94, -0.45], [0.62, -0.95]]), both([[0.58, 0.74], [0.8, 0.24], [0.78, -0.42], [0.54, -0.86]]), y0, roof);
+    m.box([0, y0 + 0.33, -1.12], [1.3, 0.44, 0.4], pale, undefined, 0.03);
     for (const s of SIDES) {
-      m.box([s * 1.5, y0 + 0.44, -1.16], [0.3, 0.42, 1.5], { color: shade(look.body, 0.92) }, [0, 0, s * 0.2]);
-      for (const z of [-1.55, -0.78]) m.box([s * 1.65, y0 + 0.43, z], [0.03, 0.34, 0.03], dark, [0, 0, s * 0.2], 0);
+      // Side hatches, seen through the doors of the skirt that surrounds the turret on three sides.
+      m.box([s * 0.9, y0 + 0.36, -0.05], [0.03, 0.44, 0.56], pale, [0, 0, s * 0.22], 0.012);
+      const ring: [number, number][] = [[1.02, 0.72], [1.17, 0.35], [1.17, -0.45], [0.98, -1.05], [0.55, -1.42], [0, -1.46]];
+      for (let n = 1; n < ring.length; n++) {
+        const [[x0, z0], [x1, z1]] = [ring[n - 1]!, ring[n]!];
+        const long = Math.hypot(x1 - x0, z1 - z0);
+        m.box([(s * (x0 + x1)) / 2, y0 + 0.36, (z0 + z1) / 2], [0.016, 0.62, long + 0.01], n === 2 ? { color: shade(look.body, 0.9) } : {}, [0, Math.atan2(s * (x0 - x1), z0 - z1), 0], 0.003);
+      }
+      m.box([s * 1.182, y0 + 0.36, -0.05], [0.012, 0.5, 0.012], dark, undefined, 0);
+      for (const z of [0.2, -0.75]) m.box([s * 0.98, y0 + 0.6, z], [0.32, 0.03, 0.04], steel, undefined, 0);
     }
-    // Square boxes at the back, with the air filter between them.
-    m.box([0, y0 + 0.4, -2.22], [1.3, 0.52, 0.42], { color: shade(look.body, 0.95) }, undefined, 0.04);
-    for (const s of SIDES) m.box([s * 1.05, y0 + 0.36, -2.2], [0.72, 0.44, 0.36], { color: shade(look.body, 0.88) }, undefined, 0.03);
-    m.cyl([0, y0 + 0.76, -2.16], 0.13, 0.12, 1.7, 'x', canvas, 10);
-    // Commander's round sight, hatches, the loader's gun and the gunner's window in the slope.
-    cupola(k, 0.56, roof - 0.02, -0.5, 0.38, 0.16);
-    m.cyl([0.56, roof + 0.1, 0.16], 0.16, 0.14, 0.2, 'y', {}, 18);
-    m.cyl([0.56, roof + 0.28, 0.16], 0.17, 0.17, 0.2, 'y', { color: shade(look.body, 0.9) }, 18);
-    m.box([0.56, roof + 0.28, 0.325], [0.17, 0.12, 0.02], glass, undefined, 0.004);
-    m.box([0.86, y0 + 0.56, 1.0], [0.36, 0.26, 0.4], {}, [0, 0, 0]);
-    m.box([0.86, y0 + 0.58, 1.206], [0.25, 0.15, 0.012], glass, undefined, 0.004);
-    hatch(m, [-0.56, roof + 0.02, -0.42], 0.35, { color: shade(look.body, 0.86) });
-    machineGun(m, -0.6, roof + 0.02, 0.06, false);
-    for (const s of SIDES) aerial(m, s * 1.12, roof, -1.8);
-    smokers(m, 1.18, y0 + 0.42, 1.42, 5, 1, 0.55, [0.075, 0, -0.085]);
-    badges(k, 1.56, y0 + 0.44, 0.02, 0.45, [0, roof + 0.05, -1.05]);
-    number(k, 1.665, y0 + 0.44, -1.16, 0.2, 0.12);
+    cupola(k, 0, roof - 0.03, -0.48, 0.34, 0.24, 5);
+    hatch(m, [-0.34, roof + 0.01, 0.16], 0.22, { color: shade(look.body, 0.86) });
+    m.cyl([0.34, roof + 0.03, 0.3], 0.12, 0.13, 0.08, 'y', pale, 14);
+    machineGun(m, 0.26, roof + 0.02, -0.08, false);
+    aerial(m, -0.72, roof - 0.12, -1.1, 1.8);
+    badges(k, 1.185, y0 + 0.36, 0.2, 0, [0.4, roof + 0.05, -0.3]);
+    number(k, 1.185, y0 + 0.36, -0.28, 0, 0.13);
   },
   gun(k) {
-    const { m } = k;
-    m.box([0, 0, 1.72], [0.72, 0.5, 0.6], {}, undefined, 0.08);
-    // Night sight in its armoured box on top of the gun.
-    m.box([0, 0.36, 1.62], [0.56, 0.3, 0.56], { color: shade(k.look.body, 0.95) }, undefined, 0.03);
-    m.box([0, 0.36, 1.905], [0.36, 0.19, 0.012], glass, undefined, 0.004);
-    m.cyl([0, 0, 2.1], 0.22, 0.17, 0.26, 'z', { color: k.look.dark, rough: 0.9, metal: 0.1 }, 18);
-    barrel(k, 2.18, 0.084, 0.44, 0.56, 0.17);
-    m.box([0, 0.14, k.spec.gunLen - 0.12], [0.08, 0.07, 0.14], steel);
+    const { m, look, spec: { gunLen } } = k;
+    // Square shield, the sleeve of the recoil gear and a slim gun with a brake of two chambers.
+    m.box([0, 0, 0.9], [1.0, 0.5, 0.22], { color: shade(look.body, 0.94) }, undefined, 0.04);
+    m.box([0, 0, 1.06], [0.44, 0.38, 0.2], {}, undefined, 0.05);
+    m.cyl([-0.33, 0.02, 1.12], 0.026, 0.022, 0.34, 'z', steel, 10);
+    m.cyl([0.33, 0.06, 1.02], 0.04, 0.04, 0.03, 'z', glass, 10);
+    const plain = { color: shade(look.body, 0.92), rough: 0.6, metal: 0.35 };
+    m.cyl([0, 0, 1.36], 0.13, 0.115, 0.5, 'z', plain, 18);
+    const len = gunLen - 1.9;
+    m.cyl([0, 0, 1.6 + len / 2], 0.086, 0.062, len, 'z', plain, 18);
+    for (const z of [0.05, 0.25]) m.cyl([0, 0, gunLen - z], 0.108, 0.108, 0.07, 'z', plain, 16);
+    m.box([0, 0, gunLen - 0.15], [0.06, 0.17, 0.26], plain);
+    m.cyl([0, 0, gunLen - 0.15], 0.05, 0.05, 0.28, 'z', hole, 12);
+    m.cyl([0, 0, gunLen + 0.001], 0.045, 0.045, 0.012, 'z', hole, 14);
   },
 };
+
+/** Black beam cross with a white edge, as the army painted it on its vehicles. */
+function cross(m: ModelBuilder, at: P3, s: number): void {
+  const [white, black] = [{ color: 0xd2cdbd, rough: 0.85, metal: 0, glow: 0.01 }, { color: 0x14130f, rough: 0.9, metal: 0 }];
+  for (const [size, off, style] of [[0.13, 0, white], [0.075, 0.004, black]] as const) {
+    m.box([at[0] + s * off, at[1], at[2]], [0.008, size, 0.34], style, undefined, 0);
+    m.box([at[0] + s * off, at[1], at[2]], [0.008, 0.34, size], style, undefined, 0);
+  }
+}
 
 const sherman: Draw = {
   hull(k) {
@@ -677,7 +705,7 @@ const sherman: Draw = {
 };
 
 const DRAW: Partial<Record<TankClass, Draw>> = {
-  [TankClass.Player]: abrams, [TankClass.Leopard]: leopard, [TankClass.T72]: t72, [TankClass.Challenger]: challenger, [TankClass.Sherman]: sherman,
+  [TankClass.Player]: abrams, [TankClass.Leopard]: leopard, [TankClass.T72]: t72, [TankClass.Sherman]: sherman, [TankClass.Panzer]: panzer,
 };
 
 export function realTank(cls: TankClass, team: Team, look: Look, deck: number, mark: number, m: ModelBuilder): Shapes {

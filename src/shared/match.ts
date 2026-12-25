@@ -1062,7 +1062,7 @@ function small(t: Tank): boolean {
 const RECOIL = 0.95;
 
 export function recoilOf(cls: TankClass): number {
-  return cls === TankClass.Hound ? 0.45 : cls === TankClass.Player || cls >= TankClass.Leopard ? RECOIL * SPECS[cls]!.damageMul * (SPECS[TankClass.Player]!.mass / SPECS[cls]!.mass) : 0.8;
+  return cls === TankClass.Hound ? 0.45 : cls === TankClass.Player || cls >= TankClass.Leopard ? Math.min(1.3, RECOIL * SPECS[cls]!.damageMul * (SPECS[TankClass.Player]!.mass / SPECS[cls]!.mass)) : 0.8;
 }
 
 export function wreckObstacle(w: WreckInfo): Obstacle {
