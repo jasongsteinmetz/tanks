@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.playyourmap.tanks",
+      "sha256_cert_fingerprints": ["EB:A6:E8:26:DB:6A:54:BD:DA:B7:B1:34:08:65:CB:CF:79:7A:03:66:FE:30:14:E6:F3:2C:93:EC:3D:0F:01:7D"]
+    }
+  }
+]
