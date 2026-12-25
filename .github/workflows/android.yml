@@ -45,7 +45,7 @@ jobs:
         script: [check]
         include:
           - { api: 36, script: look }
-          - { api: 35, script: look }
+          - { api: 34, script: look }
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
