@@ -1,5 +1,5 @@
-// Driving with fingers: a stick on the left, aiming by dragging anywhere else, and buttons under the
-// right thumb. It feeds the same Input as the keyboard and the mouse, so the match cannot tell them apart.
+// Driving with fingers: a stick on the left, a stick or dragging on the right to aim, a tap
+// there to fire, and buttons around it. It feeds the same Input as the keyboard and the mouse, so the match cannot tell them apart.
 
 import type { Game } from './game.ts';
 import type { Input, Key } from './input.ts';
@@ -59,8 +59,8 @@ export class Touch {
   private since = 0;
   private moved = false;
   private last = 0;
-  /** Fingers that aim, each with its last place. */
-  private readonly aiming = new Map<number, [number, number]>();
+  /** Fingers that aim, each with its last place, and where and when it came down. */
+  private readonly aiming = new Map<number, [number, number, number, number, number]>();
   /** Keys that were let go, with the time and the number of pictures until the match has seen them. */
   private readonly ending = new Map<string, { at: number; seen: number }>();
 
@@ -80,7 +80,7 @@ export class Touch {
       if (!this.live(e)) return;
       root.setPointerCapture(e.pointerId);
       if (this.stick < 0 && e.clientX < innerWidth * 0.4 && e.clientY > innerHeight * 0.36) this.grip(e);
-      else if (!settings.aimStick) this.aiming.set(e.pointerId, [e.clientX, e.clientY]);
+      else if (!settings.aimStick) this.follow(e);
       else if (this.stick2 < 0 && e.clientX > innerWidth * 0.5) this.grip2(e);
     });
     root.addEventListener('pointermove', (e) => {
@@ -91,25 +91,24 @@ export class Touch {
     for (const type of ['pointerup', 'pointercancel'] as const) root.addEventListener(type, (e) => {
       if (e.pointerId === this.stick) this.drop();
       if (e.pointerId === this.stick2) {
-        const tapped = type === 'pointerup' && !this.moved && performance.now() - this.since < QUICK;
+        const tapped = type === 'pointerup' && !this.moved && e.timeStamp - this.since < QUICK;
         this.drop2();
-        if (tapped && input.enabled) {
-          this.key('Fire', true);
-          this.key('Fire', false);
-        }
+        if (tapped) this.fire();
       }
+      const a = this.aiming.get(e.pointerId);
       this.aiming.delete(e.pointerId);
+      if (a && type === 'pointerup' && a[2] > innerWidth * 0.5 && e.timeStamp - a[4] < QUICK && Math.hypot(e.clientX - a[2], e.clientY - a[3]) < STILL) this.fire();
     });
 
-    // The right thumb. A finger that rests on a gun button can still aim.
-    this.button('fire', 'FIRE', (down) => this.key('Fire', down), true);
+    // The right thumb. A finger that rests on the machine gun can still aim.
     this.button('gun2', 'MG', (down) => input.hold('Space', down), true);
     this.button('scope', 'SIGHT', (down) => {
       if (down) input.sight = !input.sight;
     });
     this.button('mag2', 'ZOOM', (down) => down && g.nextZoom());
+    this.button('lamp2', 'LIGHTS', (down) => down && input.once('lights', true));
     const once = (cls: string, text: string, k: Key): void => void this.button(cls, text, (down) => down && input.once(k, true));
-    once('menu2', '☰', 'menu');
+    once('menu2', 'MENU', 'menu');
     once('cam', 'VIEW', 'view');
     if (g.crew) {
       once('ping2', 'MARK', 'ping');
@@ -140,6 +139,17 @@ export class Touch {
     this.ending.clear();
   }
 
+  /** One shot, for a tap. */
+  private fire(): void {
+    if (!this.input.enabled) return;
+    this.key('Fire', true);
+    this.key('Fire', false);
+  }
+
+  private follow(e: PointerEvent): void {
+    this.aiming.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY, e.timeStamp]);
+  }
+
   private live(e: PointerEvent): boolean {
     if (e.pointerType === 'mouse' || !this.input.enabled) return false;
     e.preventDefault();
@@ -162,7 +172,7 @@ export class Touch {
       id = o.pointerId;
       e.setPointerCapture(id);
       e.classList.add('down');
-      if (aims) this.aiming.set(id, [o.clientX, o.clientY]);
+      if (aims) this.follow(o);
       run(true);
     });
     e.addEventListener('pointermove', (o) => {
@@ -239,7 +249,8 @@ export class Touch {
     this.stick2 = e.pointerId;
     this.ax = Math.min(innerWidth - REACH - 8, e.clientX);
     this.ay = Math.min(innerHeight - REACH - 8, e.clientY);
-    this.since = performance.now();
+    // The time of the touch itself: a slow tablet may only hear about it later.
+    this.since = e.timeStamp;
     this.moved = false;
     this.base2.style.cssText = `left:${this.ax}px;top:${this.ay}px;right:auto;bottom:auto`;
     this.base2.classList.add('held');
@@ -282,6 +293,7 @@ export class Touch {
       input.dy += y * SWING * dt;
     }
     root.classList.toggle('seeing', g.rig.inSight);
+    root.classList.toggle('lit', input.lights);
     if (!input.enabled && (this.stick >= 0 || this.stick2 >= 0 || this.aiming.size || this.ending.size)) this.release();
   }
 }

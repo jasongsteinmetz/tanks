@@ -176,11 +176,11 @@ export class Hud {
     make('shift', 'shift');
 
     const mid = el('div', 'mid');
-    make('ap', 'shell', mid);
-    make('he', 'shell', mid);
-    make('smoke', 'shell small', mid);
-    make('mends', 'shell small', mid);
-    make('air', 'shell small', mid);
+    make('ap', 'shell ap', mid);
+    make('he', 'shell he', mid);
+    make('smoke', 'shell small smoke', mid);
+    make('mends', 'shell small mends', mid);
+    make('air', 'shell small air', mid);
     const mg = make('mgBox', 'shell small', mid);
     mg.append('MG');
     const heat = el('div', 'heat');
@@ -422,13 +422,13 @@ export class Hud {
       };
       shell(cells.ap!, 'AP', a.ap, a.type === Shell.Ap, '1');
       shell(cells.he!, 'HE', a.he, a.type === Shell.He, '2');
-      cells.smoke!.set(finger ? `SMOKE\n${a.smoke}` : `F  SMOKE  ${a.smoke}/${START_SMOKE}`);
+      cells.smoke!.set(finger ? `SMOKE ${a.smoke}` : `F  SMOKE  ${a.smoke}/${START_SMOKE}`);
       cells.smoke!.flag('none', a.smoke === 0 || a.smokeWait > 0);
-      cells.mends!.set(finger ? `REPAIR\n${a.mends}` : `E  REPAIR  ${a.mends}`);
+      cells.mends!.set(finger ? `REPAIR ${a.mends}` : `E  REPAIR  ${a.mends}`);
       cells.mends!.flag('none', a.mends === 0 || a.repairWait > 0);
       const flying = g.planes.some((o) => o.seat === net.seat?.id && o.t < 2);
       const asking = g.airUntil > env.time.value;
-      cells.air!.set(flying ? (finger ? 'A-10\nINBOUND' : 'A-10 INBOUND') : finger ? `A-10\n${asking ? 'AGAIN' : net.seat?.air ? 1 : 0}` : `G  A-10  ${net.seat?.air ? 1 : 0}`);
+      cells.air!.set(flying ? (finger ? 'INBOUND' : 'A-10 INBOUND') : finger ? (asking ? 'AGAIN' : `A-10 ${net.seat?.air ? 1 : 0}`) : `G  A-10  ${net.seat?.air ? 1 : 0}`);
       cells.air!.flag('none', !net.seat?.air && !flying);
       cells.air!.flag('on', asking || flying);
       cells.mg!.style('transform', `scaleX(${a.mgHeat.toFixed(2)})`);

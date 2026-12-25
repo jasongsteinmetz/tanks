@@ -53,8 +53,8 @@ const CONTROLS: readonly (readonly [string, string])[] = [
 ];
 
 const TOUCHES: readonly (readonly [string, string])[] = [
-  ['Left stick', 'Drive and turn. The further you pull, the faster. Pull far past the rim for extra engine power'], ['Right stick', 'Aim. Let go and tap to fire. The settings can change it to aiming by dragging'], ['FIRE', 'Main gun. Keep the finger there to go on aiming'], ['MG', 'Machine gun'], ['SIGHT', 'Gun sight on and off, then ZOOM for a closer look'],
-  ['AP · HE', 'Kind of shell'], ['SMOKE', 'Hide behind smoke'], ['REPAIR', 'Hold still and hold the button, less each time'], ['A-10', 'Air support, once in each match: tap to aim, again to call'], ['VIEW', 'Camera: chase, wide chase, driver'], ['MARK · SAY', 'Mark a place, quick messages'], ['Small map', 'Opens the map of the whole place'], ['Time', 'Tap it for the scores'],
+  ['Left stick', 'Drive and turn. The further you pull, the faster. Pull far past the rim for extra engine power'], ['Right stick', 'Aim. Let go and tap it to fire the main gun. The settings can change it to aiming by dragging'], ['MG', 'Machine gun'], ['SIGHT', 'Gun sight on and off, then ZOOM for a closer look'],
+  ['AP · HE', 'Kind of shell'], ['SMOKE', 'Hide behind smoke'], ['REPAIR', 'Hold still and hold the button, less each time'], ['A-10', 'Air support, once in each match: tap to aim, again to call'], ['LIGHTS', 'Headlights on and off. Tanks notice you from further away while they are on'], ['VIEW', 'Camera: chase, wide chase, driver'], ['MARK · SAY', 'Mark a place, quick messages'], ['Small map', 'Opens the map of the whole place'], ['Time', 'Tap it for the scores'],
 ];
 
 /** Remembers a map together with its sky. */
@@ -379,7 +379,7 @@ export class Menu {
       h('label', { class: 'group' }, h('span', { title: 'Bricks, stones and vehicle parts that tumble and pile up' }, 'Debris'), debris),
       tick('Lower the resolution when the picture gets slow', 'auto'), tick('Show the frame rate', 'fps'),
       slide('Volume', 'volume', 1), slide('Music', 'music', 1), slide(this.act.touch() ? 'Aiming speed' : 'Mouse speed', 'sensitivity', 3), slide('Camera shake', 'shake', 1.5),
-      ...(this.act.touch() ? [tick('Aim with a second stick, and tap it to fire', 'aimStick')] : []),
+      ...(this.act.touch() ? [tick('Aim with a second stick instead of dragging', 'aimStick')] : []),
       tick(this.act.touch() ? 'Dragging up looks down' : 'Mouse up looks down', 'invert'), tick('Reduce flashing lights', 'calmFlashes'),
       h('div', { class: 'row' }, this.button('Back', () => this.open(''), 'main'), reports() ? this.button('Copy graphics report', () => {
         const text = reports();

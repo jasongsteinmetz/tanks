@@ -28,7 +28,7 @@ const HINTS: Hint[] = [
   { id: 'aim', text: 'The turret follows the mouse. The ring is where the gun really points', touch: () => `${settings.aimStick ? 'Pull the stick on the right to aim' : 'Drag anywhere on the right to aim'}. The ring is where the gun really points`, enough: 5 },
   { id: 'steady', text: 'Shells land somewhere inside the ring. Stop, and wait until it is small', when: (g) => own(g).body.bloom > 2, enough: 6 },
   { id: 'sight', text: 'Scroll in, or hold the right mouse button, for the gun sight', touch: 'Tap  SIGHT  to look through the gun sight', doing: (g) => g.rig.inSight, enough: 0.8 },
-  { id: 'fire', text: 'Left mouse button to fire', touch: () => (settings.aimStick ? 'Let go of the right stick, then tap it to fire.  FIRE  works too' : 'Tap  FIRE.  You can keep aiming with the same finger'), doing: (g) => own(g).arms.reload > 0.5, enough: 0 },
+  { id: 'fire', text: 'Left mouse button to fire', touch: () => (settings.aimStick ? 'Let go of the right stick, then tap it to fire' : 'Tap anywhere on the right to fire'), doing: (g) => own(g).arms.reload > 0.5, enough: 0 },
   { id: 'goal', text: 'Destroy the command tanks. Red diamonds on the compass show the way', enough: 7 },
   { id: 'map', text: 'M  opens a map of the whole place', touch: 'Tap the small map to open a large one', doing: (g) => g.hud.mapped, enough: 0 },
   { id: 'mg', text: 'Hold  Space  for the machine gun, for light machines', touch: 'Hold  MG  for the machine gun, for light machines', doing: (g) => held(g, Btn.Mg), enough: 0.3 },

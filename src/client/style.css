@@ -253,7 +253,7 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .hud .fps { position: absolute; right: 24px; top: 2px; font-size: 13px; color: #b8f0b0; font-variant-numeric: tabular-nums; }
 
 /* Phones and tablets. The class is set while fingers play, so nothing here changes the game with a mouse. */
-.touch { --l: max(12px, env(safe-area-inset-left)); --r: max(12px, env(safe-area-inset-right)); --b: max(12px, env(safe-area-inset-bottom)); --k: clamp(50px, 13.5vh, 74px); }
+.touch { --l: max(12px, env(safe-area-inset-left)); --r: max(12px, env(safe-area-inset-right)); --b: max(12px, env(safe-area-inset-bottom)); --k: clamp(58px, 17vh, 78px); --w: clamp(52px, 7vw, 64px); --h: clamp(46px, 13vh, 56px); }
 .touch body { touch-action: none; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .touch #view { height: 100dvh; }
 .touch .menu, .touch .panel, .touch .lobbies { touch-action: pan-y; overscroll-behavior: contain; }
@@ -269,21 +269,35 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 
 .hud > .touch { display: none; }
 .touch .hud > .touch { display: block; position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
-.tbtn, .touch .hud .shell { box-sizing: border-box; display: grid; place-content: center; justify-items: center; text-align: center; white-space: pre; pointer-events: auto; touch-action: none; background: rgba(9, 12, 15, .5); border: 1.5px solid rgba(233, 227, 214, .42); border-radius: 12px; font-weight: 600; }
-.tbtn { position: absolute; width: var(--k); height: var(--k); border-radius: 50%; font-size: 13px; letter-spacing: .03em; }
-.tbtn.down, .touch .hud .shell.down { background: rgba(255, 178, 62, .42); border-color: var(--warm); }
-.tbtn.fire { width: calc(var(--k) * 1.55); height: calc(var(--k) * 1.55); right: var(--r); bottom: var(--b); font-size: 19px; background: rgba(150, 30, 14, .6); border-color: rgba(255, 150, 120, .8); }
-.tbtn.scope { right: calc(var(--r) + var(--k) * 1.68); bottom: var(--b); }
-.tbtn.gun2 { right: var(--r); bottom: calc(var(--b) + var(--k) * 1.68); }
-.tbtn.mag2 { right: calc(var(--r) + var(--k) * 1.42); bottom: calc(var(--b) + var(--k) * 1.3); visibility: hidden; }
+.tbtn, .touch .hud .shell { box-sizing: border-box; display: grid; place-content: center; justify-items: center; gap: 3px; text-align: center; white-space: pre; pointer-events: auto; touch-action: none; color: var(--ink); font-weight: 700; letter-spacing: .04em; line-height: 1; text-shadow: 0 1px 2px #000; background: linear-gradient(rgba(74, 82, 78, .72), rgba(20, 25, 25, .78)); border: 1.5px solid rgba(214, 208, 186, .5); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), inset 0 0 0 3px rgba(5, 8, 9, .38), 0 2px 7px rgba(0, 0, 0, .5); }
+.tbtn::before, .touch .hud .shell::before { content: ''; width: var(--s, 24px); height: var(--s, 24px); background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; }
+.tbtn { position: absolute; width: var(--k); height: var(--k); border-radius: 50%; font-size: 11px; --s: calc(var(--k) * .42); }
+.tbtn.down, .touch .hud .shell.down { background: linear-gradient(rgba(150, 98, 26, .85), rgba(255, 178, 62, .7)); border-color: var(--warm); transform: scale(.94); }
+.tbtn.gun2 { width: calc(var(--k) * 1.2); height: calc(var(--k) * 1.2); right: var(--r); bottom: var(--b); font-size: 13px; --s: calc(var(--k) * .52); }
+.tbtn.scope { right: calc(var(--r) + var(--k) * 1.35); bottom: var(--b); }
+.tbtn.lamp2 { right: var(--r); bottom: calc(var(--b) + var(--k) * 1.35); }
+.tbtn.mag2 { right: calc(var(--r) + var(--k) * 1.15); bottom: calc(var(--b) + var(--k) * 1.15); visibility: hidden; }
 .touch.seeing .tbtn.mag2 { visibility: visible; }
-.touch.seeing .tbtn.scope { border-color: var(--warm); color: var(--warm); }
-.tbtn.menu2, .tbtn.cam, .tbtn.ping2, .tbtn.say2 { top: max(8px, env(safe-area-inset-top)); width: 52px; height: 44px; border-radius: 12px; }
-.tbtn.menu2 { right: var(--r); font-size: 22px; }
-.tbtn.cam { right: calc(var(--r) + 60px); }
-.tbtn.ping2 { right: calc(var(--r) + 120px); }
-.tbtn.say2 { right: calc(var(--r) + 180px); }
+.touch.seeing .tbtn.scope, .touch.lit .tbtn.lamp2 { border-color: var(--warm); color: var(--warm); }
+.tbtn.menu2, .tbtn.cam, .tbtn.ping2, .tbtn.say2 { top: max(8px, env(safe-area-inset-top)); width: var(--w); height: var(--h); border-radius: 10px; --s: calc(var(--h) * .46); }
+.tbtn.menu2 { right: var(--r); }
+.tbtn.cam { right: calc(var(--r) + var(--w) + 7px); }
+.tbtn.ping2 { right: calc(var(--r) + var(--w) * 2 + 14px); }
+.tbtn.say2 { right: calc(var(--r) + var(--w) * 3 + 21px); }
 .touch.seeing .tbtn.cam { opacity: .35; }
+.tbtn.gun2 { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 7h7M3 12h9M3 17h7' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M13 5h4l4 2.2L17 9.4h-4zM15 9.9h4l4 2.1-4 2.1h-4zM13 14.8h4l4 2.2-4 2.2h-4z'/%3E%3C/svg%3E"); }
+.tbtn.scope { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='7.5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M12 2v6M12 16v6M2 12h6M16 12h6' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='12' cy='12' r='1.3'/%3E%3C/svg%3E"); }
+.tbtn.mag2 { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='10.5' cy='10.5' r='7' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M16 16l5.5 5.5M10.5 7.5v6M7.5 10.5h6' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.tbtn.lamp2 { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M11 5c5.5 0 9 3 9 7s-3.5 7-9 7c-1.200-4.500-1.200-9.5 0-14z'/%3E%3Cpath d='M7.5 6.5l-5-1.2M6.8 10.2H2M6.8 13.8H2M7.5 17.5l-5 1.2' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.tbtn.menu2 { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 6h16M4 12h16M4 18h16' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.tbtn.cam { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 12c3-5 6.3-7 10-7s7 2 10 7c-3 5-6.3 7-10 7s-7-2-10-7z' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='12' cy='12' r='3.2'/%3E%3C/svg%3E"); }
+.tbtn.ping2 { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.5c-4 0-7 3-7 6.8 0 5 7 14.2 7 14.2s7-9.2 7-14.2c0-3.8-3-6.8-7-6.8zm0 4.3a2.7 2.7 0 1 1 0 5.4 2.7 2.7 0 0 1 0-5.4z'/%3E%3C/svg%3E"); }
+.tbtn.say2 { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 4h18v12H11l-5 5v-5H3z'/%3E%3C/svg%3E"); }
+.touch .hud .shell.ap { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1c2.5 3 4 6 4 9.5V18H8v-7.5C8 7 9.5 4 12 1zM7.5 19.5h9V23h-9z'/%3E%3C/svg%3E"); }
+.touch .hud .shell.he { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 9c0-4 1.5-6 4-6s4 2 4 6v9H8zM7.5 19.5h9V23h-9z'/%3E%3Cpath d='M4.5 4l-2-2M3.5 8.5H1M19.5 4l2-2M20.5 8.5H23' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.touch .hud .shell.smoke { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M7 19a5 5 0 0 1-.8-9.9A6 6 0 0 1 17.6 8 5.5 5.5 0 0 1 17.5 19z'/%3E%3C/svg%3E"); }
+.touch .hud .shell.mends { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M21.5 6.5l-4 4-3.5-.5-.5-3.5 4-4a6.2 6.2 0 0 0-8 8L2 18a2.8 2.8 0 0 0 4 4l7.5-7.5a6.2 6.2 0 0 0 8-8z'/%3E%3C/svg%3E"); }
+.touch .hud .shell.air { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1l1.5 6.5L22 11v2.5l-8.5-1L13 18l3.5 2v2L12 21l-4.5 1v-2L11 18l-.5-5.5-8.5 1V11l8.5-3.5z'/%3E%3C/svg%3E"); }
 .stick { position: absolute; left: calc(var(--l) + 74px); bottom: calc(var(--b) + 72px); width: 0; height: 0; opacity: .6; }
 .stick::before { content: ''; position: absolute; width: 132px; height: 132px; left: -66px; top: -66px; box-sizing: border-box; border-radius: 50%; background: rgba(9, 12, 15, .4); border: 2px solid rgba(233, 227, 214, .5); }
 .stick i { position: absolute; width: 58px; height: 58px; left: -29px; top: -29px; border-radius: 50%; background: rgba(233, 227, 214, .55); box-shadow: 0 2px 8px rgba(0, 0, 0, .5); }
@@ -293,11 +307,12 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .stick.aim { display: none; }
 /* The aiming stick takes the corner, and the gun buttons move above it. */
 .sticks .stick.aim { display: block; left: auto; right: calc(var(--r) + 74px); }
-.sticks .tbtn.fire { width: calc(var(--k) * 1.3); height: calc(var(--k) * 1.3); font-size: 16px; bottom: calc(var(--b) + 152px); }
-.sticks .tbtn.gun2 { right: calc(var(--r) + var(--k) * 1.45); bottom: calc(var(--b) + 152px); }
-.sticks .tbtn.scope { right: calc(var(--r) + 152px); bottom: calc(var(--b) + 84px); }
-.sticks .tbtn.mag2 { right: calc(var(--r) + var(--k) * 1.45 + var(--k) * 1.15); bottom: calc(var(--b) + 152px); }
-.hud.dead .stick, .hud.dead .tbtn.fire, .hud.dead .tbtn.gun2, .hud.dead .tbtn.scope, .hud.mapped .tbtn, .hud.mapped .stick { visibility: hidden; }
+.stick.aim i { background: radial-gradient(circle at 40% 32%, #ff7a5c, #d0230f 58%, #84130a); box-shadow: inset 0 0 0 2px rgba(255, 190, 170, .5), 0 2px 8px rgba(0, 0, 0, .6); }
+.sticks .tbtn.gun2 { bottom: calc(var(--b) + 152px); }
+.sticks .tbtn.lamp2 { right: calc(var(--r) + var(--k) * 1.32); bottom: calc(var(--b) + 160px); }
+.sticks .tbtn.scope { right: calc(var(--r) + 152px); bottom: calc(var(--b) + 78px); }
+.sticks .tbtn.mag2 { right: calc(var(--r) + 160px + var(--k)); bottom: calc(var(--b) + 78px); }
+.hud.dead .stick, .hud.dead .tbtn.gun2, .hud.dead .tbtn.scope, .hud.dead .tbtn.lamp2, .hud.mapped .tbtn, .hud.mapped .stick { visibility: hidden; }
 
 .touch .hud .right { left: var(--l); right: auto; top: max(8px, env(safe-area-inset-top)); bottom: auto; }
 .touch .hud .map { width: 27vh; height: 27vh; max-width: 150px; max-height: 150px; pointer-events: auto; }
@@ -311,15 +326,15 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .touch .hud .gauge, .touch .hud .gear, .touch .hud .shift { display: none; }
 .touch .hud .parts { font-size: 13px; min-height: 0; order: 10; }
 .touch .hud .mid { left: 50%; bottom: var(--b); transform: translateX(-50%); gap: 6px; }
-.touch .hud .shell, .touch .hud .shell.small { padding: 0 4px; min-width: 54px; height: 50px; font-size: 14px; line-height: 1.15; gap: 0; color: var(--ink); }
+.touch .hud .shell, .touch .hud .shell.small { padding: 0 5px; min-width: clamp(56px, 7.6vw, 72px); height: clamp(52px, 14.5vh, 64px); font-size: 12px; border-radius: 10px; color: var(--ink); --s: 23px; }
 .touch .hud .shell.on { border-color: var(--warm); color: var(--warm); }
 .touch .hud .mid .shell:last-child { display: none; }
 .touch .hud .compass { width: min(300px, 30vw); height: auto; }
 .touch .hud .line { pointer-events: auto; padding: 0 20px 4px; }
-.touch .hud .feed { top: 62px; right: var(--r); font-size: 13px; }
+.touch .hud .feed { top: calc(var(--h) + 16px); right: var(--r); font-size: 13px; }
 .touch .hud .fps { right: auto; left: var(--l); top: calc(min(27vh, 150px) + 12px); }
 .touch .hud .says { left: var(--l); bottom: auto; top: calc(min(27vh, 150px) + 32px); }
-.touch .hud .lines { left: auto; right: calc(var(--r) + 60px); top: 60px; padding: 4px 12px; gap: 0; pointer-events: auto; touch-action: none; }
+.touch .hud .lines { left: auto; right: calc(var(--r) + var(--w)); top: calc(var(--h) + 14px); padding: 4px 12px; gap: 0; pointer-events: auto; touch-action: none; }
 .touch .hud .lines div { padding: 9px 4px; }
 .touch .hud .hint { left: 50%; right: auto; bottom: auto; top: 88px; transform: translateX(-50%); width: max-content; max-width: 40vw; white-space: normal; font-size: 15px; text-align: center; }
 .touch .hud .poor { top: auto; bottom: calc(var(--b) + 160px); }
