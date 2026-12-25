@@ -47,7 +47,7 @@ export const Mode = { Solo: 0, Coop: 1, Versus: 2 } as const;
 export type Mode = (typeof Mode)[keyof typeof Mode];
 
 /** Maps that can be played. Their plans are listed in maps.ts. */
-export const MapId = { Village: 0, Desert: 1, Rothenburg: 2, Tampa: 3, Made: 4 } as const;
+export const MapId = { Village: 0, Desert: 1, Rothenburg: 2, Tampa: 3, Made: 4, Maze: 5 } as const;
 export type MapId = (typeof MapId)[keyof typeof MapId];
 /** Modern cities, with sirens, car alarms and neon light. */
 export const modern = (map: MapId): boolean => map === MapId.Tampa || map === MapId.Made;
@@ -77,7 +77,7 @@ export const ONLINE = { harm: 1, crowd: 0, wait: 0, gap: 1.7, pack: 5, guards: 2
 export const Team = { A: 0, B: 1, Machines: 2 } as const;
 export type Team = (typeof Team)[keyof typeof Team];
 
-export const TankClass = { Player: 0, Drifter: 1, Hound: 2, Sleeper: 3, Stalker: 4, Command: 5, Leopard: 6, T72: 7, Challenger: 8, Sherman: 9 } as const;
+export const TankClass = { Player: 0, Drifter: 1, Hound: 2, Sleeper: 3, Stalker: 4, Command: 5, Leopard: 6, T72: 7, Panzer: 8, Sherman: 9 } as const;
 export type TankClass = (typeof TankClass)[keyof typeof TankClass];
 
 export const Shell = { Ap: 0, He: 1 } as const;
@@ -202,10 +202,10 @@ export const SPECS: readonly TankSpec[] = [
     armour: { front: 160, side: 70, rear: 36, turretFront: 185, turretSide: 90, turretRear: 40 },
   },
   {
-    name: 'Challenger 2', hp: 1150, mass: 64, ap: 31, he: 16, hx: 1.9, hz: 4.1, hullH: 1.45, thx: 1.55, thz: 2.05, turretTop: 2.49, turretZ: -0.1,
-    gunY: 1.92, gunLen: 6.6, maxFwd: 11.2, maxRev: 5, accel: 3.3, turn: 0.66, turretRate: 0.7, gunRate: 0.5,
-    gunMin: -0.17, gunMax: 0.35, reload: 5.8, spread: 0.0032, settle: 1.6, damageMul: 1.02, penMul: 1.05,
-    armour: { front: 165, side: 85, rear: 40, turretFront: 215, turretSide: 105, turretRear: 48 },
+    name: 'Panzer IV H', hp: 850, mass: 25, ap: 52, he: 35, hx: 1.5, hz: 2.96, hullH: 1.68, thx: 1.1, thz: 1.45, turretTop: 2.68, turretZ: 0.1,
+    gunY: 2.04, gunLen: 3.95, maxFwd: 10.5, maxRev: 2.4, accel: 3.1, turn: 0.86, turretRate: 0.34, gunRate: 0.45,
+    gunMin: -0.14, gunMax: 0.35, reload: 3.6, spread: 0.0039, settle: 1.6, damageMul: 0.76, penMul: 0.7,
+    armour: { front: 84, side: 38, rear: 26, turretFront: 74, turretSide: 44, turretRear: 36 },
   },
   {
     name: 'M4A3E8 Sherman', hp: 850, mass: 33.7, ap: 45, he: 26, hx: 1.5, hz: 3.1, hullH: 1.9, thx: 1.15, thz: 1.5, turretTop: 2.9, turretZ: 0.2,
@@ -216,7 +216,7 @@ export const SPECS: readonly TankSpec[] = [
 ];
 
 /** What players can drive, in the order of the menu. */
-export const DRIVABLE: readonly TankClass[] = [TankClass.Player, TankClass.Leopard, TankClass.T72, TankClass.Challenger, TankClass.Sherman];
+export const DRIVABLE: readonly TankClass[] = [TankClass.Player, TankClass.Leopard, TankClass.T72, TankClass.Sherman, TankClass.Panzer];
 
 /** A tank that players can drive. Anything unknown becomes the first one. */
 export const tankOf = (v: unknown): TankClass => DRIVABLE.find((c) => c === v) ?? TankClass.Player;

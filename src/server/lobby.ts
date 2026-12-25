@@ -1,5 +1,6 @@
 // Lobbies, players and running matches. Everything lives in memory.
 
+import { Goal } from '../shared/goals.ts';
 import { randomBytes, randomInt } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import { DT, type MapId, MAX_COOP, MAX_PLAYERS, Mode, RECONNECT_SECONDS, TankClass, tankOf, Team, teamSize } from '../shared/config.ts';
@@ -37,6 +38,8 @@ interface Client {
 interface Room {
   code: string;
   mode: Mode;
+  /** Versus is about command tanks or about flags. */
+  goal: Goal;
   private: boolean;
   host: Client;
   members: Client[];
@@ -55,6 +58,7 @@ export interface HubOptions {
   log?: (text: string) => void;
 }
 
+const goalOf = (mode: Mode, goal: unknown): Goal => (mode === Mode.Versus && goal === Goal.Flag ? Goal.Flag : Goal.Command);
 const capacity = (mode: Mode): number => (mode === Mode.Versus ? MAX_PLAYERS : MAX_COOP);
 
 export class Hub {
@@ -272,7 +276,7 @@ export class Hub {
         if (room) return;
         if (!c.creates.take() || this.rooms.size >= MAX_ROOMS) return this.tell(c, { t: 'error', text: 'Too many lobbies right now. Try again in a moment.' });
         const mode = msg.mode === Mode.Versus ? Mode.Versus : Mode.Coop;
-        const made: Room = { code: this.newCode(), mode, map: mapOf(msg.map), sky: skyOf(MAPS[mapOf(msg.map)]!, msg.sky), private: msg.private !== false, host: c, members: [], seed: this.newSeed(), session: null };
+        const made: Room = { code: this.newCode(), mode, goal: goalOf(mode, msg.goal), map: mapOf(msg.map), sky: skyOf(MAPS[mapOf(msg.map)]!, msg.sky), private: msg.private !== false, host: c, members: [], seed: this.newSeed(), session: null };
         this.rooms.set(made.code, made);
         c.tank = tankOf(msg.tank);
         return this.enter(c, made);
@@ -307,6 +311,7 @@ export class Hub {
         const mode = msg.mode === Mode.Versus ? Mode.Versus : Mode.Coop;
         if (room.members.length > capacity(mode)) return this.tell(c, { t: 'error', text: 'There are too many players for co-op.' });
         room.mode = mode;
+        room.goal = goalOf(mode, msg.goal);
         room.members.forEach((m, i) => {
           m.team = mode === Mode.Versus && i % 2 ? Team.B : Team.A;
           m.ready = false;
@@ -370,7 +375,7 @@ export class Hub {
   }
 
   private begin(room: Room): void {
-    const session = new Session({ seed: room.seed, map: room.map, sky: room.sky, mode: room.mode, seconds: this.opt.matchSeconds });
+    const session = new Session({ seed: room.seed, map: room.map, sky: room.sky, mode: room.mode, goal: room.goal, seconds: this.opt.matchSeconds });
     room.session = session;
     // Everybody needs a seat before the first update, so that all of them see the same teams.
     for (const c of room.members) c.seat = session.match.addSeat(c.id, c.name, c.team, true, c.tank);
@@ -414,14 +419,14 @@ export class Hub {
   private announce(room: Room): void {
     const members = room.members.map((m) => ({ id: m.id, name: m.name, team: m.team, ready: m.ready, tank: m.tank, connected: m.sock !== null }));
     for (const c of room.members) {
-      this.tell(c, { t: 'lobby', code: room.code, private: room.private, seed: room.seed, map: room.map, sky: room.sky, mode: room.mode, host: room.host.id, you: c.id, playing: room.session !== null, members });
+      this.tell(c, { t: 'lobby', code: room.code, private: room.private, seed: room.seed, map: room.map, sky: room.sky, mode: room.mode, goal: room.goal, host: room.host.id, you: c.id, playing: room.session !== null, members });
     }
     this.listAll();
   }
 
   private list(): ServerMessage {
     const open = [...this.rooms.values()].filter((r) => !r.private);
-    return { t: 'lobbies', list: open.map((r) => ({ code: r.code, mode: r.mode, map: r.map, players: r.members.length, max: capacity(r.mode), playing: r.session !== null })) };
+    return { t: 'lobbies', list: open.map((r) => ({ code: r.code, mode: r.mode, goal: r.goal, map: r.map, players: r.members.length, max: capacity(r.mode), playing: r.session !== null })) };
   }
 
   private sendList(c: Client): void {

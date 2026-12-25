@@ -2,6 +2,7 @@
 // light cones, grass, and the look of props. Each map adds its own buildings and things.
 
 import * as THREE from 'three/webgpu';
+import type { Plan } from '../../shared/layout.ts';
 import {
   abs, attribute, cameraProjectionMatrix, cameraViewMatrix, float, floor, Fn, int, ivec2, length, max, mix, normalLocal, normalWorld, positionLocal, positionView, positionWorld, pow, saturate, sin, smoothstep, step, texture, textureLoad, varying, vec2, vec3, vec4,
 } from 'three/tsl';
@@ -326,6 +327,10 @@ export abstract class Scenery {
     this.ground.dispose();
     this.state.tex.dispose();
     this.panes.tex.dispose();
+  }
+
+  get plan(): Plan {
+    return this.world.plan;
   }
 
   get map(): MapId {

@@ -4,6 +4,7 @@
 import { callAir } from './airstrike.ts';
 import { Btn, SNAPSHOT_EVERY, SPECS, TankClass, Team, TICK_RATE } from './config.ts';
 import { type GameEvent, SAY_LINES } from './events.ts';
+import { Goal } from './goals.ts';
 import { type InputFrame, Match, type MatchOptions, type Seat, type Tank } from './match.ts';
 import { clamp } from './math.ts';
 import { type Contact, encodeState, Flag, type MatchStart, type Packed, packTank, type ServerMessage, type TankView } from './protocol.ts';
@@ -45,6 +46,8 @@ export class Session {
 
   constructor(opt: MatchOptions) {
     this.match = new Match(opt);
+    // Without command tanks there is nothing at their places.
+    if (this.match.goal !== Goal.Command) this.sitesDown.push(...this.match.world.commandSites.keys());
   }
 
   /** Connects a player to a seat and sends them the current state of the city. */
@@ -96,6 +99,7 @@ export class Session {
     return {
       t: 'start', seed: m.seed, map: m.world.map, sky: m.world.sky, mode: m.mode, tick: m.tick, limit: Number.isFinite(m.limit) ? m.limit : 0, you: seat.id, team: seat.team, broken, buildings,
       wrecks: m.wrecks, smokes: m.smokes, supplies: m.supplies.map((s) => s.ready), seats: m.seatInfo(), score: m.score, destroyed: m.destroyed, sites: this.sitesDown, trams: m.motormen?.runs ?? [],
+      goal: m.goal, stage: m.goals.stage,
     };
   }
 

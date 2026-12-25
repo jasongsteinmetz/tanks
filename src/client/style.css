@@ -49,7 +49,7 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .lobby { display: grid; grid-template-columns: 5em 7em 9em 1fr auto; gap: 12px; }
 .lobby i { font-style: normal; color: var(--warm); }
 .lobby span { color: var(--dim); }
-.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.modes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
 .modes button { display: grid; gap: 4px; }
 .modes button.on { border-color: var(--warm); background: rgba(255, 178, 62, .16); opacity: 1; }
 .modes small { color: var(--dim); line-height: 1.35; }
@@ -66,6 +66,7 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .pulse { height: 3px; background: linear-gradient(90deg, transparent, var(--warm), transparent); background-size: 40% 100%; background-repeat: no-repeat; animation: slide 1.6s linear infinite; }
 @keyframes slide { from { background-position: -60% 0; } to { background-position: 160% 0; } }
 .end h1 { margin: 0; font-size: clamp(44px, 9vmin, 92px); line-height: .9; }
+.end > .row:last-child { position: sticky; bottom: -28px; margin: 0 -32px -28px; padding: 12px 32px; background: #0d1116; }
 .end h1.won { color: var(--good); }
 .end h1.lost { color: var(--hot); }
 .table table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-variant-numeric: tabular-nums; }
@@ -86,6 +87,11 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .choice button { padding: 7px 12px; }
 .levels button, .maps button, .times button, .weathers button { flex: 1; font-size: 15px; text-align: center; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 .pick { display: grid; gap: 6px; }
+.mazes { align-items: stretch; }
+.mazes button { font-size: 15px; }
+.mazes button[aria-label] { font-size: 24px; line-height: 1; min-width: 46px; }
+.mazes span { flex: 1; display: grid; place-content: center; text-align: center; line-height: 1.2; }
+.mazes small { color: var(--dim); font-size: 13px; }
 .tanks { display: grid; gap: 8px; }
 .tanks .choice button { flex: 1; font-size: 15px; text-align: center; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 .tanks .facts { display: grid; grid-template-columns: 1fr 210px; gap: 6px 24px; align-items: start; }
@@ -177,6 +183,10 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .hud .banner div { font-size: 38px; font-weight: 700; color: var(--warm); }
 .hud .banner div.bad { color: var(--hot); }
 .hud .banner small { font-size: 17px; }
+.hud .count { position: absolute; z-index: 2; left: max(4vw, env(safe-area-inset-left)); top: 50%; transform: translateY(-50%); font-size: min(24vh, 13vw); font-weight: 800; color: var(--warm); text-shadow: 0 2px 14px #000; }
+.hud.preview .bigmap { background: rgba(4, 6, 8, .86); }
+.hud.preview .bigmap .zoom { display: none !important; }
+.hud .count:empty { display: none; }
 .hud .banner.show { animation: banner 5.5s both; }
 @keyframes banner { 0% { opacity: 0; transform: translateY(-14px); } 6%, 84% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 .hud .hurts { position: absolute; left: 50%; top: 50%; }
@@ -400,6 +410,7 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
   .touch .title .row { align-self: end; margin: 0; gap: 0; }
   .touch .menu.start:not(.sub) { padding-left: max(24px, env(safe-area-inset-left)); }
   .touch .panel { padding: 14px 18px; gap: 10px; }
+  .touch .end > .row:last-child { bottom: -14px; margin: 0 -18px -14px; padding: 8px 18px; }
   .touch .panel h2 { font-size: 22px; }
   .touch .end h1 { font-size: 36px; }
   .touch .lobbies { max-height: 32vh; }

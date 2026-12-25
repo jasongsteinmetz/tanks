@@ -34,8 +34,8 @@ const landOf = (w: World): Land => {
 
 export class Place extends City {
   // Set while the city class builds the scene, so they must not be reset afterwards.
-  private declare art: TemplateArt;
-  private declare walls: Panes;
+  protected declare art: TemplateArt;
+  protected declare walls: Panes;
 
   constructor(world: World, s: Surfaces, lights: Lights) {
     super(world, s, lights);

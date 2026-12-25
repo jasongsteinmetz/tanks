@@ -2,9 +2,15 @@
 // marked places. The map in the corner and the large one share it, so both know the same.
 
 import { AIR_LONG, AIR_WIDE } from '../shared/airstrike.ts';
+import { HILL } from '../shared/goals.ts';
 import type { Game } from './game.ts';
 import { env } from './gfx/env.ts';
 import { TEAM_CSS } from './hud.ts';
+
+/** Color of the way out of a maze, unlike that of anything else on the map. */
+export const EXIT_CSS = '#c9a2ff';
+/** Color of the hill to hold. */
+export const HILL_CSS = '#ffe14a';
 
 /** Metres from the player to the edge of the map in the corner. Enemies further away are on neither map. */
 export const MINIMAP = 125;
@@ -29,7 +35,7 @@ export function drawMarks(c: CanvasRenderingContext2D, g: Game, { k, upright, ri
     c.restore();
   };
   net.world.supplies.forEach((s, i) => {
-    if (!net.supplies[i]) return;
+    if (!net.supplies[i] || !g.hud.known(s.x, s.z)) return;
     at(s.x, s.z, () => {
       c.fillStyle = s.type ? '#30e090' : '#ffa030';
       c.fillRect(-7, -7, 14, 14);
@@ -54,6 +60,73 @@ export function drawMarks(c: CanvasRenderingContext2D, g: Game, { k, upright, ri
       c.fillRect(-3, -3, 6, 6);
     });
   });
+  const { hill, last, flags } = net.stage;
+  flags?.forEach((f, i) => {
+    const [hx, hz] = rim(f.home.x, f.home.z);
+    // An empty ring where the flag is missing.
+    if (f.by >= 0 || f.lost) at(hx, hz, () => {
+      c.beginPath();
+      c.arc(0, 0, 7, 0, 7);
+      c.lineWidth = 3;
+      c.strokeStyle = TEAM_CSS[i]!;
+      c.stroke();
+    });
+    at(...rim(f.x, f.z), () => {
+      c.beginPath();
+      c.rect(-6, -13, 3, 24);
+      c.rect(-3, -13, 15, 11);
+      c.lineWidth = 3.5;
+      c.strokeStyle = '#0a0d10';
+      c.stroke();
+      c.fillStyle = TEAM_CSS[i]!;
+      c.fill();
+    });
+  });
+  for (const p of last) {
+    const [x, z] = rim(p.x, p.z);
+    if (x !== p.x || z !== p.z || Math.hypot(x - g.drawn.x, z - g.drawn.z) > MINIMAP) at(x, z, () => {
+      c.fillStyle = '#0a0d10';
+      c.fillRect(-8, -8, 16, 16);
+      c.fillStyle = TEAM_CSS[2]!;
+      c.fillRect(-6, -6, 12, 12);
+    });
+  }
+  if (hill) {
+    at(hill.x, hill.z, () => {
+      c.beginPath();
+      c.arc(0, 0, Math.max(7, HILL * k), 0, 7);
+      c.fillStyle = 'rgba(255,225,74,.28)';
+      c.fill();
+      c.lineWidth = 2.5;
+      c.strokeStyle = HILL_CSS;
+      c.stroke();
+    });
+    const [x, z] = rim(hill.x, hill.z);
+    if (x !== hill.x || z !== hill.z) at(x, z, () => {
+      c.fillStyle = '#0a0d10';
+      c.fillRect(-9, -9, 18, 18);
+      c.fillStyle = HILL_CSS;
+      c.fillRect(-7, -7, 14, 14);
+    });
+  }
+  const { exit } = net.world;
+  const inner = (x: number, z: number): [number, number] => {
+    const m = net.world.half - 26 / k;
+    return [Math.max(-m, Math.min(m, x)), Math.max(-m, Math.min(m, z))];
+  };
+  const sign = (x: number, z: number, text: string, color: string): void => at(...inner(x, z), () => {
+    c.font = '800 13px sans-serif';
+    c.textAlign = 'center';
+    const wide = c.measureText(text).width / 2 + 7;
+    c.fillStyle = '#0a0d10';
+    c.fillRect(-wide - 2, -13, wide * 2 + 4, 26);
+    c.fillStyle = color;
+    c.fillRect(-wide, -11, wide * 2, 22);
+    c.fillStyle = '#0a0d10';
+    c.fillText(text, 0, 5);
+  });
+  if (exit && g.hud.known(exit.x, exit.z)) sign(exit.x, exit.z, 'EXIT', EXIT_CSS);
+  if (exit && g.preview > 0) sign(net.world.spawns[0][0]!.x, net.world.spawns[0][0]!.z, 'YOU', '#f4efe2');
   for (const o of net.contacts) {
     if (Math.hypot(o.x - g.drawn.x, o.z - g.drawn.z) > MINIMAP) continue;
     at(o.x, o.z, () => {
@@ -133,5 +206,5 @@ export function drawMarks(c: CanvasRenderingContext2D, g: Game, { k, upright, ri
     const [x, z] = rim(r.now.x, r.now.z);
     tank(x, z, r.now.yaw, r.now.turret, TEAM_CSS[net.team], false);
   }
-  if (net.own) tank(g.drawn.x, g.drawn.z, g.drawn.yaw, g.drawn.turret, '#f4efe2', true);
+  if (net.own && g.preview <= 0) tank(g.drawn.x, g.drawn.z, g.drawn.yaw, g.drawn.turret, '#f4efe2', true);
 }

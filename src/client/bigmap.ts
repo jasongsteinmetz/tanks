@@ -7,7 +7,8 @@ import type { PlaceName } from '../shared/layout.ts';
 import type { Chart } from './chart.ts';
 import type { Game } from './game.ts';
 import { TEAM_CSS } from './hud.ts';
-import { drawMarks } from './marks.ts';
+import { Goal } from '../shared/goals.ts';
+import { drawMarks, EXIT_CSS, HILL_CSS } from './marks.ts';
 
 /** Names for buildings on maps that bring no names of their own. */
 const KNOWN: Partial<Record<Style, string>> = {
@@ -100,7 +101,12 @@ export class BigMap {
     };
     row('tank', '#f4efe2', 'You');
     if (g.net.seats.filter((s) => s.team === g.net.team).length > 1) row('tank', TEAM_CSS[g.net.team], 'Your team');
-    row('site', TEAM_CSS[2], 'Command tank');
+    if (g.net.stage.flags) {
+      row('box', TEAM_CSS[g.net.team], 'Your flag');
+      row('box', TEAM_CSS[g.net.team === 0 ? 1 : 0], 'Their flag');
+    } else if (g.net.world.exit) row('box', EXIT_CSS, 'Exit');
+    else if (g.net.stage.hill) row('box', HILL_CSS, 'Hill');
+    else if (g.net.start.goal === Goal.Command) row('site', TEAM_CSS[2], 'Command tank');
     row('dot', TEAM_CSS[g.net.team === 0 && g.net.mode === 1 ? 1 : 2], 'Spotted enemy nearby');
     row('box', '#ffa030', 'Ammunition');
     row('box', '#30e090', 'Repairs');
@@ -220,7 +226,7 @@ export class BigMap {
   show(on: boolean): void {
     this.open = on;
     this.root.hidden = !on;
-    this.close.textContent = this.g.input.touch ? 'Pinch to zoom, tap to close' : 'Wheel zooms, M closes';
+    this.close.textContent = this.g.preview > 0 ? '' : this.g.input.touch ? 'Pinch to zoom, tap to close' : 'Wheel zooms, M closes';
     this.fingers.clear();
     this.tap = false;
     // It opens with the own tank in view, as large as it was last time.
@@ -255,8 +261,9 @@ export class BigMap {
     const c = canvas.getContext('2d')!;
     c.setTransform(1, 0, 0, 1, 0, 0);
     // Houses that have fallen since the last picture.
-    const key = `${n} ${view.zoom} ${view.x} ${view.z}`;
-    if (chart.update() || this.key !== key) this.print(n, edge, k);
+    chart.update();
+    const key = `${n} ${view.zoom} ${view.x} ${view.z} ${chart.edition}`;
+    if (this.key !== key) this.print(n, edge, k);
     this.key = key;
     c.drawImage(this.under, 0, 0);
     c.save();
@@ -269,7 +276,7 @@ export class BigMap {
     const sight = c.createRadialGradient(drawn.x, drawn.z, 6, drawn.x, drawn.z, 95);
     sight.addColorStop(0, 'rgba(255,250,225,.62)');
     sight.addColorStop(1, 'rgba(255,250,225,0)');
-    c.fillStyle = sight;
+    c.fillStyle = g.preview > 0 ? 'transparent' : sight;
     c.beginPath();
     c.moveTo(drawn.x, drawn.z);
     c.arc(drawn.x, drawn.z, 95, Math.PI / 2 - rig.heading - 0.55, Math.PI / 2 - rig.heading + 0.55);
@@ -281,7 +288,7 @@ export class BigMap {
     const m = half / view.zoom - (9 * px) / k;
     const inside = (v: number, middle: number): number => Math.max(middle - m, Math.min(middle + m, v));
     drawMarks(c, g, { k: k / px, upright: () => c.scale(px / k, px / k), rim: (x, z) => [inside(x, view.x), inside(z, view.z)] });
-    if (g.net.own) {
+    if (g.net.own && g.preview <= 0) {
       // The eye finds the own tank first.
       c.strokeStyle = '#fff';
       c.lineWidth = (2.5 * px) / k;

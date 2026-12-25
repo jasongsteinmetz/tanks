@@ -32,6 +32,9 @@ type Over = Extract<GameEvent, { k: 'over' }>;
 const FLAMMABLE = new Set<number>([Kind.Car, Kind.Van, Kind.Humvee, Kind.Bus, Kind.Tram, Kind.Cart, Kind.Hay]);
 const BIG = new Set<number>([Kind.Brick, Kind.Bus, Kind.Tram, Kind.Tanker, Kind.Column, Kind.Metal, Kind.Barrier, Kind.Plank]);
 
+/** Seconds to look at the whole map of a maze. */
+const PREVIEW = 5;
+
 /** Steps of 0.09 s in which the path of the next shell is followed, enough for 450 metres. */
 const STEPS = 24;
 
@@ -45,6 +48,9 @@ export class Game {
   readonly director: Director;
   over: Over | null = null;
   paused = false;
+  /** Seconds for which a maze is still shown as a whole before the match begins. */
+  preview = 0;
+  onReady: () => void = () => {};
   /** True while a menu covers the match. The tank then ignores the controls. */
   menu = false;
   /** Where a shell fired now would land. */
@@ -122,6 +128,8 @@ export class Game {
     this.rig.view = (VIEW_NAMES[settings.view] ? settings.view : 0) as CameraView;
     this.rig.face(spawn.yaw);
     env.dark.value = start.destroyed / COMMAND_TANKS;
+    if (world.exit) this.preview = PREVIEW;
+    view.mark(world, start.stage);
   }
 
   /** The model of another tank, if it is on screen. */
@@ -335,6 +343,14 @@ export class Game {
         return;
       case 'wake':
         sound.play('wake', e.x, world.terrain(e.x, e.z) + 2, e.z, 1.3);
+        return;
+      case 'flag': {
+        hud.flag(e);
+        if (e.does !== 'lost') sound.ui((e.team === net.team) === (e.does === 'back') ? 'won' : 'lost');
+        return;
+      }
+      case 'stage':
+        if (hud.stage(e.stage)) sound.ui('won');
         return;
       case 'command':
         hud.command(e);
@@ -572,6 +588,12 @@ export class Game {
     const { camera } = view.stage;
     this.frameMs = lerp(this.frameMs, dt * 1000, 0.08);
     if (this.paused) {
+      if (this.preview > 0 && !this.menu) {
+        // A slow first picture must not eat up the time.
+        this.preview -= Math.min(dt, 0.1);
+        this.hud.preview(this.preview);
+        if (this.preview <= 0) this.onReady();
+      }
       input.dx = input.dy = 0;
       view.update(0);
       view.render();
@@ -632,6 +654,7 @@ export class Game {
     const me = net.drawOwn(this.owed / DT, this.drawn);
     this.followOwn(me, dt);
     this.syncActors(dt);
+    this.moveFlags();
     for (const [id, w] of this.wrecks) {
       if (!w.update(dt)) this.wrecks.delete(id);
       else if (w.speed > 0.4) this.scrape(w, dt);
@@ -761,6 +784,12 @@ export class Game {
       this.mgOwed.delete(id);
       sound.drop(id);
     }
+  }
+
+  /** The flags ride on the tanks as they are drawn. */
+  private moveFlags(): void {
+    const { flags } = this.net.stage;
+    if (flags) this.view.flags?.update(this.net.world, flags, (id) => (id === this.ownId && this.own ? this.own : this.actors.get(id))?.model.root);
   }
 
   private aim(): void {

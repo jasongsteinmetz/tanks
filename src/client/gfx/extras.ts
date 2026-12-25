@@ -122,6 +122,17 @@ export function markerMaterial(color: number): THREE.MeshBasicNodeMaterial {
   return mat;
 }
 
+/** A curtain of color around a place to reach, which stands out in bright sunlight too. */
+export function beacon(color: number, radius: number, height: number): THREE.Mesh {
+  const c = new THREE.Color(color);
+  const mat = overlay(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  const up = varying(positionLocal.y).div(height);
+  const rings = smoothstep(0.8, 1, fract(up.mul(3).sub(env.time.mul(0.3))));
+  mat.colorNode = vec3(c.r, c.g, c.b);
+  mat.opacityNode = pow(saturate(float(1).sub(up)), 1.4).mul(rings.mul(0.3).add(0.55));
+  return new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 64, 1, true).translate(0, height / 2, 0), mat);
+}
+
 export function markerShape(): THREE.BufferGeometry {
   const g = new THREE.CylinderGeometry(1.7, 1.7, 7, 28, 1, true);
   g.translate(0, 3.5, 0);

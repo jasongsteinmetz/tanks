@@ -20,8 +20,12 @@ tested in Chrome only.
 | | |
 | --- | --- |
 | **Single player** | Starts at once, can be paused, and runs without the match server. Destroy all five command tanks with a single life, on easy, normal or hard. |
+| **Maze** | Single player in one of 100 mazes from 800 to 1,400 m, in order of difficulty. Finishing one opens the next, and finished ones can be played again. The whole map shows for five seconds, then find the exit. After that the maps show only what you have explored. Best times are kept in the browser. |
+| **Survival** | Single player against growing waves of machines, every fifth with a command tank. The most waves held out on each map are kept in the browser. |
+| **Hill** | Single player: be the first to hold the marked hill for 90 seconds. A lost tank comes back. |
 | **Co-op** | 2 to 4 players destroy all five command tanks within 15 minutes. |
 | **Versus** | Two teams of up to four. The team that did the most damage gets the command tank. First to three wins. Computer drivers fill empty places and hand over when someone joins. |
+| **Capture the flag** | A versus lobby about flags: bring the flag of the other team to your own, which has to be at home. First to three wins, within 15 minutes. |
 
 Four maps, each different for every match and playable in all modes:
 

@@ -1,6 +1,8 @@
 // The scene on screen: map, sky, lights and tanks. Menus and matches both use it.
 
 import * as THREE from 'three/webgpu';
+import { HILL, type Stage as Goings } from '../shared/goals.ts';
+import { Flags } from './gfx/flags.ts';
 import { MapId, TankClass, Team } from '../shared/config.ts';
 import { type Sky as Air, sameSky } from '../shared/sky.ts';
 import type { World } from '../shared/world.ts';
@@ -16,7 +18,8 @@ import { Spectacle } from './gfx/spectacle.ts';
 import { type Quality, Stage, tierOf } from './gfx/stage.ts';
 import { settings } from './settings.ts';
 import { Effects } from './gfx/effects.ts';
-import { Beams, markerMaterial, markerShape, Supply, supplyShapes } from './gfx/extras.ts';
+import { Beams, beacon, markerMaterial, markerShape, Supply, supplyShapes } from './gfx/extras.ts';
+import { Labyrinth } from './gfx/labyrinth.ts';
 import { Rain } from './gfx/rain.ts';
 import { TankMaterials, TankModel } from './gfx/tankmodel.ts';
 import { makeSurfaces, type Surfaces } from './gfx/textures.ts';
@@ -24,7 +27,7 @@ import { Town } from './gfx/town.ts';
 import { Village } from './gfx/village.ts';
 
 /** What draws each map. */
-const SCENES = { [MapId.Village]: Village, [MapId.Desert]: Desert, [MapId.Rothenburg]: Town, [MapId.Tampa]: Place, [MapId.Made]: Place } as const;
+const SCENES = { [MapId.Village]: Village, [MapId.Desert]: Desert, [MapId.Rothenburg]: Town, [MapId.Tampa]: Place, [MapId.Made]: Place, [MapId.Maze]: Labyrinth } as const;
 
 export class View {
   readonly stage: Stage;
@@ -38,6 +41,8 @@ export class View {
   private readonly crates = supplyShapes();
   private readonly column = markerShape();
   private readonly columnMats = [markerMaterial(0xffa030), markerMaterial(0x30e090)];
+  private sign: THREE.Group | null = null;
+  flags: Flags | null = null;
   /** The map with everything on it. */
   city: Scenery | null = null;
   survivors: Survivors | null = null;
@@ -133,7 +138,7 @@ export class View {
 
   /** Shows a map. The same one again only needs to be made whole. */
   load(world: World): Scenery {
-    if (this.city?.seed === world.seed && this.city.map === world.map && this.air && sameSky(this.air, world.sky)) {
+    if (this.city?.seed === world.seed && this.city.plan === world.plan && this.air && sameSky(this.air, world.sky)) {
       this.city.renew(world);
       this.effects.load(world);
       return this.city;
@@ -148,7 +153,7 @@ export class View {
     this.stage.setSky(world);
     this.rain.show(world.sky);
     this.city = new SCENES[world.map](world, this.surfaces, this.lights);
-    this.sky.surround(world.map);
+    this.sky.surround(world.plan);
     this.stage.scene.add(this.city.group);
     this.survivors = new Survivors(world, this.mats.armour, this.beams, this.lights);
     this.city.group.add(this.survivors.group);
@@ -160,7 +165,31 @@ export class View {
       this.lights.add(spot.x, s.group.position.y + 1.8, spot.z, spot.type ? 0x30e090 : 0xffa030, 60, 14);
       return s;
     });
+    if (world.exit) {
+      const { x, z } = world.exit;
+      const out = beacon(0x9a5cff, 9, 9);
+      out.position.set(x, world.ground(x, z, 2), z);
+      this.city.group.add(out);
+      this.lights.add(x, out.position.y + 4, z, 0xb070ff, 420, 40);
+    }
     return this.city;
+  }
+
+  /** Puts up what a match is about: a column of light on the hill to hold, or two flags. */
+  mark(world: World, { hill: p, flags }: Goings): void {
+    this.sign?.removeFromParent();
+    this.sign = null;
+    this.flags = flags && new Flags(world, flags);
+    if (this.flags) this.city!.group.add((this.sign = this.flags.group));
+    if (!p) return;
+    const y = world.ground(p.x, p.z, 2);
+    this.sign = new THREE.Group();
+    // The ring reaches into the ground, which is not level everywhere.
+    const ring = beacon(0xffc81e, HILL, 7);
+    ring.position.y = -2.5;
+    this.sign.add(beacon(0xffc81e, 2.5, 34), ring);
+    this.sign.position.set(p.x, y, p.z);
+    this.city!.group.add(this.sign);
   }
 
   /** Takes a tank model out of the garage, or builds one. */

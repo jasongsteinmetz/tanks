@@ -4,7 +4,7 @@
 
 import { MapId } from './config.ts';
 import type { Plan } from './layout.ts';
-import { MAPS } from './maps.ts';
+import { planOf } from './maps.ts';
 import { clamp, noise2, smoothstep } from './math.ts';
 import { type Sky, skyOf } from './sky.ts';
 import { firstRuns, placeTram, TRAM, type TramLine } from './tram.ts';
@@ -42,6 +42,8 @@ export class World {
   readonly supplies: SupplySpot[] = [];
   readonly commandSites: Spot[] = [];
   readonly spawns: [Spot[], Spot[]] = [[], []];
+  /** The way out of a maze. Where there is one, the match is about reaching it. */
+  exit: Spot | null = null;
   /** 0 while a solid stands, 1 once it is broken. */
   state = new Uint8Array(0);
   /** 0 standing, 1 and 2 damaged, 3 collapsed. */
@@ -63,7 +65,7 @@ export class World {
   /** Without a wish the map has its usual sky. */
   constructor(seed: number, map: MapId | Plan = MapId.Village, sky?: unknown) {
     this.seed = seed >>> 0;
-    this.plan = typeof map === 'object' ? map : MAPS[map]!;
+    this.plan = typeof map === 'object' ? map : planOf(map);
     this.sky = skyOf(this.plan, sky);
     this.half = this.plan.half;
     this.across = Math.ceil((this.half * 2 + 40) / CELL);

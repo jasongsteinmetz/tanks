@@ -7,7 +7,6 @@ import {
 import { MapId } from '../../shared/config.ts';
 import { Rng } from '../../shared/math.ts';
 import type { Plan } from '../../shared/layout.ts';
-import { MAPS } from '../../shared/maps.ts';
 import { isPlace } from '../../shared/place.ts';
 import { HALF } from '../../shared/world.ts';
 import { env } from './env.ts';
@@ -36,7 +35,7 @@ const airLight = Fn(([dir]: [Vec3]) => {
 export class Sky {
   readonly group = new THREE.Group();
   private readonly dome: THREE.Mesh;
-  private readonly made = new Map<MapId, THREE.Mesh>();
+  private readonly made = new Map<Plan, THREE.Mesh>();
   private horizon: THREE.Mesh | null = null;
 
   constructor(scene: THREE.Scene, s: Surfaces) {
@@ -87,10 +86,16 @@ export class Sky {
   }
 
   /** Shows what lies beyond the edge of a map. */
-  surround(map: MapId): void {
+  surround(plan: Plan): void {
+    const map = plan.id;
     this.horizon?.removeFromParent();
-    this.horizon = this.made.get(map) ?? (map === MapId.Village || map === MapId.Rothenburg ? this.hills(Math.max(1, (MAPS[map]!.half * 1.42 + 40) / 470)) : map === MapId.Desert ? this.dunes() : this.beyond(MAPS[map]!));
-    this.made.set(map, this.horizon);
+    // There are a hundred mazes, too many to keep what lies around each.
+    for (const [old, mesh] of this.made) if (old.id === MapId.Maze && old !== plan) {
+      mesh.geometry.dispose();
+      this.made.delete(old);
+    }
+    this.horizon = this.made.get(plan) ?? (map === MapId.Village || map === MapId.Rothenburg ? this.hills(Math.max(1, (plan.half * 1.42 + 40) / 470)) : map === MapId.Desert ? this.dunes() : this.beyond(plan));
+    this.made.set(plan, this.horizon);
     this.group.add(this.horizon);
   }
 

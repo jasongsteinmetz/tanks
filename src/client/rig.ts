@@ -13,7 +13,7 @@ export type CameraView = (typeof CameraView)[keyof typeof CameraView];
 /** Where the driver's eyes are in the hull: ahead of the circle that the turret sweeps, a hand above the front plate. */
 const DRIVER: { [cls: number]: [x: number, y: number, z: number] } = {
   [TankClass.Player]: [0.62, 1.49, 3.17], [TankClass.Leopard]: [0.64, 1.5, 2.97], [TankClass.T72]: [0.61, 1.55, 2.16],
-  [TankClass.Challenger]: [0.65, 1.61, 2.87], [TankClass.Sherman]: [0.51, 1.92, 2.26],
+  [TankClass.Sherman]: [0.51, 1.92, 2.26], [TankClass.Panzer]: [0.5, 1.45, 1.95],
 };
 export const VIEW_NAMES = ['Chase view', 'Wide chase view', "Driver's view"] as const;
 /** How far behind the tank the camera follows, and how much it is raised. */

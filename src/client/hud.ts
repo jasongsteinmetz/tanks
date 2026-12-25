@@ -7,13 +7,14 @@ import { type GameEvent, SAY_LINES, type SeatInfo } from '../shared/events.ts';
 import { spreadOf } from '../shared/aim.ts';
 import { clamp, lerp, saturate, wrapAngle } from '../shared/math.ts';
 import { BigMap } from './bigmap.ts';
+import { CAPTURES, Goal, HOLD, newStage, type Stage } from '../shared/goals.ts';
 import { Chart } from './chart.ts';
 import type { Game } from './game.ts';
 import { env } from './gfx/env.ts';
 import { ZOOMS } from './rig.ts';
 import { settings } from './settings.ts';
 import { Hints } from './hints.ts';
-import { drawMarks, MINIMAP } from './marks.ts';
+import { drawMarks, HILL_CSS, MINIMAP } from './marks.ts';
 import { badLine } from './link.ts';
 
 export const TEAM_CSS = ['#4fb0ff', '#ff9a3c', '#ff4a30'] as const;
@@ -189,6 +190,7 @@ export class Hud {
     make('mg', 'bar', heat);
     this.root.append(mid);
     make('hint', 'hint');
+    make('count', 'count');
 
     this.map.width = this.map.height = 460;
     const right = el('div', 'right');
@@ -209,6 +211,24 @@ export class Hud {
     this.chart = new Chart(g.net.world);
     this.big = new BigMap(g, this.chart);
     this.root.append(this.big.root);
+  }
+
+  /** Whether the player may know what is at a place on the map. */
+  known(x: number, z: number): boolean {
+    return this.chart.known(x, z);
+  }
+
+  /** The whole map of a maze, for as long as the player may look at it. Then it is covered. */
+  preview(left: number): void {
+    const on = left > 0;
+    this.root.classList.toggle('preview', on);
+    this.cells.count!.set(on ? String(Math.ceil(left)) : '');
+    if (on) return this.showMap(true);
+    this.showMap(false);
+    this.chart.veil();
+    this.chart.explore(this.g.drawn.x, this.g.drawn.z);
+    this.hints.hold(5.5);
+    this.banner('FIND THE EXIT', this.g.input.touch ? 'The small map shows where you have been' : 'M  shows where you have been');
   }
 
   /** Puts a layer below everything else but the sight, which blackens the screen. */
@@ -312,6 +332,35 @@ export class Hud {
     this.bannerBox.classList.add('show');
   }
 
+  /** News about the flags. */
+  flag(e: Extract<GameEvent, { k: 'flag' }>): void {
+    const { net } = this.g;
+    const mine = e.team === net.team;
+    const who = e.seat === net.start.you ? 'You' : net.seats.find((s) => s.id === e.seat)?.name ?? '';
+    this.hints.hold(4.5);
+    if (e.does === 'taken') this.banner(mine ? 'YOUR FLAG WAS TAKEN' : who === 'You' ? 'YOU HAVE THE FLAG' : 'WE HAVE THEIR FLAG', mine ? `${who} has it. Stop them` : who === 'You' ? 'Bring it to your own flag' : `Protect ${who}`, mine);
+    else if (e.does === 'lost') this.banner(mine ? 'YOUR FLAG LIES ON THE GROUND' : 'THEIR FLAG LIES ON THE GROUND', mine ? 'Touch it to send it home' : 'Pick it up before they do', mine);
+    else if (e.does === 'back') this.banner(mine ? 'YOUR FLAG IS HOME AGAIN' : 'THEIR FLAG IS HOME AGAIN', who ? `${who} brought it back` : 'Nobody touched it for 30 seconds', !mine);
+    else this.banner(mine ? 'THEY CAPTURED YOUR FLAG' : 'FLAG CAPTURED', `${who} · ${e.score[0]} to ${e.score[1]}`, mine);
+  }
+
+  /** News about waves or the hill. True when it is good news worth a sound. */
+  stage(now: Stage): boolean {
+    const was = this.before;
+    this.before = now;
+    if (now.wave !== was.wave || now.on !== was.on) this.hints.hold(4.5);
+    if (now.flags) return false;
+    if (now.hill) {
+      if (now.on === was.on) return false;
+      if (now.on === 2) this.banner('THE MACHINES HOLD THE HILL', 'Drive them off', true);
+      else if (now.on === 1) this.banner('YOU HOLD THE HILL', `Stay on it until you have ${HOLD} seconds`);
+      return now.on === 1;
+    }
+    if (now.wave > was.wave) this.banner(`WAVE ${now.wave}`, now.wave % 5 ? `${now.left} machines are coming` : `${now.left} machines are coming, with a command tank`, true);
+    else if (!now.left && was.left) this.banner(`WAVE ${now.wave} BEATEN`, 'Shells refilled, some damage repaired');
+    return !now.left && was.left > 0;
+  }
+
   command(e: Extract<GameEvent, { k: 'command' }>): void {
     const { net } = this.g;
     if (net.mode === Mode.Versus) this.banner(e.team === net.team ? 'COMMAND TANK CREDITED' : 'COMMAND TANK LOST', `${TEAM_NAME[e.team]} team did the most damage · ${e.score[0]} to ${e.score[1]}`, e.team !== net.team);
@@ -351,6 +400,8 @@ export class Hud {
     this.debug.hidden = !this.showDebug;
   }
 
+  private before: Stage = newStage();
+
   // ---- every frame ----
 
   update(dt: number): void {
@@ -374,7 +425,22 @@ export class Hud {
     if (versus) {
       cells.scoreA!.set(String(net.score[0]));
       cells.scoreB!.set(String(net.score[1]));
-      cells.goal!.set(net.sudden ? 'NEXT KILL WINS' : `First to ${VERSUS_TARGET} command tanks`);
+      const { flags } = net.stage;
+      const got = flags?.[net.team === Team.A ? 1 : 0]!.seat;
+      if (flags) cells.goal!.set(net.sudden ? 'NEXT FLAG WINS' : own && got === net.start.you ? flags[net.team as 0 | 1]!.by >= 0 ? 'Your flag has to be home first' : 'Bring the flag home' : `First to ${CAPTURES} flags`);
+      else cells.goal!.set(net.sudden ? 'NEXT KILL WINS' : `First to ${VERSUS_TARGET} command tanks`);
+    } else if (net.world.exit) {
+      cells.scoreA!.style('display', 'none');
+      cells.scoreB!.style('display', 'none');
+      cells.goal!.set('Find the exit');
+    } else if (net.stage.hill) {
+      cells.scoreA!.set(String(net.stage.held[0]));
+      cells.scoreB!.set(String(net.stage.held[1]));
+      cells.goal!.set(['Take the hill', 'You hold the hill', 'The machines hold the hill', 'Fight for the hill'][net.stage.on]!);
+    } else if (net.start.goal === Goal.Waves) {
+      cells.scoreA!.set(net.stage.wave ? `Wave ${net.stage.wave}` : 'Get ready');
+      cells.scoreB!.style('display', 'none');
+      cells.goal!.set(net.stage.left ? `${net.stage.left} machines left` : 'The next wave is coming');
     } else {
       cells.scoreA!.set(`${net.destroyed}/${COMMAND_TANKS}`);
       cells.scoreB!.style('display', 'none');
@@ -386,6 +452,7 @@ export class Hud {
 
     // The tank.
     if (own) {
+      this.chart.explore(g.drawn.x, g.drawn.z);
       const spec = SPECS[own.body.cls]!;
       const hp = saturate(own.hp / spec.hp);
       cells.hpBar!.style('transform', `scaleX(${hp.toFixed(3)})`);
@@ -687,6 +754,10 @@ export class Hud {
     g.net.world.commandSites.forEach((s, i) => {
       if (!g.net.sitesDown.includes(i)) mark(s.x, s.z, TEAM_CSS[2], 'diamond');
     });
+    const { hill, last, flags } = g.net.stage;
+    flags?.forEach((f, i) => mark(f.x, f.z, TEAM_CSS[i]!, 'diamond'));
+    for (const p of last) mark(p.x, p.z, TEAM_CSS[2], 'diamond');
+    if (hill) mark(hill.x, hill.z, HILL_CSS, 'diamond');
     for (const p of g.pings) mark(p.x, p.z, '#ffe14a', 'dot');
     for (const r of g.net.remotes.values()) if (r.now.team === g.net.team) mark(r.now.x, r.now.z, TEAM_CSS[g.net.team], 'dot');
     c.globalAlpha = 1;
