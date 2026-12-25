@@ -152,8 +152,8 @@ try {
     await press(page, 'Single player', 'window.tanks.game?.net.own', 'single player starts', 90);
     const steps = 'window.tanks.game.net.latest';
     const a = await page.run(steps);
-    await sleep(5000);
-    check((await page.run(steps)) > a + 20, 'the match goes on');
+    // A busy emulator can take many seconds over the first steps.
+    await until(page, `${steps} > ${a + 20}`, 'the match goes on', 60);
     shot(online ? '2-match' : '6-match-offline');
     writeFileSync(`${out}/log-${online ? 'online' : 'offline'}.txt`, adb('logcat', '-d'));
     if (!online) continue;
