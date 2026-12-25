@@ -146,7 +146,7 @@ after(async () => {
 
 describe('network', { concurrency: true }, () => {
 test('messages survive the trip', () => {
-  const f = roundAim({ seq: 70000, seen: 1234, buttons: Btn.Fire | Btn.He, aimYaw: -2.5, aimPitch: 0.21 });
+  const f = roundAim({ seq: 70000, seen: 1234, buttons: Btn.Fire | Btn.He | 31 * Btn.Ease, aimYaw: -2.5, aimPitch: 0.21 });
   assert.deepEqual(decodeInput(encodeInput(f)), f);
   assert.equal(decodeInput(new ArrayBuffer(3)), null);
 

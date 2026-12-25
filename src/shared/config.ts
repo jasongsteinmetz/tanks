@@ -37,8 +37,11 @@ export const Btn = {
   He: 2048,
   /** Two bits that hold the engine back: 0 full, or 1 to 3 quarters. */
   Quarter: 4096,
+  /** Five bits that soften the steering: 0 full, or 1 to 31 parts of 32. */
+  Ease: 16384,
 } as const;
-export const BTN_MASK = 4095;
+/** Every bit that means something. */
+export const BTN_MASK = 0x7ffff;
 
 export const Mode = { Solo: 0, Coop: 1, Versus: 2 } as const;
 export type Mode = (typeof Mode)[keyof typeof Mode];

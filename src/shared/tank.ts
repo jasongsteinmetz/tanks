@@ -206,6 +206,8 @@ export function stepTank(world: World, b: Body, input: TankInput, others: readon
   const quarters = (btn / Btn.Quarter) & 3;
   if (quarters) throttle *= quarters / 4;
   let steer = (btn & Btn.Left ? 1 : 0) - (btn & Btn.Right ? 1 : 0);
+  const part = (btn / Btn.Ease) & 31;
+  if (part) steer *= part / 32;
   let traction = 1;
   // Tracks that hang in the air neither drive nor steer.
   const airborne = b.vy !== 0;

@@ -290,6 +290,13 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .stick.held { opacity: 1; }
 .stick.surge::before { border-color: var(--warm); }
 .stick.surge i { background: var(--warm); }
+.stick.aim { display: none; }
+/* The aiming stick takes the corner, and the gun buttons move above it. */
+.sticks .stick.aim { display: block; left: auto; right: calc(var(--r) + 74px); }
+.sticks .tbtn.fire { width: calc(var(--k) * 1.3); height: calc(var(--k) * 1.3); font-size: 16px; bottom: calc(var(--b) + 152px); }
+.sticks .tbtn.gun2 { right: calc(var(--r) + var(--k) * 1.45); bottom: calc(var(--b) + 152px); }
+.sticks .tbtn.scope { right: calc(var(--r) + 152px); bottom: calc(var(--b) + 84px); }
+.sticks .tbtn.mag2 { right: calc(var(--r) + var(--k) * 1.45 + var(--k) * 1.15); bottom: calc(var(--b) + 152px); }
 .hud.dead .stick, .hud.dead .tbtn.fire, .hud.dead .tbtn.gun2, .hud.dead .tbtn.scope, .hud.mapped .tbtn, .hud.mapped .stick { visibility: hidden; }
 
 .touch .hud .right { left: var(--l); right: auto; top: max(8px, env(safe-area-inset-top)); bottom: auto; }

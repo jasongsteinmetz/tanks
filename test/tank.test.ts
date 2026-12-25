@@ -246,3 +246,14 @@ test('tracks in the air neither drive nor steer', () => {
   drive(w, b, 1.5, Btn.Forward);
   assert.ok(b.v > v && b.y < 0.2);
 });
+
+test('softened steering turns slower, step by step, and keys turn as before', () => {
+  const rate = (part: number): number => {
+    const b = newBody(TankClass.Player, -70, 0, -100, 0);
+    drive(new World(1, FIELD), b, 1.5, Btn.Left | part * Btn.Ease);
+    return b.w;
+  };
+  const full = rate(0);
+  assert.ok(Math.abs(full - SPECS[TankClass.Player].turn * 1.12) < 1e-6, `${full}`);
+  for (const part of [1, 8, 16, 24, 31]) assert.ok(Math.abs(rate(part) - (full * part) / 32) < 1e-6, `${part}`);
+});

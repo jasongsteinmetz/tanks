@@ -2,7 +2,7 @@
 // binary, everything else is JSON. Nothing here depends on WebSockets.
 
 import type { Arms } from './arms.ts';
-import type { MapId, Mode, Team } from './config.ts';
+import { BTN_MASK, type MapId, type Mode, type Team } from './config.ts';
 import type { GameEvent, SeatInfo, SmokeInfo, WreckInfo } from './events.ts';
 import type { InputFrame } from './match.ts';
 import { clamp, TAU } from './math.ts';
@@ -10,7 +10,7 @@ import type { Sky } from './sky.ts';
 import type { Body } from './tank.ts';
 import type { Run } from './tram.ts';
 
-export const PROTOCOL = 7;
+export const PROTOCOL = 8;
 const MSG_INPUT = 1;
 const MSG_STATE = 2;
 
@@ -153,7 +153,7 @@ export function encodeInput(f: InputFrame): ArrayBuffer {
   w.u8(MSG_INPUT);
   w.u32(f.seq);
   w.u32(Math.max(0, Math.round(f.seen)));
-  w.u16(f.buttons);
+  w.u32(f.buttons);
   w.u16(packAngle(f.aimYaw));
   w.i16(f.aimPitch * 20000);
   return w.take();
@@ -161,10 +161,10 @@ export function encodeInput(f: InputFrame): ArrayBuffer {
 
 /** Returns null for anything that is not a well formed control message. */
 export function decodeInput(data: ArrayBuffer): InputFrame | null {
-  if (data.byteLength !== 15) return null;
+  if (data.byteLength !== 17) return null;
   const r = new Reader(data);
   if (r.u8() !== MSG_INPUT) return null;
-  return { seq: r.u32(), seen: r.u32(), buttons: r.u16() & 16383, aimYaw: unpackAngle(r.u16()), aimPitch: clamp(r.i16() / 20000, -1.4, 1.4) };
+  return { seq: r.u32(), seen: r.u32(), buttons: r.u32() & BTN_MASK, aimYaw: unpackAngle(r.u16()), aimPitch: clamp(r.i16() / 20000, -1.4, 1.4) };
 }
 
 /** Rounds the aim as the wire does, so that prediction uses the same numbers as the server. */

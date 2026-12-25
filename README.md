@@ -75,7 +75,8 @@ Roofs give shelter.
 
 Hit the side and the rear. Angled armour bounces shells.
 
-On phones and tablets a stick on the left drives, dragging anywhere else aims, and buttons do the rest.
+On phones and tablets a stick on the left drives and one on the right aims. Let go of it and tap to fire.
+The settings can change it to aiming by dragging. Buttons do the rest.
 They begin with lighter graphics. *Lowest* draws simple shapes far away, but never leaves out a building or
 wall that stops shells. *Show the frame rate* in the settings helps to compare devices.
 

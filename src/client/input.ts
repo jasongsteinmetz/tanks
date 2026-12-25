@@ -38,6 +38,8 @@ export class Input {
   /** The player changed between fingers and a mouse. */
   onTouch: () => void = () => {};
   private readonly keys = new Set<string>();
+  /** How hard A and D turn, up to 1. Only a stick asks for less. */
+  ease = 1;
   private fire = false;
   private canvas: HTMLCanvasElement;
   private grabbedAt = 0;
@@ -117,6 +119,7 @@ export class Input {
   clear(): void {
     this.keys.clear();
     this.gear = 0;
+    this.ease = 1;
     this.gearKey = '';
     this.fire = false;
     this.sight = false;
@@ -180,9 +183,11 @@ export class Input {
 
   /** Bits for the match. */
   buttons(): number {
+    const part = Math.round(this.ease * 32);
     let b = this.gear > 0 ? Btn.Forward : this.gear < 0 ? Btn.Back : 0;
     b |= (Math.abs(this.gear) & 3) * Btn.Quarter;
     for (const k of this.keys) b |= HELD[k]!;
+    if (part > 0 && part < 32 && b & (Btn.Left | Btn.Right)) b |= part * Btn.Ease;
     if (this.fire) b |= Btn.Fire;
     if (this.sight) b |= Btn.Sight;
     if (this.lights) b |= Btn.Lights;
