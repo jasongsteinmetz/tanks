@@ -3,7 +3,7 @@
 import { DRIVABLE, type Level, MapId, Mode, SPECS, Team } from '../shared/config.ts';
 import type { GameEvent } from '../shared/events.ts';
 import { mapOf, MAPS, planOf, setMaze } from '../shared/maps.ts';
-import { HOLD, type Stage } from '../shared/goals.ts';
+import { Goal, HOLD, type Stage } from '../shared/goals.ts';
 import { MAZES, mazeNo, mazeSize } from '../shared/maze.ts';
 import { gather, hasCode, idIn, mine } from './mymaps.ts';
 import { type Sky, Time, TIMES, WEATHERS } from '../shared/sky.ts';
@@ -249,14 +249,14 @@ export class Menu {
     };
     // Kept outside this screen, which is drawn again whenever the list of lobbies changes.
     const open = h('input', { type: 'checkbox', id: 'open', checked: this.openLobby, onchange: () => { this.openLobby = open.checked; } });
-    const make = (mode: Mode): void => online.send({ t: 'create', mode, map: settings.map, sky: skyFor(settings.map), private: !this.openLobby, tank: settings.tank });
+    const make = (mode: Mode, goal: Goal = Goal.Command): void => online.send({ t: 'create', mode, goal, map: settings.map, sky: skyFor(settings.map), private: !this.openLobby, tank: settings.tank });
     const rows = online.lobbies.map((l) => h('button', { type: 'button', class: 'lobby', disabled: l.players >= l.max, onclick: () => online.send({ t: 'join', code: l.code, tank: settings.tank }) },
-      h('b', {}, l.code), h('span', {}, MODE_NAME[l.mode]), h('span', {}, MAPS[mapOf(l.map)]!.name), h('span', {}, `${l.players} of ${l.max} players`), h('i', {}, l.players >= l.max ? 'Full' : l.playing ? 'Playing · join now' : 'Waiting')));
+      h('b', {}, l.code), h('span', {}, l.goal === Goal.Flag ? 'Capture the flag' : MODE_NAME[l.mode]), h('span', {}, MAPS[mapOf(l.map)]!.name), h('span', {}, `${l.players} of ${l.max} players`), h('i', {}, l.players >= l.max ? 'Full' : l.playing ? 'Playing · join now' : 'Waiting')));
     return h('div', { class: 'panel' }, h('h2', {}, 'Lobbies'),
       h('div', { class: 'lobbies' }, ...(rows.length ? rows : [h('p', { class: 'dim' }, 'No open lobbies. To play with friends, create one and share its link.')])),
       h('form', { class: 'row', onsubmit: join }, code, h('button', { type: 'submit' }, 'Join with code')),
       h('hr'),
-      h('div', { class: 'row' }, this.button('New co-op lobby', () => make(Mode.Coop), 'main'), this.button('New versus lobby', () => make(Mode.Versus), 'main'),
+      h('div', { class: 'row' }, this.button('New co-op lobby', () => make(Mode.Coop), 'main'), this.button('New versus lobby', () => make(Mode.Versus), 'main'), this.button('New flag lobby', () => make(Mode.Versus, Goal.Flag), 'main'),
         h('label', { class: 'check', htmlFor: 'open' }, open, 'Anyone can join')),
       h('div', { class: 'row' }, back));
   }
@@ -286,8 +286,8 @@ export class Menu {
     return h('div', { class: 'panel wide' },
       h('div', { class: 'row top' }, h('h2', {}, `Lobby ${l.code}`), h('span', { class: 'dim' }, l.private ? 'Private · only with the code or link' : 'Public'), copy),
       online.lost && h('p', { class: 'warn' }, 'The connection broke. Trying to come back.'),
-      h('div', { class: 'modes' }, ...[Mode.Coop, Mode.Versus].map((m) => h('button', { type: 'button', class: l.mode === m ? 'on' : '', disabled: !host || l.playing, onclick: () => online.send({ t: 'mode', mode: m }) },
-        h('b', {}, MODE_NAME[m]), h('small', {}, m === Mode.Coop ? 'Destroy all five command tanks together in 15 minutes' : 'First team credited with three command tanks wins')))),
+      h('div', { class: 'modes' }, ...([[Mode.Coop, Goal.Command], [Mode.Versus, Goal.Command], [Mode.Versus, Goal.Flag]] as const).map(([m, goal]) => h('button', { type: 'button', class: l.mode === m && l.goal === goal ? 'on' : '', disabled: !host || l.playing, onclick: () => online.send({ t: 'mode', mode: m, goal }) },
+        h('b', {}, goal === Goal.Flag ? 'Capture the flag' : MODE_NAME[m]), h('small', {}, goal === Goal.Flag ? 'Bring the flag of the other team to your own, three times' : m === Mode.Coop ? 'Destroy all five command tanks together in 15 minutes' : 'First team credited with three command tanks wins')))),
       this.pickMap(mapOf(l.map), l.sky, (map, sky) => {
         choose(map, sky);
         online.send({ t: 'map', map, sky });

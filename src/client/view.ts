@@ -1,7 +1,8 @@
 // The scene on screen: map, sky, lights and tanks. Menus and matches both use it.
 
 import * as THREE from 'three/webgpu';
-import { HILL } from '../shared/goals.ts';
+import { HILL, type Stage as Goings } from '../shared/goals.ts';
+import { Flags } from './gfx/flags.ts';
 import { MapId, TankClass, Team } from '../shared/config.ts';
 import { type Sky as Air, sameSky } from '../shared/sky.ts';
 import type { World } from '../shared/world.ts';
@@ -41,6 +42,7 @@ export class View {
   private readonly column = markerShape();
   private readonly columnMats = [markerMaterial(0xffa030), markerMaterial(0x30e090)];
   private sign: THREE.Group | null = null;
+  flags: Flags | null = null;
   /** The map with everything on it. */
   city: Scenery | null = null;
   survivors: Survivors | null = null;
@@ -173,10 +175,12 @@ export class View {
     return this.city;
   }
 
-  /** Stands a column of light on the hill to hold, or takes it away. */
-  point(world: World, p: { x: number; z: number } | null): void {
+  /** Puts up what a match is about: a column of light on the hill to hold, or two flags. */
+  mark(world: World, { hill: p, flags }: Goings): void {
     this.sign?.removeFromParent();
     this.sign = null;
+    this.flags = flags && new Flags(world, flags);
+    if (this.flags) this.city!.group.add((this.sign = this.flags.group));
     if (!p) return;
     const y = world.ground(p.x, p.z, 2);
     this.sign = new THREE.Group();

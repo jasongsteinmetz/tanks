@@ -27,6 +27,8 @@ export interface LobbyMember {
 export interface LobbySummary {
   code: string;
   mode: Mode;
+  /** Whether a versus lobby is about command tanks or flags. */
+  goal: Goal;
   map: MapId;
   players: number;
   max: number;
@@ -36,13 +38,13 @@ export interface LobbySummary {
 export type ClientMessage =
   | { t: 'hello'; v: number; name: string; token?: string }
   | { t: 'list' }
-  | { t: 'create'; mode: Mode; map: MapId; sky?: Sky; private: boolean; tank?: TankClass }
+  | { t: 'create'; mode: Mode; goal?: Goal; map: MapId; sky?: Sky; private: boolean; tank?: TankClass }
   | { t: 'join'; code: string; tank?: TankClass }
   | { t: 'tank'; tank: TankClass }
   | { t: 'leave' }
   | { t: 'team'; team: Team }
   | { t: 'ready'; on: boolean }
-  | { t: 'mode'; mode: Mode }
+  | { t: 'mode'; mode: Mode; goal?: Goal }
   | { t: 'map'; map: MapId; sky?: Sky }
   | { t: 'start' }
   | { t: 'say'; line: number }
@@ -83,7 +85,7 @@ export interface MatchStart {
 export type ServerMessage =
   | { t: 'welcome'; id: number; token: string; name: string }
   | { t: 'lobbies'; list: LobbySummary[] }
-  | { t: 'lobby'; code: string; private: boolean; seed: number; map: MapId; sky: Sky; mode: Mode; host: number; you: number; playing: boolean; members: LobbyMember[] }
+  | { t: 'lobby'; code: string; private: boolean; seed: number; map: MapId; sky: Sky; mode: Mode; goal: Goal; host: number; you: number; playing: boolean; members: LobbyMember[] }
   | { t: 'left'; reason: string }
   | { t: 'error'; text: string }
   | { t: 'lag'; n: number }

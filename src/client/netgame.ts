@@ -235,6 +235,9 @@ export class NetGame {
         case 'stage':
           this.stage = e.stage;
           break;
+        case 'flag':
+          this.score = e.score;
+          break;
         case 'command':
           this.score = e.score;
           this.destroyed++;

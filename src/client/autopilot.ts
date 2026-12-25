@@ -73,8 +73,9 @@ export class Autopilot {
 
     // Drive to the nearest living command tank and stop to fight.
     const { exit } = net.world;
-    const { hill } = net.stage;
-    const sites = exit ? [exit] : hill ? [hill] : net.world.commandSites;
+    const { hill, flags } = net.stage;
+    const other = flags?.[net.team === 0 ? 1 : 0];
+    const sites = exit ? [exit] : other ? [other.seat === net.start.you ? flags![net.team as 0 | 1]!.home : other] : hill ? [hill] : net.world.commandSites;
     let goal = -1;
     let best = Infinity;
     sites.forEach((s, i) => {

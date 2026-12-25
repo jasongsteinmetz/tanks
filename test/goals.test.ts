@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MapId, Mode, TankClass, Team, TICK_RATE } from '../src/shared/config.ts';
 import { Goal, HOLD, waveOf } from '../src/shared/goals.ts';
-import { Match } from '../src/shared/match.ts';
+import { Match, type Tank } from '../src/shared/match.ts';
 import { MAPS } from '../src/shared/maps.ts';
 
 const start = (goal: Goal, map: MapId = MapId.Village, seed = 3) => {
@@ -85,4 +85,77 @@ test('machines take a hill that nobody defends', () => {
     else assert.ok(m.goals.stage.held[1] > 20, `map ${id}: ${m.goals.stage.held}`);
   }
   assert.ok(won >= 2, String(won));
+});
+
+const teams = (map: MapId = MapId.Village) => {
+  const m = new Match({ seed: 3, map, mode: Mode.Versus, goal: Goal.Flag });
+  const a = m.addSeat(1, 'A', Team.A, true);
+  const b = m.addSeat(2, 'B', Team.B, true);
+  const go = (seconds: number): void => run(m, seconds, () => {
+    for (const s of m.seats) if (s.tank && s.tank.hp < 900) s.tank.hp = 900;
+  });
+  const down = (t: Tank | null, by: Tank | null): void => {
+    t!.protect = 0;
+    m.hurt(t!, 99999, by, by ? by.team : Team.Machines, false);
+  };
+  const put = (t: { body: { x: number; z: number; v: number } }, p: { x: number; z: number }): void => void Object.assign(t.body, { x: p.x, z: p.z, v: 0 });
+  return { m, a, b, go, down, put, flags: m.goals.stage.flags! };
+};
+
+test('flags stand within reach of both teams on every map', () => {
+  for (const { id } of MAPS) {
+    const { m, flags } = teams(id);
+    const [p, q] = [flags[0].home, flags[1].home];
+    const apart = Math.hypot(p.x - q.x, p.z - q.z);
+    assert.ok(apart > 200 && apart < 640, `map ${id}: ${apart}`);
+    const end = m.nav.path(p.x, p.z, q.x, q.z).at(-1)!;
+    assert.ok(Math.hypot(end.x - q.x, end.z - q.z) < 6, `map ${id}`);
+    assert.ok(!m.tanks.some((t) => t.site >= 0));
+  }
+});
+
+test('a flag is taken, lost, brought back and captured', () => {
+  const { m, a, b, go, down, put, flags: [mine, theirs] } = teams();
+  put(a.tank!, theirs.home);
+  go(0.1);
+  assert.equal(theirs.by, a.tank!.id);
+  assert.equal(theirs.seat, 1);
+  // The other team has taken the flag of the first meanwhile, so nothing counts at home.
+  put(b.tank!, mine.home);
+  go(0.1);
+  assert.equal(mine.by, b.tank!.id);
+  put(b.tank!, { x: 0, z: 0 });
+  go(0.5);
+  put(a.tank!, mine.home);
+  go(0.5);
+  assert.deepEqual(m.score, [0, 0]);
+  down(b.tank, a.tank);
+  go(0.1);
+  assert.ok(mine.lost && mine.by < 0);
+  put(a.tank!, mine);
+  go(0.1);
+  assert.ok(!mine.lost && mine.x === mine.home.x);
+  put(a.tank!, mine.home);
+  go(0.1);
+  assert.deepEqual(m.score, [1, 0]);
+  assert.ok(theirs.by < 0 && theirs.x === theirs.home.x);
+  // Left alone, a lost flag returns by itself.
+  put(a.tank!, theirs.home);
+  go(0.1);
+  put(a.tank!, { x: 0, z: 0 });
+  go(0.5);
+  down(a.tank, null);
+  go(0.1);
+  assert.ok(theirs.lost);
+  go(31);
+  assert.ok(!theirs.lost && theirs.by < 0);
+  for (let i = 0; i < 2; i++) {
+    while (!a.tank) go(1);
+    put(a.tank, theirs.home);
+    go(0.1);
+    put(a.tank, mine.home);
+    go(0.1);
+  }
+  assert.equal(m.over, true);
+  assert.equal(m.winner, Team.A);
 });

@@ -1,7 +1,7 @@
 // The authoritative match. It runs on the server for online play and in a worker
 // inside the browser for single player, with exactly the same rules.
 
-import { Goal, Goals } from './goals.ts';
+import { CAPTURES, Goal, Goals } from './goals.ts';
 import { Act, type Arms, MEND_BELOW, MEND_FADE, newArms, resupply, stepArms } from './arms.ts';
 import { type Brain, newBrain, runBrain } from './ai.ts';
 import { flyShell, Outcome, type Pose, type Projectile, rayTank, resolveHit } from './ballistics.ts';
@@ -996,7 +996,7 @@ export class Match {
       if (this.mode === Mode.Solo) {
         if (this.oneLife && t.seat === this.lead) this.finish(Team.Machines, this.goals.stage.wave ? `Your tank was destroyed in wave ${this.goals.stage.wave}` : 'Your tank was destroyed');
       }
-      else if (this.mode === Mode.Versus && this.sudden && t.lastTeam !== Team.Machines && t.lastTeam !== t.team) this.finish(t.lastTeam, 'Decided by the last kill');
+      else if (this.mode === Mode.Versus && this.sudden && this.goal !== Goal.Flag && t.lastTeam !== Team.Machines && t.lastTeam !== t.team) this.finish(t.lastTeam, 'Decided by the last kill');
     }
     if (t.site >= 0) this.commandDown(t);
   }
@@ -1004,6 +1004,11 @@ export class Match {
   private removeTankKeepSeat(t: Tank): void {
     t.dead = true;
     this.tanks = this.tanks.filter((o) => o !== t);
+  }
+
+  /** A team has brought the other flag home. */
+  captured(team: Team): void {
+    if (this.score[team as 0 | 1] >= CAPTURES || this.sudden) this.finish(team, 'Flags captured');
   }
 
   private commandDown(t: Tank): void {
@@ -1076,7 +1081,7 @@ export class Match {
       this.finish(a > b ? Team.A : b > a ? Team.B : -1, a === b ? 'Nobody got ahead' : 'More damage to command tanks');
     } else if (this.time >= this.limit - overtimeOf(this.limit)) {
       const [a, b] = this.score;
-      if (a !== b) this.finish(a > b ? Team.A : Team.B, 'Most command tanks when time ran out');
+      if (a !== b) this.finish(a > b ? Team.A : Team.B, this.goal === Goal.Flag ? 'Most flags when time ran out' : 'Most command tanks when time ran out');
       else this.sudden = true;
     }
   }

@@ -7,7 +7,7 @@ import { type GameEvent, SAY_LINES, type SeatInfo } from '../shared/events.ts';
 import { spreadOf } from '../shared/aim.ts';
 import { clamp, lerp, saturate, wrapAngle } from '../shared/math.ts';
 import { BigMap } from './bigmap.ts';
-import { Goal, HOLD, newStage, type Stage } from '../shared/goals.ts';
+import { CAPTURES, Goal, HOLD, newStage, type Stage } from '../shared/goals.ts';
 import { Chart } from './chart.ts';
 import type { Game } from './game.ts';
 import { env } from './gfx/env.ts';
@@ -332,11 +332,24 @@ export class Hud {
     this.bannerBox.classList.add('show');
   }
 
+  /** News about the flags. */
+  flag(e: Extract<GameEvent, { k: 'flag' }>): void {
+    const { net } = this.g;
+    const mine = e.team === net.team;
+    const who = e.seat === net.start.you ? 'You' : net.seats.find((s) => s.id === e.seat)?.name ?? '';
+    this.hints.hold(4.5);
+    if (e.does === 'taken') this.banner(mine ? 'YOUR FLAG WAS TAKEN' : who === 'You' ? 'YOU HAVE THE FLAG' : 'WE HAVE THEIR FLAG', mine ? `${who} has it. Stop them` : who === 'You' ? 'Bring it to your own flag' : `Protect ${who}`, mine);
+    else if (e.does === 'lost') this.banner(mine ? 'YOUR FLAG LIES ON THE GROUND' : 'THEIR FLAG LIES ON THE GROUND', mine ? 'Touch it to send it home' : 'Pick it up before they do', mine);
+    else if (e.does === 'back') this.banner(mine ? 'YOUR FLAG IS HOME AGAIN' : 'THEIR FLAG IS HOME AGAIN', who ? `${who} brought it back` : 'Nobody touched it for 30 seconds', !mine);
+    else this.banner(mine ? 'THEY CAPTURED YOUR FLAG' : 'FLAG CAPTURED', `${who} · ${e.score[0]} to ${e.score[1]}`, mine);
+  }
+
   /** News about waves or the hill. True when it is good news worth a sound. */
   stage(now: Stage): boolean {
     const was = this.before;
     this.before = now;
     if (now.wave !== was.wave || now.on !== was.on) this.hints.hold(4.5);
+    if (now.flags) return false;
     if (now.hill) {
       if (now.on === was.on) return false;
       if (now.on === 2) this.banner('THE MACHINES HOLD THE HILL', 'Drive them off', true);
@@ -412,7 +425,10 @@ export class Hud {
     if (versus) {
       cells.scoreA!.set(String(net.score[0]));
       cells.scoreB!.set(String(net.score[1]));
-      cells.goal!.set(net.sudden ? 'NEXT KILL WINS' : `First to ${VERSUS_TARGET} command tanks`);
+      const { flags } = net.stage;
+      const got = flags?.[net.team === Team.A ? 1 : 0]!.seat;
+      if (flags) cells.goal!.set(net.sudden ? 'NEXT FLAG WINS' : own && got === net.start.you ? flags[net.team as 0 | 1]!.by >= 0 ? 'Your flag has to be home first' : 'Bring the flag home' : `First to ${CAPTURES} flags`);
+      else cells.goal!.set(net.sudden ? 'NEXT KILL WINS' : `First to ${VERSUS_TARGET} command tanks`);
     } else if (net.world.exit) {
       cells.scoreA!.style('display', 'none');
       cells.scoreB!.style('display', 'none');
@@ -738,7 +754,8 @@ export class Hud {
     g.net.world.commandSites.forEach((s, i) => {
       if (!g.net.sitesDown.includes(i)) mark(s.x, s.z, TEAM_CSS[2], 'diamond');
     });
-    const { hill, last } = g.net.stage;
+    const { hill, last, flags } = g.net.stage;
+    flags?.forEach((f, i) => mark(f.x, f.z, TEAM_CSS[i]!, 'diamond'));
     for (const p of last) mark(p.x, p.z, TEAM_CSS[2], 'diamond');
     if (hill) mark(hill.x, hill.z, HILL_CSS, 'diamond');
     for (const p of g.pings) mark(p.x, p.z, '#ffe14a', 'dot');

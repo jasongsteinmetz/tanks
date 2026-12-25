@@ -101,7 +101,10 @@ export class BigMap {
     };
     row('tank', '#f4efe2', 'You');
     if (g.net.seats.filter((s) => s.team === g.net.team).length > 1) row('tank', TEAM_CSS[g.net.team], 'Your team');
-    if (g.net.world.exit) row('box', EXIT_CSS, 'Exit');
+    if (g.net.stage.flags) {
+      row('box', TEAM_CSS[g.net.team], 'Your flag');
+      row('box', TEAM_CSS[g.net.team === 0 ? 1 : 0], 'Their flag');
+    } else if (g.net.world.exit) row('box', EXIT_CSS, 'Exit');
     else if (g.net.stage.hill) row('box', HILL_CSS, 'Hill');
     else if (g.net.start.goal === Goal.Command) row('site', TEAM_CSS[2], 'Command tank');
     row('dot', TEAM_CSS[g.net.team === 0 && g.net.mode === 1 ? 1 : 2], 'Spotted enemy nearby');

@@ -31,6 +31,7 @@ const HINTS: Hint[] = [
   { id: 'sight', text: 'Scroll in, or hold the right mouse button, for the gun sight', touch: 'Tap  SIGHT  to look through the gun sight', doing: (g) => g.rig.inSight, enough: 0.8 },
   { id: 'fire', text: 'Left mouse button to fire', touch: () => (settings.aimStick ? 'Let go of the right stick, then tap it to fire' : 'Tap anywhere on the right to fire'), doing: (g) => own(g).arms.reload > 0.5, enough: 0 },
   { id: 'maze', text: 'Drive to the exit. A violet light marks it', when: (g) => g.net.world.exit !== null, enough: 6 },
+  { id: 'flag', when: (g) => g.net.stage.flags !== null, text: 'Drive through the other flag to take it, then bring it to your own. Diamonds on the compass show both', enough: 7 },
   { id: 'hill', when: (g) => g.net.stage.hill !== null, text: 'Drive to the yellow light and stay there. Seconds only count while no machine is on the hill', enough: 7 },
   { id: 'waves', when: (g) => g.net.start.goal === Goal.Waves, text: 'Hold out as long as you can. After each wave your shells are refilled', enough: 7 },
   { id: 'goal', when: (g) => g.net.world.exit === null && g.net.start.goal === Goal.Command, text: 'Destroy the command tanks. Red diamonds on the compass show the way', enough: 7 },

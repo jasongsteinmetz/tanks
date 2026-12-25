@@ -273,9 +273,11 @@ function drawn(m: Match, t: Tank, b: Brain): boolean {
   const at = m.goals.lure(t);
   if (!at) return false;
   b.slow = false;
-  if (b.goal && b.step < b.path.length && Math.hypot(b.goal.x - at.x, b.goal.z - at.z) < 40) return true;
-  if (Math.hypot(at.x - t.body.x, at.z - t.body.z) < 12) return true;
-  const p = m.nav.snap(at.x + m.rng.range(-10, 10), at.z + m.rng.range(-10, 10));
+  if (b.goal && b.step < b.path.length && Math.hypot(b.goal.x - at.x, b.goal.z - at.z) < (m.goals.stage.flags ? 6 : 40)) return true;
+  // A flag has to be touched.
+  const off = m.goals.stage.flags ? 1.5 : 10;
+  if (Math.hypot(at.x - t.body.x, at.z - t.body.z) < off * 1.2) return true;
+  const p = m.nav.snap(at.x + m.rng.range(-off, off), at.z + m.rng.range(-off, off));
   go(m, t, p.x, p.z);
   return true;
 }
@@ -381,6 +383,8 @@ function think(m: Match, t: Tank, b: Brain): void {
   }
   if (cls === TankClass.Stalker) return stalk(m, t, b, target);
   b.slow = false;
+  // Nothing keeps a tank with the flag from the way home.
+  if (m.goals.carries(t) && drawn(m, t, b)) return;
 
   if (b.visible && target && b.mood !== 'withdraw') setMood(m, b, 'fight');
   if (cls === TankClass.Command && b.mood !== 'withdraw' && t.hp < b.hpMark - SPECS[cls]!.hp * 0.2) {
@@ -409,8 +413,8 @@ function think(m: Match, t: Tank, b: Brain): void {
       if (!target) return setMood(m, b, 'patrol');
       // Team mates keep up with the player and fire on the way.
       if (lead && Math.hypot(lead.body.x - me.x, lead.body.z - me.z) > LEASH * 1.2) return escort(m, t, lead);
-      // Whoever is to take the hill does not stop to fight, but fires on the way.
-      if (m.goals.stage.hill && drawn(m, t, b)) return;
+      // Whoever is to take the hill or a flag does not stop to fight, but fires on the way.
+      if (m.goals.rush(t) && drawn(m, t, b)) return;
       const d = Math.hypot(target.body.x - me.x, target.body.z - me.z);
       if (!b.visible) {
         if (m.tick - b.lastSeen > TICK_RATE * 2.5) {

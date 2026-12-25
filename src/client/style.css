@@ -49,7 +49,7 @@ input.code { width: 7em; text-transform: uppercase; letter-spacing: .12em; }
 .lobby { display: grid; grid-template-columns: 5em 7em 9em 1fr auto; gap: 12px; }
 .lobby i { font-style: normal; color: var(--warm); }
 .lobby span { color: var(--dim); }
-.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.modes { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
 .modes button { display: grid; gap: 4px; }
 .modes button.on { border-color: var(--warm); background: rgba(255, 178, 62, .16); opacity: 1; }
 .modes small { color: var(--dim); line-height: 1.35; }

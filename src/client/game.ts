@@ -129,7 +129,7 @@ export class Game {
     this.rig.face(spawn.yaw);
     env.dark.value = start.destroyed / COMMAND_TANKS;
     if (world.exit) this.preview = PREVIEW;
-    view.point(world, start.stage.hill);
+    view.mark(world, start.stage);
   }
 
   /** The model of another tank, if it is on screen. */
@@ -344,6 +344,11 @@ export class Game {
       case 'wake':
         sound.play('wake', e.x, world.terrain(e.x, e.z) + 2, e.z, 1.3);
         return;
+      case 'flag': {
+        hud.flag(e);
+        if (e.does !== 'lost') sound.ui((e.team === net.team) === (e.does === 'back') ? 'won' : 'lost');
+        return;
+      }
       case 'stage':
         if (hud.stage(e.stage)) sound.ui('won');
         return;
@@ -649,6 +654,7 @@ export class Game {
     const me = net.drawOwn(this.owed / DT, this.drawn);
     this.followOwn(me, dt);
     this.syncActors(dt);
+    this.moveFlags();
     for (const [id, w] of this.wrecks) {
       if (!w.update(dt)) this.wrecks.delete(id);
       else if (w.speed > 0.4) this.scrape(w, dt);
@@ -778,6 +784,12 @@ export class Game {
       this.mgOwed.delete(id);
       sound.drop(id);
     }
+  }
+
+  /** The flags ride on the tanks as they are drawn. */
+  private moveFlags(): void {
+    const { flags } = this.net.stage;
+    if (flags) this.view.flags?.update(this.net.world, flags, (id) => (id === this.ownId && this.own ? this.own : this.actors.get(id))?.model.root);
   }
 
   private aim(): void {

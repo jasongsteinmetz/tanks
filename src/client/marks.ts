@@ -60,7 +60,28 @@ export function drawMarks(c: CanvasRenderingContext2D, g: Game, { k, upright, ri
       c.fillRect(-3, -3, 6, 6);
     });
   });
-  const { hill, last } = net.stage;
+  const { hill, last, flags } = net.stage;
+  flags?.forEach((f, i) => {
+    const [hx, hz] = rim(f.home.x, f.home.z);
+    // An empty ring where the flag is missing.
+    if (f.by >= 0 || f.lost) at(hx, hz, () => {
+      c.beginPath();
+      c.arc(0, 0, 7, 0, 7);
+      c.lineWidth = 3;
+      c.strokeStyle = TEAM_CSS[i]!;
+      c.stroke();
+    });
+    at(...rim(f.x, f.z), () => {
+      c.beginPath();
+      c.rect(-6, -13, 3, 24);
+      c.rect(-3, -13, 15, 11);
+      c.lineWidth = 3.5;
+      c.strokeStyle = '#0a0d10';
+      c.stroke();
+      c.fillStyle = TEAM_CSS[i]!;
+      c.fill();
+    });
+  });
   for (const p of last) {
     const [x, z] = rim(p.x, p.z);
     if (x !== p.x || z !== p.z || Math.hypot(x - g.drawn.x, z - g.drawn.z) > MINIMAP) at(x, z, () => {

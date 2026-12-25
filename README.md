@@ -25,6 +25,7 @@ tested in Chrome only.
 | **Hill** | Single player: be the first to hold the marked hill for 90 seconds. A lost tank comes back. |
 | **Co-op** | 2 to 4 players destroy all five command tanks within 15 minutes. |
 | **Versus** | Two teams of up to four. The team that did the most damage gets the command tank. First to three wins. Computer drivers fill empty places and hand over when someone joins. |
+| **Capture the flag** | A versus lobby about flags: bring the flag of the other team to your own, which has to be at home. First to three wins, within 15 minutes. |
 
 Four maps, each different for every match and playable in all modes:
 
