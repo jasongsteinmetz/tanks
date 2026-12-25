@@ -242,11 +242,11 @@ export class PlaceGround extends Ground {
           const [x, z] = [(a[0] + b[0]) / 2 + dz * off, (a[1] + b[1]) / 2 - dx * off];
           if (Math.max(Math.abs(x), Math.abs(z)) > world.half + 12 || land.onBridge(x, z) || land.afloat(x, z)) continue;
           if (this.at(x + dz * side * 0.9, z - dx * side * 0.9, 0) > 0.3) continue;
-          // The rails of a streetcar go through between the stones.
-          if (land.tram && land.tram.gap(x, z) < 1.4 + len / 2) {
+          // Rails go through between the stones.
+          if (land.railGap(x, z) < 1.4 + len / 2) {
             for (let k = 0.25; k < len; k += 0.5) {
               const [px, pz] = [x + dx * (k - len / 2), z + dz * (k - len / 2)];
-              if (land.tram.gap(px, pz) > 1.35) spots.push([px, pz, Math.atan2(dx, dz), 0.5]);
+              if (land.railGap(px, pz) > 1.35) spots.push([px, pz, Math.atan2(dx, dz), 0.5]);
             }
             continue;
           }

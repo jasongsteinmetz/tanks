@@ -205,7 +205,7 @@ export class Place extends City {
       const in1 = world.half + 0.5;
       const [x, z] = across ? [s.x + at, Math.sign(s.z) * in1] : [Math.sign(s.x) * in1, s.z + at];
       // The tracks go through between the blast walls.
-      if (land.tram && land.tram.gap(x, z) < 3) continue;
+      if (land.railGap(x, z) < 3) continue;
       const wet = land.afloat(x, z);
       m.makeRotationY(across ? 0 : Math.PI / 2).setPosition(x, wet ? land.water : land.heightAt(x, z), z);
       pieces.place(wet ? this.template('boom', boom) : this.template(`blast${(s.id + i) % 4}`, () => blastWall((s.id + i) % 4)), m, this.rubbleEntry, 0, rnd);
@@ -222,7 +222,7 @@ export class Place extends City {
       const n = Math.min(26000, world.half * world.half * 0.16);
       for (let i = 0; i < n; i++) {
         const [x, z] = [r.range(-1, 1) * world.half, r.range(-1, 1) * world.half];
-        if (this.ground.softness(x, z) < 0.85 || landOf(world).afloat(x, z)) continue;
+        if (this.ground.softness(x, z) < 0.85 || landOf(world).afloat(x, z) || landOf(world).railGap(x, z) < 1.5) continue;
         put(x, z, data.snow ? r.range(0.4, 1) : r.range(0.35, 0.75));
       }
     });

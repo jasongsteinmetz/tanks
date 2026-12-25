@@ -3,11 +3,13 @@ import { test } from 'node:test';
 import { NetGame } from '../src/client/netgame.ts';
 import { DT, MapId, Mode, Team, TICK_RATE } from '../src/shared/config.ts';
 import type { GameEvent } from '../src/shared/events.ts';
+import { MAPS } from '../src/shared/maps.ts';
 import { Match } from '../src/shared/match.ts';
+import { isPlace, points } from '../src/shared/place.ts';
 import type { MatchStart, ServerMessage } from '../src/shared/protocol.ts';
 import { Session } from '../src/shared/session.ts';
 import { follow, type Run } from '../src/shared/tram.ts';
-import { Kind } from '../src/shared/world.ts';
+import { Kind, World } from '../src/shared/world.ts';
 
 /** A match in Tampa with one player who stands far from the tracks, and no machines. */
 function tampa(): { m: Match; place: (x: number, z: number, yaw: number) => void } {
@@ -163,4 +165,18 @@ test('players see the streetcars where the server has them, also when they join 
   const late = watch().game();
   agree(late);
   assert.equal(late.world.state[late.world.trams[1]!.id], 1);
+});
+
+test('nothing that is put on a map stands on any track, of trains or of streetcars', () => {
+  const plan = MAPS[MapId.Tampa]!;
+  assert.ok(isPlace(plan));
+  const land = plan.land();
+  assert.ok(land.data.tracks.length > 0, 'Tampa has a freight line as well');
+  const [x, z] = points(land.data.tracks[0]!)[4]!;
+  assert.ok(land.railGap(x, z) < 0.01);
+  assert.equal(land.railGap(x + 300, z + 90) === 0, false);
+  for (const seed of [1, 5, 9]) for (const s of new World(seed, plan).solids) {
+    if (s.building >= 0 || s.kind === Kind.Tram || s.kind === Kind.Edge || s.kind === Kind.Parapet || s.y1 < -5) continue;
+    assert.ok(land.railGap(s.x, s.z) > 1.4 + Math.min(s.hx, s.hz), `kind ${s.kind} at ${s.x | 0},${s.z | 0}`);
+  }
 });

@@ -196,7 +196,8 @@ for (const { id: map, name } of MAPS) test(`computer drivers fight whole matches
   let total = 0;
   let ticks = 0;
   const moved = new Map<number, number>();
-  const log = run(m, 300, () => {
+  // On a wide map it can take more than five minutes to reach the first command tank.
+  const log = run(m, m.world.half > 600 ? 600 : 300, () => {
     const t0 = performance.now();
     if (ticks++ % 40 === 0) {
       for (const t of m.tanks) {

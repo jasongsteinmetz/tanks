@@ -9,7 +9,7 @@ import { clamp, hashInt, lerp, smoothstep } from './math.ts';
 import type { Model } from './shapes.ts';
 import { climate, Time, Weather } from './sky.ts';
 import { type Building, Kind, type Path, type Solid, type Spot, Style } from './things.ts';
-import { type TramData, TramLine } from './tram.ts';
+import { gapTo, type TramData, TramLine } from './tram.ts';
 import type { World } from './world.ts';
 
 export type P = readonly [number, number];
@@ -164,6 +164,8 @@ const CELL = 2;
 const Bed = 1;
 const Bridge = 2;
 const Street = 4;
+/** A track is near. */
+const Rail = 8;
 
 /** Heights and streets of a place, worked out once. */
 export class Land {
@@ -172,6 +174,8 @@ export class Land {
   readonly water: number;
   readonly lines: readonly Path[];
   readonly tram: TramLine | null;
+  /** Middle lines of all tracks, of trains and of streetcars. */
+  readonly rails: readonly { readonly points: readonly P[] }[];
   private readonly side: number;
   private readonly height: Float32Array;
   private readonly flags: Uint8Array;
@@ -187,6 +191,7 @@ export class Land {
     this.flags = new Uint8Array(this.side * this.side);
     this.lines = data.streets.map((s) => ({ surface: 'asphalt' as const, half: s.half / 10, points: points(s.at) }));
     this.tram = data.tram ? new TramLine(data.tram) : null;
+    this.rails = [...data.tracks.map((t) => ({ points: points(t) })), ...(this.tram ? [this.tram.there, this.tram.back] : [])];
     this.shape();
     this.below = new Float32Array(this.height);
     this.span();
@@ -232,6 +237,7 @@ export class Land {
       this.along([[ax!, az!], [bx!, bz!]], wide!, (o, d) => (height[o]! += top! * (1 - smoothstep(wide! * 0.2, wide!, d))));
     }
     for (const l of this.lines) this.along(l.points, l.half, (o) => (flags[o]! |= Street));
+    for (const l of this.rails) this.along(l.points, 8, (o) => (flags[o]! |= Rail));
     for (const s of data.airfield?.strips ?? []) this.along(points(s.at), s.half / 10, (o) => (flags[o]! |= Street));
     for (const a of data.airfield?.aprons ?? []) fillRing(points(a), reach, CELL, (i, j) => (flags[j * side + i]! |= Street));
     for (const w of data.waters) {
@@ -282,6 +288,13 @@ export class Land {
     return lerp(lerp(height[o]!, height[o + 1]!, u - i), lerp(height[o + side]!, height[o + side + 1]!, u - i), v - j);
   }
 
+  /** How far a point is from the middle of the nearest track, up to 6 m. Beyond that it is Infinity. */
+  railGap(x: number, z: number): number {
+    if (!(this.flag(x, z) & Rail)) return Infinity;
+    const d = Math.min(...this.rails.map((l) => gapTo(l, x, z)));
+    return d < 6 ? d : Infinity;
+  }
+
   /** True over open water, but not on a bridge. */
   afloat(x: number, z: number): boolean {
     return (this.flag(x, z) & Bed) !== 0;
@@ -312,15 +325,15 @@ class PlaceLayout extends LotLayout {
     this.land = land;
   }
 
-  /** Nothing is put on the tracks of the streetcars. */
+  /** Nothing is put on the tracks of trains and streetcars. */
   protected override free(x: number, z: number, r: number): boolean {
-    return super.free(x, z, r) && !(this.land.tram && this.land.tram.gap(x, z) < r + 1.5);
+    return super.free(x, z, r) && this.land.railGap(x, z) >= r + 1.5;
   }
 
   run(): void {
     const { w, land } = this;
     const { half } = w;
-    const rails = [...land.data.tracks.map(points), ...(land.tram ? [land.tram.there.points, land.tram.back.points] : [])].map((l): Path => ({ surface: 'rail', half: 1.35, points: l }));
+    const rails = land.rails.map((l): Path => ({ surface: 'rail', half: 1.35, points: l.points as P[] }));
     for (const l of [...land.lines, ...rails]) {
       // Only what lies on the map counts for the match.
       let open: P[] = [];

@@ -76,7 +76,8 @@ function on(r: Rail, s: number): P {
   return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
 }
 
-function gapTo({ points }: Rail, x: number, z: number): number {
+/** How far a point is from a line. */
+export function gapTo({ points }: { readonly points: readonly P[] }, x: number, z: number): number {
   let best = Infinity;
   for (let i = 1; i < points.length; i++) {
     const [a, b] = [points[i - 1]!, points[i]!];
