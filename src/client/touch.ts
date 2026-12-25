@@ -36,7 +36,7 @@ export function steer(x: number, y: number): { gear: number; turn: number; surge
 export function swing(x: number, y: number): [number, number] {
   const far = Math.hypot(x, y);
   if (far < 0.1) return [0, 0];
-  const speed = Math.min(1, (far - 0.1) / 0.9) ** 1.9 / far;
+  const speed = Math.min(1, (far - 0.1) / 0.9) ** 2.8 / far;
   return [x * speed, y * speed * 0.6];
 }
 

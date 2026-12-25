@@ -30,3 +30,9 @@ test('the aiming stick is slow near the middle and rests when nearly centred', (
   assert.ok(swing(0.3, 0)[0] < 0.08);
   assert.ok(swing(-0.5, 0)[0] < 0);
 });
+
+test('half a pull on the aiming stick swings at about a tenth of the full speed', () => {
+  const at = Array.from({ length: 101 }, (_, i) => swing(i / 100, 0)[0]);
+  at.forEach((v, i) => i && assert.ok(v >= at[i - 1]!, 'never slower for more'));
+  assert.ok(at[30]! < 0.02 && at[50]! > 0.08 && at[50]! < 0.13 && at[80]! > 0.4, `${at[30]} ${at[50]} ${at[80]}`);
+});
