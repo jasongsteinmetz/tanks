@@ -1,13 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Losses, nextTry } from '../src/client/rescue.ts';
+import { Losses, nextTry, note, story, WAITS } from '../src/client/rescue.ts';
 
-test('a phone that drops the picture gets a more careful way to draw each time', () => {
-  const gpu = { gl: false, quality: 1 as const };
-  const second = nextTry(0, gpu, true, false)!;
-  assert.deepEqual(second, { gl: true, quality: 1 }, 'the older way to draw first');
-  assert.deepEqual(nextTry(1, second, true, false), { gl: true, quality: -1 }, 'then the lightest graphics');
-  assert.equal(nextTry(4, { gl: true, quality: -1 }, true, false), null, 'and no endless loop');
+test('a phone that drops the picture gets the lightest one at once, and no endless loop', () => {
+  const second = nextTry(0, { gl: false, quality: 1 }, true, false)!;
+  assert.deepEqual(second, { gl: true, quality: -1 });
+  assert.deepEqual(nextTry(1, second, true, false), second);
+  assert.equal(nextTry(4, second, true, false), null);
+});
+
+test('it keeps trying for longer than Chrome blocks a page', () => {
+  assert.ok(WAITS.reduce((a, b) => a + b) > 125);
+});
+
+test('the report tells what happened before, and only the latest of it', () => {
+  for (let i = 0; i < 20; i++) note(`thing ${i}`);
+  const h = story(performance.now());
+  assert.ok(h.includes('thing 19') && h.includes('thing 6') && !h.includes('thing 5,'));
 });
 
 test('a computer tries the same again first, and a page in the background keeps its settings', () => {

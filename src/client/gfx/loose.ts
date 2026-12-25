@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { attribute, exp, float, mix, positionGeometry, saturate, smoothstep, texture, varying, vec3 } from 'three/tsl';
 import { type Debris, Form, ROCK } from '../debris.ts';
 import { env } from './env.ts';
+import { note } from '../rescue.ts';
 import type { Surfaces } from './textures.ts';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
@@ -72,6 +73,7 @@ export class Loose {
       this.heat[p.form]!.setX(k, p.hot * Math.exp(-p.age * 1.3));
     });
     this.meshes.forEach((mesh, f) => {
+      if (!mesh.visible && n[f]) note(`loose pieces of form ${f} appear`);
       mesh.count = n[f]!;
       mesh.visible = n[f]! > 0;
       if (!mesh.visible) return;

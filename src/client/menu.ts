@@ -122,6 +122,11 @@ export class Menu {
     setTimeout(() => t.remove(), ms);
   }
 
+  /** Takes away the lines that are still on screen. */
+  hush(): void {
+    this.toastBox.replaceChildren();
+  }
+
   /** Redraws when the lobby changed. Keeps the focus and the text that is being typed. */
   refresh(force = false): void {
     if (this.screen === 'list' && this.online.lobby) this.screen = 'room';

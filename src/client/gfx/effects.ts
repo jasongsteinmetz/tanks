@@ -13,6 +13,7 @@ import { Mark, Marks } from './marks.ts';
 import { overlay } from './overlay.ts';
 import { Debris, fetchEngine, Form, type Hull } from '../debris.ts';
 import { Loose } from './loose.ts';
+import { note } from '../rescue.ts';
 import type { Broken } from './panes.ts';
 import { Look, Particles } from './particles.ts';
 import type { Surfaces } from './textures.ts';
@@ -135,6 +136,11 @@ export class Effects {
         if (this.world === world && this.pieces && !this.debris) this.debris = new Debris(r, world, this.pieces);
       }, (err: unknown) => console.warn('no physics for debris', err));
     }
+  }
+
+  /** Takes smoke, fire and sparks away. Whatever still burns makes new ones. */
+  clear(): void {
+    this.particles.clear();
   }
 
   /** Prepares the shaders of the loose pieces. */
@@ -343,6 +349,7 @@ export class Effects {
   /** `size` 1 is a fuel tank, 2.4 a tanker or a filling station. */
   blast(x: number, y: number, z: number, size: number, wall: readonly [number, number, number] | null = [0, 1, 0]): void {
     this.lastBlast = performance.now();
+    note(`explosion ${size.toFixed(1)} at ${Math.round(this.far(x, y, z))} m`);
     const p = this.particles;
     const d = this.far(x, y, z);
     const ground = this.world?.terrain(x, z) ?? 0;
@@ -438,6 +445,7 @@ export class Effects {
 
   /** Clouds that roll out while a building comes down. `stage` 3 is the whole of it. */
   collapse(b: Building, stage: number): void {
+    note(`collapse stage ${stage}`);
     const p = this.particles;
     const area = (b.hx + b.hz) / 2;
     const tower = topples(b.style) && stage >= 3;

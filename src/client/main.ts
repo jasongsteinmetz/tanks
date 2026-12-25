@@ -20,7 +20,7 @@ import { fingers, weak } from './touch.ts';
 import { badLine, type Link } from './link.ts';
 import { Menu } from './menu.ts';
 import { Online } from './online.ts';
-import { keep, type Loss, Losses, nextTry } from './rescue.ts';
+import { keep, type Loss, Losses, nextTry, note, story, WAITS } from './rescue.ts';
 import { change, firstVisit, settings, skyFor, skyIn } from './settings.ts';
 import { View } from './view.ts';
 import { WorkerLink } from './workerlink.ts';
@@ -135,7 +135,7 @@ async function start(): Promise<void> {
       `Map ${MAPS[world.map]!.key}, ${game ? `${Math.round(game.net.time)} s into the match` : 'behind the menu'}, page open for ${Math.round(performance.now() / 1000)} s${document.hidden ? ', in the background' : ''}`,
       `Quality ${settings.quality}, ${width} x ${height}, resolution ${Math.round(stage.auto * 100)}%, ${Math.round(stage.frameMs)} ms per frame, longest lately ${Math.round(longest)} ms`,
       `${stage.last[0]} draws, ${stage.last[1]} triangles, ${Math.round((memory.total ?? 0) / 1e6)} MB for graphics, ${effects.debris?.pieces.length ?? 0} loose pieces, last explosion ${Number.isFinite(blast) ? `${blast.toFixed(1)} s before` : 'none'}`,
-      `Then: ${next}`, navigator.userAgent].join('\n');
+      `Before: ${story(performance.now()) || 'nothing special'}`, `Then: ${next}`, navigator.userAgent].join('\n');
   }
 
   /** The graphics chip dropped the picture. The match goes on, so it has to come back quickly. */
@@ -146,6 +146,7 @@ async function start(): Promise<void> {
     }
     view.away = true;
     const background = document.hidden || performance.now() - shownAt < 3000 && shownAt > 3000;
+    const before = settings.quality;
     const plan = nextTry((background ? asleep : losses).add(performance.now()), { gl: view.stage.backend !== 'WebGPU', quality: settings.quality }, input.touch, background);
     keep(describe(loss, plan ? `${plan.gl ? 'WebGL 2' : 'WebGPU'}, quality ${plan.quality}` : 'gave up'));
     if (game?.net.mode === Mode.Solo && !game.over) pause();
@@ -154,27 +155,41 @@ async function start(): Promise<void> {
       return;
     }
     menu.toast('The device dropped the picture. Bringing it back');
+    note('picture lost');
     // A page in the background would only lose the new one too.
     if (document.hidden) await new Promise<void>((done) => document.addEventListener('visibilitychange', () => done(), { once: true }));
-    try {
+    if (input.touch && (plan.gl !== settings.gl || plan.quality !== settings.quality)) change({ gl: plan.gl, quality: plan.quality });
+    else settings.quality = plan.quality;
+    for (let n = 0; ; n++) {
+      lostAgain = null;
       const fresh = canvas.cloneNode() as HTMLCanvasElement;
       canvas.replaceWith(fresh);
       canvas = fresh;
       input.listen(canvas);
-      if (input.touch && (plan.gl !== settings.gl || plan.quality !== settings.quality)) change({ gl: plan.gl, quality: plan.quality });
-      else settings.quality = plan.quality;
-      await view.restart(canvas, plan.quality, plan.gl);
-      menu.backend = view.stage.backend;
-      resize();
-    } catch (err) {
-      console.error(err);
-      lostAgain = { api: 'Restart', message: String(err), reason: '' };
+      try {
+        await view.restart(canvas, plan.quality, plan.gl);
+        break;
+      } catch (err) {
+        console.error(err);
+        note(`restart refused: ${String(err).slice(0, 90)}`);
+        const wait = WAITS[n];
+        if (!wait) {
+          menu.toast('The picture could not be brought back. Load the page again.', 60_000);
+          return;
+        }
+        if (n === 1) menu.hush();
+        if (n === 1) menu.toast('The browser holds the picture back for up to two minutes. Loading the page again is quicker.', 30_000);
+        await new Promise((done) => setTimeout(done, wait * 1000));
+      }
     }
+    menu.backend = view.stage.backend;
+    menu.hush();
+    resize();
     view.away = false;
-    const again = lostAgain;
+    const again = lostAgain as Loss | null;
     lostAgain = null;
     if (again) void rescue(again);
-    else menu.toast('The picture is back');
+    else menu.toast(plan.quality < before && input.touch ? 'The picture is back, with the graphics on Lowest' : 'The picture is back');
   }
 
   /** A phone or tablet has no room to spare for the browser's own bars. Works only right after a tap. */
@@ -414,6 +429,8 @@ async function start(): Promise<void> {
     else idle(dt * speed);
     seen++;
     longest = Math.max(longest * 0.995, dt * 1000);
+    // Only a frame that stands out, so that a slow device keeps room for other notes.
+    if (dt * 1000 > Math.max(120, view.stage.frameMs * 4)) note(`frame of ${Math.round(dt * 1000)} ms`);
     if (settings.auto && !still && !view.away) view.stage.adapt(dt * 1000);
   };
   const tick = (now: number): void => {

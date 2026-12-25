@@ -25,10 +25,12 @@ const SPELL = 5 * 60_000;
 export function nextTry(before: number, now: Plan, touch: boolean, background: boolean): Plan | null {
   if (background && before < 6) return now;
   if (before >= 4) return null;
-  // A computer usually recovers from a driver that was restarted. Phones fail the same way again.
-  if (!now.gl) return { gl: touch || before > 0, quality: now.quality };
+  // Chrome blocks a page for two minutes after the second loss, so a phone gets the lightest picture at once.
+  if (touch) return { gl: true, quality: -1 };
+  // A computer usually recovers from a driver that was restarted.
+  if (!now.gl) return { gl: before > 0, quality: now.quality };
   if (before === 0) return now;
-  return { gl: true, quality: touch ? -1 : (Math.min(now.quality, 0) as Quality) };
+  return { gl: true, quality: Math.min(now.quality, 0) as Quality };
 }
 
 export class Losses {
@@ -42,13 +44,27 @@ export class Losses {
   }
 }
 
+/** Seconds to wait before each new try while the browser refuses to draw. Chrome does so for two minutes. */
+export const WAITS: readonly number[] = [1, 4, 10, 15, 15, 15, 15, 15, 15, 15, 15, 15];
+
+const past: { at: number; what: string }[] = [];
+
+/** Remembers what the picture just went through, for the report. */
+export function note(what: string): void {
+  past.push({ at: performance.now(), what });
+  if (past.length > 14) past.shift();
+}
+
+/** The last notes, each with the seconds that have passed since. */
+export const story = (now: number): string => past.map((p) => `${((now - p.at) / 1000).toFixed(1)} s ago ${p.what}`).join(', ');
+
 const KEY = 'tanks.graphics';
 
 /** Keeps the last few reports in this browser. They are never sent anywhere. */
 export function keep(report: string): void {
   try {
     const list = JSON.parse(localStorage.getItem(KEY) ?? '[]') as string[];
-    localStorage.setItem(KEY, JSON.stringify([report, ...list].slice(0, 3)));
+    localStorage.setItem(KEY, JSON.stringify([report, ...list].slice(0, 4)));
   } catch {
     // Without storage there is no report.
   }

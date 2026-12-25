@@ -80,6 +80,14 @@ class Pool {
     info.setXYZW(i, p.look, Math.random(), p.floor ?? -100, p.glow ?? 0);
   }
 
+  /** Ends every one of them at once. */
+  clear(): void {
+    const born = this.data[0]!;
+    for (let i = 0; i < this.size; i++) born.setW(i, -1e6);
+    this.from = this.next = 0;
+    this.count = this.size;
+  }
+
   flush(): void {
     if (!this.count) return;
     for (const a of this.data) {
@@ -198,6 +206,11 @@ export class Particles {
   add(p: Puff): void {
     const additive = p.look === Look.Fire || p.look === Look.Spark || p.look === Look.Flash || p.look === Look.Ember;
     (additive ? this.bright : this.soft).add(p);
+  }
+
+  clear(): void {
+    this.soft.clear();
+    this.bright.clear();
   }
 
   flush(): void {

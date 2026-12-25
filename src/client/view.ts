@@ -72,6 +72,8 @@ export class View {
 
   /** Shows the same scene on a new canvas after the graphics chip dropped the old one. */
   async restart(canvas: HTMLCanvasElement, quality: Quality, forceWebGL: boolean): Promise<void> {
+    // Something that was just drawn may have been too much, so the new picture starts without it.
+    this.effects.clear();
     await this.stage.restart(canvas, quality, forceWebGL);
     this.setQuality(quality);
     if (this.blind) return;

@@ -17,7 +17,7 @@ import { cloudsOf, lightOf } from './light.ts';
 import { lite, repaint } from './lite.ts';
 import { setExtraTargets } from './overlay.ts';
 import { Reflections } from './reflect.ts';
-import type { Loss } from '../rescue.ts';
+import { type Loss, note } from '../rescue.ts';
 
 /** -1 is for tablets with small graphics chips. */
 export type Quality = -1 | 0 | 1 | 2 | 3;
@@ -320,6 +320,7 @@ export class Stage {
     else if (this.frameAvg < target * 0.97 && this.auto < 1) next = Math.min(1, this.auto + 0.04);
     if (next === this.auto) return;
     this.auto = next;
+    note(`resolution ${Math.round(next * 100)}%`);
     this.hold = 70;
     this.resize(this.width, this.height);
   }
