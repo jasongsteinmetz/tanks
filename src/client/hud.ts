@@ -438,7 +438,8 @@ export class Hud {
       cells.mends!.flag('need', a.mends > 0 && a.repairWait === 0 && (own.body.parts !== 0 || own.hp < SPECS[own.body.cls]!.hp * 0.5));
       const flying = g.planes.some((o) => o.seat === net.seat?.id && o.t < 2);
       const asking = g.airUntil > env.time.value;
-      cells.air!.set(flying ? (finger ? 'INBOUND' : 'A-10 INBOUND') : finger ? (asking ? 'AGAIN' : `A-10 ${net.seat?.air ? 1 : 0}`) : `G  A-10  ${net.seat?.air ? 1 : 0}`);
+      // Once in each match, so there is no number: the button goes dim instead.
+      cells.air!.set(flying ? (finger ? 'INBOUND' : 'AIRSTRIKE INBOUND') : finger ? (asking ? 'AGAIN' : 'AIRSTRIKE') : 'G  AIRSTRIKE');
       cells.air!.flag('none', !net.seat?.air && !flying);
       cells.air!.flag('on', asking || flying);
       cells.mg!.style('transform', `scaleX(${a.mgHeat.toFixed(2)})`);
@@ -607,14 +608,14 @@ export class Hud {
     }
     if (g.airUntil > env.time.value) {
       const l = this.label('air', 'ammo');
-      l.name.set(g.airClear ? `A-10 HERE?  ${Math.round(Math.hypot(g.rig.look.x - here.x, g.rig.look.z - here.z))} m  ·  G TO CALL` : 'TOO FAR FOR THE A-10');
+      l.name.set(g.airClear ? `AIRSTRIKE HERE?  ${Math.round(Math.hypot(g.rig.look.x - here.x, g.rig.look.z - here.z))} m  ·  ${g.input.touch ? 'TAP AGAIN' : 'G TO CALL'}` : 'TOO FAR FOR AN AIRSTRIKE');
       this.place(l.at, p.copy(g.rig.look).setY(g.rig.look.y + 1.6), false);
     }
     for (const o of g.planes) {
       if (o.t > 1.8 || (o.team !== net.team && Math.hypot(o.x - here.x, o.z - here.z) > 60)) continue;
       const l = this.label(`a${o.seat}`, 'ping');
       l.root.style.color = TEAM_CSS[2];
-      l.name.set(o.t < 0 ? `A-10  ${Math.ceil(-o.t)} s` : 'A-10 GUNS');
+      l.name.set(o.t < 0 ? `AIRSTRIKE  ${Math.ceil(-o.t)} s` : 'AIRSTRIKE');
       this.place(l.at, p.set(o.x, o.y + 5, o.z), false);
     }
     net.world.supplies.forEach((s, i) => {

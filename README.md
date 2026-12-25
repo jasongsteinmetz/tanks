@@ -64,12 +64,12 @@ connection can be resumed for 30 seconds.
 | Space, held | Machine gun | Shift, held | Engine surge |
 | 1, 2 | Armour piercing, high explosive | F | Smoke |
 | L | Headlights | E, held | Repair while standing still |
-| G, twice | A-10 air support where you look, once in each match | | |
+| G, twice | Airstrike where you look, once in each match: a P-47 in the village, an A-10 elsewhere | | |
 | Q | Mark a place | C, held, then a number | Quick message |
 | M | Large map, press again to close | P or Esc | Menu |
 | Tab, held | Scores | V | Camera: chase, wide chase, driver |
 
-The first press of G shows where the A-10 would shoot, the second one calls it. Red smoke marks
+The first press of G shows where the plane would shoot, the second one calls it. Red smoke marks
 the place for everybody, and the guns follow five seconds later: enough time to drive out of it.
 Roofs give shelter.
 

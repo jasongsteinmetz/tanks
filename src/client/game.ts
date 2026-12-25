@@ -283,7 +283,7 @@ export class Game {
         sound.play('smoke', e.x, world.ground(e.x, e.z, 3) + 1, e.z, 0.9);
         if (e.team === net.team) {
           sound.ui('radio');
-          hud.notice('A-10 INBOUND', 'good', e.seat === net.seat?.id ? `guns in ${AIR_LEAD} seconds` : `called by ${caller}`);
+          hud.notice('AIRSTRIKE INBOUND', 'good', e.seat === net.seat?.id ? `guns in ${AIR_LEAD} seconds` : `called by ${caller}`);
         } else if (close) {
           sound.ui('warn');
           hud.notice('AIR STRIKE ON YOU', 'bad', 'get away from the red smoke');
@@ -560,7 +560,7 @@ export class Game {
   /** Whether the plane can shoot at what the player looks at. */
   get airClear(): boolean {
     const { x, y, z } = this.rig.look;
-    return Math.hypot(x - this.drawn.x, z - this.drawn.z) < AIR_RANGE - 3 && Math.max(Math.abs(x), Math.abs(z)) < 283 && y < this.net.world.ground(x, z, y + 1) + 45;
+    return Math.hypot(x - this.drawn.x, z - this.drawn.z) < AIR_RANGE - 3 && Math.max(Math.abs(x), Math.abs(z)) < this.net.world.half - 9 && y < this.net.world.ground(x, z, y + 1) + 45;
   }
 
   // ---- every frame ----

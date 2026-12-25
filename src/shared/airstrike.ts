@@ -1,4 +1,4 @@
-// Close air support: one gun run by an A-10 for each driver and match. The plane comes over
+// Close air support: one gun run by a plane for each driver and match. The plane comes over
 // the driver's shoulder, so its shells walk away from the caller along the line of sight.
 
 import { Mode, Part, SPECS } from './config.ts';
@@ -21,7 +21,7 @@ const ROUNDS = 36;
 const SLOPE = 0.6;
 const REACH = 140;
 /** No ground is hit closer to the edge of the map than this. */
-const EDGE = 284;
+const EDGE = 8;
 
 /** Share of its full hull that each near shell costs a tank, and the most that one run can cost it. */
 function bite(m: Match, t: Tank): readonly [number, number] {
@@ -37,7 +37,7 @@ export function callAir(m: Match, seat: Seat, tx: number, tz: number): boolean {
   if (m.over || !seat.air || !me || !Number.isFinite(tx) || !Number.isFinite(tz)) return false;
   const { x: ox, z: oz, yaw } = me.body;
   const far = Math.hypot(tx - ox, tz - oz);
-  if (far > AIR_RANGE || Math.abs(tx) > EDGE || Math.abs(tz) > EDGE) return false;
+  if (far > AIR_RANGE || Math.max(Math.abs(tx), Math.abs(tz)) > m.world.half - EDGE) return false;
   seat.air = false;
   m.seatsChanged();
   const dx = far > 2 ? (tx - ox) / far : Math.sin(yaw);
@@ -52,10 +52,11 @@ export function callAir(m: Match, seat: Seat, tx: number, tz: number): boolean {
 function land(m: Match, seat: Seat, taken: Map<Tank, number>, tx: number, tz: number, dx: number, dz: number, i: number): void {
   if (m.over) return;
   const w = m.world;
+  const rim = w.half - EDGE;
   const along = (i / (ROUNDS - 1) - 0.5) * 2 * AIR_LONG + m.rng.range(-2.5, 2.5);
   const side = m.rng.range(-AIR_WIDE, AIR_WIDE);
-  const x = clamp(tx + dx * along + dz * side, -EDGE, EDGE);
-  const z = clamp(tz + dz * along - dx * side, -EDGE, EDGE);
+  const x = clamp(tx + dx * along + dz * side, -rim, rim);
+  const z = clamp(tz + dz * along - dx * side, -rim, rim);
   const y = w.terrain(x, z) + 0.4;
   // Follow the shell down, because roofs and walls stop it.
   const [ux, uy, uz] = [dx * Math.cos(SLOPE), -Math.sin(SLOPE), dz * Math.cos(SLOPE)];

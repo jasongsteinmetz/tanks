@@ -35,7 +35,7 @@ const HINTS: Hint[] = [
   { id: 'shells', text: '1  for armour piercing,  2  for high explosive against walls and light machines', touch: 'Tap  AP  for armour piercing,  HE  for high explosive against walls and light machines', doing: (g) => held(g, Btn.He), enough: 0.2 },
   { id: 'view', text: 'V  switches between the chase view, a wider one and the driver', touch: 'VIEW  switches between the chase view, a wider one and the driver', when: (g) => !g.rig.inSight, doing: (g) => g.rig.view !== 0, enough: 0 },
   { id: 'team', text: 'Q  marks a spot for your team,  C  for short messages', touch: 'MARK  shows your team a spot,  SAY  sends short messages', when: (g) => g.net.mode !== Mode.Solo, doing: (g) => g.pings.length > 0 || g.input.picking, enough: 0 },
-  { id: 'air', text: 'G  twice calls an A-10 to where you look, once in each match', touch: 'Tap  A-10  twice to call it to where you look, once in each match', when: (g) => g.net.seat?.air === true && g.target >= 0, doing: (g) => g.planes.length > 0, enough: 0 },
+  { id: 'air', text: 'G  twice calls an airstrike to where you look, once in each match', touch: 'Tap  AIRSTRIKE  twice to call a plane to where you look, once in each match', when: (g) => g.net.seat?.air === true && g.target >= 0, doing: (g) => g.planes.length > 0, enough: 0 },
   { id: 'surge', text: 'Hold  Shift  for extra engine power', when: (g) => own(g).body.v > 4, doing: (g) => held(g, Btn.Surge), enough: 0.5 },
 ];
 

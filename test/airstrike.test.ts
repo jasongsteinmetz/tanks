@@ -105,3 +105,12 @@ test('all players hear about the plane and its shells', () => {
   assert.equal(got[0]!.rounds, 36);
   assert.equal(got[0]!.left, false);
 });
+
+test('an airstrike reaches the outer parts of a large map, but not the ground beyond it', () => {
+  const m = new Match({ seed: 5, mode: Mode.Coop, map: MapId.Tampa });
+  const a = m.addSeat(1, 'A', Team.A, true);
+  const { x, z } = a.tank!.body;
+  assert.ok(Math.max(Math.abs(x), Math.abs(z)) > 400, 'the team starts far from the middle');
+  assert.equal(callAir(m, a, x, -m.world.half - 5), false);
+  assert.equal(callAir(m, a, x + 40, z + 40), true);
+});
