@@ -12,6 +12,11 @@ root="${SITE_ROOT:-/srv}/$address"
 caddy="${CADDY_DIR:-/etc/caddy}"
 [[ -f "$root/releases/$release/index.html" ]] || { echo "The files are missing: $root/releases/$release" >&2; exit 1; }
 
+# The Android app is not in the repository, so a release without it keeps the one that is there.
+if [[ -f "$root/current/tanks.apk" && ! -f "$root/releases/$release/tanks.apk" ]]; then
+	cp -p "$root/current/tanks.apk" "$root/releases/$release/tanks.apk"
+fi
+
 install -d -m 755 "$caddy/sites"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -33,6 +38,11 @@ www.$address {
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 		Cache-Control "public, max-age=300"
+	}
+	@app path *.apk
+	header @app {
+		Content-Type "application/vnd.android.package-archive"
+		X-Robots-Tag noindex
 	}
 	file_server
 }

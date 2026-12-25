@@ -1,0 +1,85 @@
+# Builds the Android app and tries it on emulators. The app, the pictures and the device logs are at the
+# bottom of each run's page. The app there is not signed: see android/sign.sh.
+name: Android app
+on:
+  workflow_dispatch:
+  push:
+    paths: ['android/**', '.github/workflows/android.yml']
+permissions:
+  contents: read
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm run build
+      - run: ./gradlew --no-daemon assembleDebug assembleRelease -PversionCode=${{ github.run_number }}
+        working-directory: android
+      - uses: actions/upload-artifact@v6
+        with:
+          name: apk
+          path: android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+  try:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 36]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v7
+        with:
+          name: apk
+      - name: Start a phone
+        run: |
+          mkdir -p shots "$HOME/.android/avd"
+          # The tool that makes a phone and the one that runs it disagree on where phones are kept.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          yes | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
+          echo no | "$tools/avdmanager" create avd --name phone --device pixel_7 --package "$image"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          # With swiftshader_indirect the game's picture stays black, in Chrome as well.
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swangle_indirect -memory 4096 -cores 4 > shots/emulator.log 2>&1 &
+          phone=$!
+          for i in $(seq 100); do
+            [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed 2> /dev/null)" = 1 ] && exit 0
+            kill -0 $phone || break
+            sleep 3
+          done
+          tail -40 shots/emulator.log
+          exit 1
+      - name: Play on it
+        shell: bash
+        run: |
+          node android/check.mjs debug/app-debug.apk shots 2>&1 | tee shots/check.txt
+      - if: failure()
+        run: grep -E "Tanks +:|AndroidRuntime|am_crash|am_anr|Process com.playyourmap|has died" shots/log*.txt | tail -60
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: phone-${{ matrix.api }}
+          path: shots

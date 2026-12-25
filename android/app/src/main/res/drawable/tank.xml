@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A tank from the side. Only the middle 66 of the 108 units are sure to show. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#E8A33D" android:pathData="M57,43.5 L84,40.5 L84,44 L57,47.5 Z" />
+    <path android:fillColor="#E8A33D" android:pathData="M37,39 L52,39 L58,42 L60,50 L33,50 Z" />
+    <path android:fillColor="#E8A33D" android:pathData="M25,52 L75,52 L82,57 L78,60 L27,60 Z" />
+    <path android:fillColor="#E8A33D" android:fillType="evenOdd"
+        android:pathData="M30,62 L76,62 A6.5,6.5 0 0 1 76,75 L30,75 A6.5,6.5 0 0 1 30,62 Z
+            M31,65.5 a3,3 0 1 0 0.01,0 Z M42,65.5 a3,3 0 1 0 0.01,0 Z M53,65.5 a3,3 0 1 0 0.01,0 Z M64,65.5 a3,3 0 1 0 0.01,0 Z M75,65.5 a3,3 0 1 0 0.01,0 Z" />
+</vector>
