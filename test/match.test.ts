@@ -235,3 +235,17 @@ test('wider maps get larger teams and more machines, and nobody starts inside an
   const seated = wide.tanks.filter((t) => t.seat);
   for (const a of seated) for (const b of seated) if (a !== b) assert.ok(Math.hypot(a.body.x - b.body.x, a.body.z - b.body.z) > 8);
 });
+
+test('the extra tanks of a large team never start in a closed yard', () => {
+  const m = new Match({ seed: 4, mode: Mode.Versus, map: MapId.Tampa });
+  const nav = m.nav as unknown as { cost: Uint8Array; n: number; cell(v: number): number };
+  // Walls around the ground beside every starting place, where the first extra tank would go.
+  const yards = m.world.spawns[0].map((s) => m.nav.snap(s.x, s.z + 10)).filter((y) => m.world.spawns[0].every((s) => Math.hypot(s.x - y.x, s.z - y.z) > 8));
+  for (const y of yards) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (Math.max(Math.abs(i), Math.abs(j)) === 2) nav.cost[(nav.cell(y.z) + j) * nav.n + nav.cell(y.x) + i] = 255;
+  const home = m.world.spawns[0][0]!;
+  for (let i = 0; i < 7; i++) {
+    const { body: b } = m.addSeat(i + 1, `Driver ${i + 1}`, Team.A, false).tank!;
+    const end = m.nav.path(b.x, b.z, home.x, home.z).at(-1) ?? b;
+    assert.ok(Math.hypot(end.x - home.x, end.z - home.z) < 7, `tank ${i + 1} is shut in at ${b.x.toFixed(0)},${b.z.toFixed(0)}`);
+  }
+});
