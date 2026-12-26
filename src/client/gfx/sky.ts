@@ -101,9 +101,10 @@ export class Sky {
     const veiled = mix(whole(mix(plainBlue, vec3(0.075, 0.068, 0.062), reek) as Vec3), soil.mul(1.1), smoothstep(this.rim, 0, dir.y).mul(0.75).mul(env.thick.oneMinus()));
     mirrored.colorNode = mix(soil, veiled, smoothstep(-0.03, 0.03, dir.y));
     this.alone.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), mirrored));
-    this.dome = new THREE.Mesh(new THREE.SphereGeometry(1400, 48, 24), mat);
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(1750, 48, 24), mat);
     this.dome.frustumCulled = false;
-    this.dome.renderOrder = -10;
+    // Behind everything, and drawn last, so that only the part that shows costs time.
+    this.dome.renderOrder = 0.7;
     this.group.add(this.dome);
     scene.add(this.group);
 
