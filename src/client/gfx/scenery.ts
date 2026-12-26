@@ -18,6 +18,7 @@ import type { Ground } from './ground.ts';
 import type { Lights, LightSource } from './lights.ts';
 import { overlay } from './overlay.ts';
 import type { Broken, Panes } from './panes.ts';
+import { either, laid, later } from './photos.ts';
 import { movingPieces, Move, StateStore, type Template, unpackColour } from './pieces.ts';
 import { STILL } from './shadows.ts';
 import type { Surfaces } from './textures.ts';
@@ -106,7 +107,8 @@ export abstract class Scenery {
     // Street lamps and shop lights are off by day.
     if (env.day.value && (code === Blink.Lamp || code === Blink.Neon)) return;
     const source = this.lights.add(x, y - 0.25, z, color, 0, range);
-    this.lamps.push({ solid: s.id, building: -1, source, code, rnd, power });
+    // A traffic light does not redden a sunny street.
+    this.lamps.push({ solid: s.id, building: -1, source, code, rnd, power: code === Blink.Signal && env.day.value ? power * 0.1 : power });
     if (halo > 0) this.halos.push({ x, y, z, size: halo, color, power: 1, code, rnd, id: s.id, cone });
   }
 
@@ -461,12 +463,34 @@ export function propMaterial(s: Surfaces, store: StateStore): THREE.MeshStandard
   const brick = is(Skin.Brick);
   const concrete = is(Skin.Concrete);
   const metal = is(Skin.Metal);
-  const wood = is(Skin.Wood);
+  const straw = is(Skin.Straw);
+  const wood = is(Skin.Wood).add(straw);
   const relief = brickN.xy.mul(brick).add(wallN.xy.mul(concrete.mul(0.7).add(wood.mul(0.4)))).add(ribN.xy.mul(metal)).add(vec2(0.5).mul(float(1).sub(brick).sub(concrete.mul(0.7)).sub(wood.mul(0.4)).sub(metal))).mul(2).sub(1);
   const rust = smoothstep(0.55, 0.78, tone.g.mul(0.6).add(fine.g.mul(0.45))).mul(metal.mul(0.8).add(surf.y.greaterThan(0.7).select(0.3, 0)));
   const burn = moved.burn;
   let color: Vec3 = varying(base) as Vec3;
+  const side = n0.x.greaterThan(n0.z).select(vec3(0, 0, 1), vec3(1, 0, 0));
+  // With photos: brick, concrete, steel, boards, straw and bark as they really look.
+  const real = later(() => {
+    const raw = varying(base) as Vec3;
+    const lies = n0.y.greaterThan(max(n0.x, n0.z));
+    const bark = is(Blink.Sway);
+    const boards = is(Skin.Wood);
+    const rest = float(1).sub(brick).sub(concrete).sub(boards).sub(straw).sub(bark).clamp(0, 1);
+    const own = varying(surf.x);
+    const skin = laid(lies.select(at.xz, vec2(n0.x.greaterThan(n0.z).select(at.z, at.x), at.y.negate())) as THREE.Node<'vec2'>, tone.g as Float, [
+      { photo: 'brick', metres: 1.15, share: brick as Float, colour: raw.mul(0.8) as Vec3, own: 0.25, rows: true, rough: own as Float },
+      { photo: 'concrete', metres: 2.4, share: concrete as Float, colour: raw.mul(0.85) as Vec3, own: 0, bump: 1.3, rough: own as Float },
+      { photo: 'planks', metres: 2.1, share: boards as Float, colour: raw.mul(0.85) as Vec3, own: 0.15, rows: true, rough: own as Float },
+      { photo: 'turf', metres: 0.9, share: straw as Float, colour: raw as Vec3, own: 0, bump: 2, rough: own as Float },
+      { photo: 'bark', metres: 1.3, share: bark as Float, colour: raw.mul(1.25) as Vec3, own: 0.25, bump: 1.6, rough: own as Float },
+      { photo: 'steel', metres: 1.6, share: rest as Float, colour: raw.mul(0.95) as Vec3, own: 0, bump: 0.6, rough: own as Float },
+    ]);
+    const push = lies.select(vec3(skin.slope.x, 0, skin.slope.y), side.mul(skin.slope.x).add(vec3(0, skin.slope.y.negate(), 0)));
+    return { ...skin, push: push.add(vec3(0).add(side.mul(relief.x.mul(metal)))) as Vec3 };
+  });
   color = color.mul(mix(float(1), brickN.w.mul(1.1).add(0.2), brick)) as Vec3;
+  color = either('vec3', () => real().colour, color);
   color = mix(color, vec3(0.1, 0.045, 0.02), rust) as Vec3;
   color = color.mul(tone.r.mul(0.45).add(0.68)).mul(float(1).sub(runs.mul(0.25).mul(float(1).sub(n0.y)))).mul(mix(float(1), fine.g.mul(0.7).add(0.55), wood.add(concrete))) as Vec3;
   color = mix(color, vec3(0.012, 0.011, 0.01).add(fine.g.mul(0.018)), burn) as Vec3;
@@ -474,13 +498,13 @@ export function propMaterial(s: Surfaces, store: StateStore): THREE.MeshStandard
   // Sand settles on everything in the desert.
   mat.colorNode = mix(color, vec3(0.42, 0.32, 0.2), env.sand.mul(top.mul(0.4).add(0.12)).mul(float(1).sub(burn)).mul(tone.g));
   const wet = max(top.mul(0.55), smoothstep(0.5, 0.75, runs).mul(0.35)).mul(env.wet);
-  mat.roughnessNode = mix(varying(surf.x).add(rust.mul(0.35)), float(0.13), wet.mul(float(1).sub(burn.mul(0.7)))).add(fine.a.sub(0.5).mul(0.08)).clamp(0.04, 1);
+  mat.roughnessNode = mix(either('float', () => real().rough, varying(surf.x)).add(rust.mul(0.35)), float(0.13), wet.mul(float(1).sub(burn.mul(0.7)))).add(fine.a.sub(0.5).mul(0.08)).clamp(0.04, 1);
   mat.metalnessNode = varying(surf.y).mul(float(1).sub(rust)).mul(float(1).sub(burn.mul(0.8)));
   const shine = varying(glow.mul(blinkNode(code as Float, surf.w as Float)));
   const embers = smoothstep(0.62, 0.82, tone.g.mul(0.5).add(fine.g.mul(0.6))).mul(burn).mul(smoothstep(0, 0.6, sin(env.time.mul(0.9).add(at.x.mul(3))).mul(0.2).add(0.6)));
   mat.emissiveNode = varying(base).mul(shine).mul(env.day.mul(env.sand.oneMinus()).mul(-0.94).add(1)).mul(float(1).sub(burn)).add(vec3(1.3, 0.24, 0.03).mul(embers).mul(0.8));
-  const side = n0.x.greaterThan(n0.z).select(vec3(0, 0, 1), vec3(1, 0, 0));
-  const n = normalWorld.add(side.mul(relief.x.mul(0.8))).add(vec3(0, 1, 0).mul(relief.y.mul(0.8)).mul(float(1).sub(n0.y))).normalize();
+  const bumps = either('vec3', () => real().push, side.mul(relief.x.mul(0.8)).add(vec3(0, 1, 0).mul(relief.y.mul(0.8)).mul(float(1).sub(n0.y))));
+  const n = normalWorld.add(bumps).normalize();
   mat.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
   snowed(mat, normalWorld.y as Float, fine.g as Float, float(1).sub(burn.mul(0.7)));
   return mat;

@@ -10,6 +10,7 @@ import { snowed } from './cover.ts';
 import { SEEDS } from './facade.ts';
 import { movingPieces, type StateStore } from './pieces.ts';
 import { KINDS, lattice, type Layout, type Panes, shards } from './panes.ts';
+import { either, laid, later } from './photos.ts';
 import type { Surfaces } from './textures.ts';
 
 /** Surfaces of the village. The first five have windows in every second bay. */
@@ -227,6 +228,34 @@ export function timberMaterial(s: Surfaces, store: StateStore, panes: Panes): TH
   const panel = vec3(0.12, 0.16, 0.18).mul(grain.mul(0.4).add(0.75)).mul(line(slit).mul(-0.6).add(1));
   color = color.add(painted.mul(is(Wall.Paint))).add(panel.mul(is(Wall.Panel))) as Vec3;
 
+  // With photos the same walls are built of real brick, plaster, stone and wood.
+  const real = later(() => {
+    const some = (...kinds: number[]): Float => kinds.map(is).reduce((a, b) => a.add(b) as Float);
+    const bricked = some(Wall.Brick, Wall.Chimney).add(smooth.mul(off).mul(beam.oneMinus())).add(is(Wall.Inside).mul(off));
+    const stony = some(Wall.Stone, Wall.Rough).add(foot);
+    const hewn = beam.mul(smooth).add(is(Wall.Beam));
+    const boards = some(Wall.Plank, Wall.Board, Wall.Door, Wall.Panel);
+    const cutShare = is(Wall.Ashlar).add(nave.mul(max(off, smoothstep(1.4, 1.36, w.y))));
+    const rest = float(1).sub(bricked).sub(stony).sub(hewn).sub(boards).sub(cutShare).sub(roof).clamp(0, 1);
+    // Beams have their grain along them, so on level ones the photo lies on its side.
+    const level = hewn.mul(step(rail, min(post, brace))).greaterThan(0.5);
+    const at = level.select(vec2(by.mul(0.7), w.x.add(seed.mul(7))), vec2(w.x, w.y.negate()).add(vec2(seed.mul(5), 0))) as Vec2;
+    const faded = blotch.r.mul(0.3).add(0.85);
+    const limed = mix(mix(lime.mul(0.92), vec3(0.1, 0.088, 0.07), rim.mul(0.6)), vec3(0.2, 0.185, 0.155), chip.mul(0.6)).mul(float(1).sub(pit.mul(0.9))).mul(mix(float(1), groove, framed)).mul(smooth);
+    const calm = mix(vec3(dot(hue, vec3(0.3, 0.5, 0.2))), hue, 0.74);
+    const clean = calm.mul(0.95).mul(blotch.g.mul(0.2).add(0.86)).mul(is(Wall.Paint)).add(vec3(0.42, 0.4, 0.35).mul(0.94).mul(is(Wall.White))).add(lime.mul(0.75).mul(nave)).add(vec3(0.14, 0.126, 0.103).mul(is(Wall.Inside))).add(shutter.mul(is(Wall.Shutter))).add(louvre.mul(is(Wall.Louvre)));
+    const wooden = vec3(0.092, 0.076, 0.058).mul(is(Wall.Plank).add(is(Wall.Board).mul(0.8))).add(paint.mul(1.1).mul(is(Wall.Door))).add(vec3(0.12, 0.16, 0.18).mul(is(Wall.Panel)));
+    const skin = laid(at, spots.g as Float, [
+      { photo: 'plaster', metres: 2.3, share: rest as Float, colour: limed.add(clean) as Vec3, own: 0, bump: 1.3 },
+      { photo: 'brick', metres: 1.15, share: bricked.min(1) as Float, colour: vec3(0.118, 0.064, 0.047).mul(faded) as Vec3, own: 0.3, rows: true, rough: 0.88 },
+      { photo: 'rock', metres: 2.1, share: stony.min(1) as Float, colour: vec3(0.135, 0.118, 0.094).mul(faded) as Vec3, own: 0.5, rows: true, bump: 1.25, rough: 0.9 },
+      { photo: 'planks', metres: 1.75, share: hewn.add(boards).min(1) as Float, colour: vec3(0.042, 0.03, 0.022).mul(hewn).add(wooden) as Vec3, own: 0.3, rows: true, bump: 1.2, rough: 0.85 },
+      { photo: 'concrete', metres: 1.6, share: cutShare.add(roof).min(1) as Float, colour: cut.mul(cutShare).add(tiled.mul(roof)) as Vec3, own: 0, bump: 0.8, rough: mix(float(0.9), mix(float(0.78), float(0.5), slated), roof) as Float },
+    ]);
+    return { ...skin, slope: level.select(skin.slope.yx, vec2(skin.slope.x, skin.slope.y.negate())) as Vec2 };
+  });
+  color = either('vec3', () => real().colour, color);
+
   // A clock that stopped at a quarter to five.
   const cr = length(uv);
   const hand = (a: number, len: number, wide: number): Float => {
@@ -264,7 +293,8 @@ export function timberMaterial(s: Surfaces, store: StateStore, panes: Panes): TH
 
   const glassy = opening.mul(float(1).sub(reveal)).mul(float(1).sub(grid)).mul(float(1).sub(boarded)).mul(float(1).sub(smashed)).max(opening.mul(jagged).mul(float(1).sub(grid)));
   const wet = smoothstep(0.45, 0.7, runs).mul(0.22).mul(plain).mul(float(1).sub(neat));
-  mat.roughnessNode = mix(mix(float(0.93).sub(wet), mix(float(0.62), float(0.34), spots.g), roof), float(0.06), glassy).add(black.mul(0.1)).clamp(0.05, 1);
+  const dull = either('float', () => real().rough.sub(wet), mix(float(0.93).sub(wet), mix(float(0.62), float(0.34), spots.g), roof));
+  mat.roughnessNode = mix(dull, float(0.06), glassy).add(black.mul(0.1)).clamp(0.05, 1);
   mat.metalnessNode = float(0);
 
   // Oil lamps behind a few panes, coloured glass in the church, and rooms that still burn.
@@ -290,7 +320,7 @@ export function timberMaterial(s: Surfaces, store: StateStore, panes: Panes): TH
   const tilt = vec2(ft.mul(0.25), edge.oneMinus().mul(-1.1).add(0.12)).mul(roof).mul(crisp);
   const slat = vec2(0, slats.sub(0.5).mul(is(Wall.Shutter)).mul(0.8)).add(vec2(0, smoothstep(0.25, 0.75, fract(w.y.mul(4.5))).sub(0.5).mul(is(Wall.Louvre))));
   const bulge = rf.mul(smoothstep(0.12, 0.5, rd)).mul(1.5).add(rid.xy.sub(0.5).mul(0.3)).mul(is(Wall.Stone).add(is(Wall.Rough)).add(foot)).mul(float(1).sub(opening));
-  const push = relief.add(bulge).add(vec2(post1.mul(0.7), lift.mul(0.35)).mul(pushed)).add(tilt).add(slat);
+  const push = either('vec2', () => real().slope.mul(1.2).mul(float(1).sub(opening)), relief.add(bulge)).add(vec2(post1.mul(0.7), lift.mul(0.35)).mul(pushed)).add(tilt).add(slat);
   const n = normalWorld.add(T.mul(push.x)).add(U.mul(push.y)).normalize();
   mat.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
   snowed(mat, N.y, spots.g, is(Wall.Inside).oneMinus());

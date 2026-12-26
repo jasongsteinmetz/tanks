@@ -155,8 +155,10 @@ export function laid(at: Vec2, patch: Float, layers: readonly Layer[]): Skin {
     const total = float(0).toVar();
     // Far away a photo shimmers and repeats, so the plain colour takes over.
     const size = dx.dot(dx).max(dy.dot(dy)).sqrt().toVar();
-    for (const l of layers) {
-      const share = l.share.toVar();
+    // Worked out ahead of the branches: whatever is first worked out inside one is missing outside of it.
+    const ready = layers.map((l) => ({ ...l, share: l.share.toVar(), colour: l.colour.toVar(), rough: typeof l.rough === 'object' ? l.rough.toVar() : l.rough, bump: typeof l.bump === 'object' ? l.bump.toVar() : l.bump }));
+    for (const l of ready) {
+      const { share } = l;
       If(share.greaterThan(0.01), () => {
         const { mean, rough: usual } = sheet[l.photo];
         const layer = int(NAMES.indexOf(l.photo));

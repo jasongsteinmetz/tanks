@@ -18,7 +18,7 @@ export interface PartStyle {
 /** Ways in which lamps blink. The shader and the real lights use the same rules. */
 export const Blink = { Steady: 0, Lamp: 1, Signal: 4, Neon: 5, Alarm: 6, Sway: 7 } as const;
 /** The same number also picks a surface for parts that do not glow. */
-export const Skin = { Brick: 8, Concrete: 9, Metal: 10, Wood: 11, Glass: 12 } as const;
+export const Skin = { Brick: 8, Concrete: 9, Metal: 10, Wood: 11, Glass: 12, Straw: 13 } as const;
 
 type V3 = readonly [number, number, number];
 

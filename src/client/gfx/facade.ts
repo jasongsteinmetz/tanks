@@ -10,6 +10,7 @@ import { env } from './env.ts';
 import { snowed } from './cover.ts';
 import { movingPieces, type StateStore } from './pieces.ts';
 import { KINDS, lattice, type Layout, type Panes, shards } from './panes.ts';
+import { either, laid, later } from './photos.ts';
 import type { Surfaces } from './textures.ts';
 
 /** Surfaces beyond the building styles 0 to 7. */
@@ -136,6 +137,18 @@ export function facadeMaterial(s: Surfaces, store: StateStore | null, panes: Pan
   const plaster = paint.xyz.mul(hue).mul(1.25);
   let wall: Vec3 = mix(plaster, paint.xyz.mul(hue).mul(brickN.w.mul(0.6).add(0.48)), brick) as Vec3;
   wall = mix(plain, wall, step(kind, 7.5)) as Vec3;
+  // With photos: real brick, and concrete or plaster with its cracks and stains.
+  const real = later(() => {
+    const smooth = is(1).add(is(2)).add(is(5)).add(is(6)).add(is(7)).add(is(10)).clamp(0, 1).mul(brick.oneMinus());
+    const flat = mix(plain, plaster, step(kind, 7.5)).mul(brick.oneMinus());
+    const skin = laid(vec2(w.x.add(seed.mul(9)), w.y.negate()) as Vec2, spots.g as THREE.Node<'float'>, [
+      { photo: 'brick', metres: 1.15, share: brick as THREE.Node<'float'>, colour: paint.xyz.mul(hue).mul(0.92) as Vec3, own: 0.3, rows: true, rough: 0.88 },
+      { photo: 'plaster', metres: 2.6, share: smooth as THREE.Node<'float'>, colour: flat as Vec3, own: 0, bump: 1.2 },
+      { photo: 'concrete', metres: 2.9, share: float(1).sub(brick).sub(smooth).clamp(0, 1) as THREE.Node<'float'>, colour: flat as Vec3, own: 0, rough: 0.85 },
+    ]);
+    return { ...skin, slope: vec2(skin.slope.x, skin.slope.y.negate()) as Vec2 };
+  });
+  wall = either('vec3', () => real().colour, wall);
   const soot = smoothstep(half.y.add(1.5), half.y, q.y).mul(step(half.y, q.y)).mul(smoothstep(half.x.add(0.25), half.x.mul(0.6), abs(q.x))).mul(step(0.8, fract(h.y.mul(7.7)))).mul(windowed);
   const drips = smoothstep(half.y.negate().sub(1.6), half.y.negate(), q.y).mul(step(q.y, half.y.negate())).mul(step(abs(q.x), half.x)).mul(windowed);
   const dirt = float(1).sub(runs.mul(0.42)).mul(float(1).sub(drips.mul(0.3).mul(runs))).mul(blotch.r.mul(0.5).add(0.62)).mul(float(1).sub(soot.mul(0.85)));
@@ -149,12 +162,12 @@ export function facadeMaterial(s: Surfaces, store: StateStore | null, panes: Pan
   mat.colorNode = mix(wallColour, mix(pane, shut, shutter), hole);
   const glassy = hole.mul(reveal.oneMinus()).mul(frame.oneMinus()).mul(shutter.oneMinus()).mul(smashed.oneMinus()).max(hole.mul(jagged).mul(frame.oneMinus()));
   const wet = smoothstep(0.45, 0.7, runs).mul(0.35).add(is(9).mul(0.4));
-  mat.roughnessNode = mix(mix(float(0.92), float(0.5), wet).sub(is(11).mul(0.3)), mix(float(0.75), float(0.045), glassy), hole);
+  mat.roughnessNode = mix(mix(either('float', () => real().rough, float(0.92)), float(0.5), wet).sub(is(11).mul(0.3)), mix(float(0.75), float(0.045), glassy), hole);
   mat.metalnessNode = is(11).mul(0.5).add(hole.mul(shutter).mul(0.4));
   const shine = hole.mul(reveal.oneMinus()).mul(shutter.oneMinus()).mul(frame.oneMinus()).mul(lit).mul(jagged.mul(0.55).oneMinus());
   mat.emissiveNode = room.mul(shine).mul(1.5).add(tint.mul(hole).mul(reveal).mul(lit).mul(0.05));
 
-  const relief = mix(plasterN.xy, brickN.xy, brick).mul(2).sub(1).mul(mix(float(0.5), float(0.9), brick)).mul(float(1).sub(hole)) as Vec2;
+  const relief = either('vec2', () => real().slope.mul(1.1), mix(plasterN.xy, brickN.xy, brick).mul(2).sub(1).mul(mix(float(0.5), float(0.9), brick))).mul(float(1).sub(hole)) as Vec2;
   const slat = slats.sub(0.5).mul(hole).mul(shutter).mul(0.9);
   // Pieces that turned while falling keep their bumps but use the turned direction.
   const nw = store ? normalWorld : N;

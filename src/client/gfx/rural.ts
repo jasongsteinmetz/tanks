@@ -18,7 +18,7 @@ const PALE: PartStyle = { color: 0x74614a, rough: 0.9, metal: 0, blink: Skin.Woo
 const TARRED: PartStyle = { color: 0x241d17, rough: 0.9, metal: 0, blink: Skin.Wood };
 const STONE: PartStyle = { color: 0x6a655a, rough: 0.92, metal: 0, blink: Skin.Concrete };
 const CANVAS: PartStyle = { color: 0x5a5a40, rough: 0.95, metal: 0, blink: Skin.Concrete };
-const STRAW: PartStyle = { color: 0x94793e, rough: 1, metal: 0, blink: Skin.Wood };
+const STRAW: PartStyle = { color: 0x94793e, rough: 1, metal: 0, blink: Skin.Straw };
 
 const finish = (m: ModelBuilder, loose = false): Template => ({ geometry: m.build(), loose });
 

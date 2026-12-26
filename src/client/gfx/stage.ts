@@ -213,7 +213,7 @@ export class Stage {
     const { photos: rich } = tierOf(this.quality);
     const [day, bright] = [env.day.value, env.cloud.value < 0.5];
     if (!rich) this.look.value.set(1.12, 0.32, 1);
-    else if (day) this.look.value.set(bright ? 1.36 : 1.26, bright ? 0.84 : 0.62, bright ? 1.06 : 1.08);
+    else if (day) this.look.value.set(bright ? 1.24 : 1.18, bright ? 0.84 : 0.62, bright ? 1.06 : 1.08);
     else this.look.value.set(1.2, 0.46, 1.06);
   }
 
@@ -349,11 +349,13 @@ export class Stage {
   /** Cold shadows, warm highlights, grain and a soft dark frame. */
   private grade(input: THREE.Node<'vec4'>): THREE.Node<'vec4'> {
     const { hurt, grain, sight, look } = this;
+    // Shade under a real sky is blue enough by itself.
+    const shade = tierOf(this.quality).sky ? vec3(0.975, 1, 1.025) : vec3(0.9, 1.0, 1.1);
     return Fn(() => {
       const c = input.rgb.toVar();
       const l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       c.assign(max(mix(vec3(l), c, look.x), 0).mul(look.z));
-      c.mulAssign(mix(mix(vec3(0.9, 1.0, 1.1), vec3(1.07, 1.0, 0.91), smoothstep(0.05, 0.6, l)), mix(vec3(1.02, 1.0, 0.96), vec3(0.98, 1.0, 1.03), env.dusk), env.day.max(env.dusk)));
+      c.mulAssign(mix(mix(shade, vec3(1.07, 1.0, 0.91), smoothstep(0.05, 0.6, l)), mix(vec3(1.02, 1.0, 0.96), vec3(0.98, 1.0, 1.03), env.dusk), env.day.max(env.dusk)));
       c.assign(mix(c, c.mul(c).mul(float(3).sub(c.mul(2))), look.y));
       const p = screenUV.sub(0.5);
       const edge = dot(p, p);

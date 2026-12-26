@@ -8,6 +8,7 @@ import {
 import { env } from './env.ts';
 import { SEEDS } from './facade.ts';
 import { KINDS, lattice, type Layout, type Panes, shards } from './panes.ts';
+import { either, laid, later } from './photos.ts';
 import { movingPieces, type StateStore } from './pieces.ts';
 import type { Surfaces } from './textures.ts';
 
@@ -123,6 +124,27 @@ export function adobeMaterial(s: Surfaces, store: StateStore, panes: Panes): THR
   let color: Vec3 = wall.add(timber.mul(is(Clay.Beam))).add(door.mul(is(Clay.Door))).add(sheet.mul(tin)).add(shell.mul(steel)) as Vec3;
   color = color.add(vec3(0.4, 0.33, 0.24).mul(blotch.r.mul(0.4).add(0.55)).mul(is(Clay.Inside))).add(vec3(0.45, 0.35, 0.23).mul(fine.g.mul(0.4).add(0.72)).mul(is(Clay.Roof))).add(vec3(0.012, 0.018, 0.022).mul(is(Clay.Glass))) as Vec3;
 
+  // With photos: clay with straw and pebbles in it, cracked plaster, real blocks, boards and steel.
+  const real = later(() => {
+    const blocks = is(Clay.Bricks).add(off.mul(mud.mul(0.8).add(plaster)));
+    const clay = is(Clay.Roof).add(mud.mul(off.mul(-0.8).add(1)));
+    const boards = is(Clay.Beam).add(is(Clay.Door));
+    const iron = tin.add(steel);
+    const poured = concrete.add(is(Clay.Glass));
+    const lime2 = float(1).sub(blocks).sub(clay).sub(boards).sub(iron).sub(poured).clamp(0, 1);
+    const worked = (c: Vec3): Vec3 => mix(mix(c, vec3(0.56, 0.45, 0.31), lip.mul(0.5)), vec3(0.6, 0.52, 0.4), chip.mul(0.6)).mul(float(1).sub(pit.mul(0.88))) as Vec3;
+    const skin = laid(vec2(w.x.add(seed.mul(7)), w.y.negate()) as Vec2, spots.g as Float, [
+      { photo: 'sand', metres: 2.4, share: clay as Float, colour: mix(worked(mudTone.mul(0.92) as Vec3), vec3(0.42, 0.325, 0.215), is(Clay.Roof)) as Vec3, own: 0.1, bump: 1.2, rough: 0.96 },
+      { photo: 'plaster', metres: 2.3, share: lime2 as Float, colour: mix(worked(lime.mul(0.92) as Vec3), vec3(0.31, 0.256, 0.186), is(Clay.Inside)) as Vec3, own: 0, bump: 1.4 },
+      { photo: 'brick', metres: 1.7, share: blocks.min(1) as Float, colour: vec3(0.37, 0.27, 0.17) as Vec3, own: 0.05, rows: true, rough: 0.95 },
+      { photo: 'concrete', metres: 2.6, share: poured as Float, colour: worked(vec3(0.4, 0.365, 0.312).mul(float(1).sub(shutterMark)).mul(concrete).add(vec3(0.012, 0.018, 0.022).mul(is(Clay.Glass))) as Vec3), own: 0, rough: 0.88 },
+      { photo: 'planks', metres: 1.75, share: boards as Float, colour: vec3(0.13, 0.095, 0.062).mul(is(Clay.Beam)).add(mix(paint, vec3(0.2, 0.15, 0.1), smoothstep(0.5, 0.65, fine.r.mul(0.5).add(spots.g.mul(0.5)))).mul(is(Clay.Door))) as Vec3, own: 0.2, rows: true, rough: 0.85 },
+      { photo: 'steel', metres: 1.8, share: iron as Float, colour: sheet.mul(tin).add(shell.mul(steel)) as Vec3, own: 0, rough: rust.mul(0.35).add(0.5) as Float },
+    ]);
+    return { ...skin, slope: vec2(skin.slope.x, skin.slope.y.negate()) as Vec2 };
+  });
+  color = either('vec3', () => real().colour, color);
+
   // ---- dust and soot ----
   const glassy = is(Clay.Glass);
   const dirt = float(1).sub(runs.mul(0.22).mul(float(1).sub(is(Clay.Roof)))).mul(blotch.r.mul(0.32).add(0.78));
@@ -136,7 +158,7 @@ export function adobeMaterial(s: Surfaces, store: StateStore, panes: Panes): THR
   const shutter = mix(paint.mul(slatted.mul(0.7).add(0.35)), inside, reveal);
   mat.colorNode = mix(color, mix(pane, shutter, boarded), opening);
   const clear = opening.mul(float(1).sub(reveal)).mul(float(1).sub(boarded)).mul(float(1).sub(bars)).mul(float(1).sub(gone).max(jagged)).max(glassy);
-  mat.roughnessNode = mix(mix(float(0.94), float(0.55), tin.max(steel).mul(float(1).sub(rust))), float(0.07), clear).add(black.mul(0.05)).clamp(0.05, 1);
+  mat.roughnessNode = mix(either('float', () => real().rough, mix(float(0.94), float(0.55), tin.max(steel).mul(float(1).sub(rust)))), float(0.07), clear).add(black.mul(0.05)).clamp(0.05, 1);
   mat.metalnessNode = tin.max(steel).mul(0.35).mul(float(1).sub(rust)).mul(float(1).sub(black));
   // Rooms that still burn.
   const heat = texture(s.noise, vec2(g.x.mul(0.6).add(h.x), g.y.mul(0.35).sub(env.time.mul(0.32)))).r;
@@ -145,7 +167,7 @@ export function adobeMaterial(s: Surfaces, store: StateStore, panes: Panes): THR
   // ---- relief ----
   const bricky = is(Clay.Bricks).add(off.mul(mud.mul(0.6).add(plaster)));
   const rough = float(1).sub(tin).sub(steel).sub(glassy).clamp(0, 1).mul(float(1).sub(opening));
-  const push = brickN.xy.mul(2).sub(1).mul(bricky).mul(0.9).add(plasterN.xy.mul(2).sub(1).mul(rough).mul(0.75)).mul(float(1).sub(opening)).add(vec2(ribN.x.mul(2).sub(1).mul(tin).mul(1.1), 0));
+  const push = either('vec2', () => real().slope.mul(1.2), brickN.xy.mul(2).sub(1).mul(bricky).mul(0.9).add(plasterN.xy.mul(2).sub(1).mul(rough).mul(0.75))).mul(float(1).sub(opening)).add(vec2(ribN.x.mul(2).sub(1).mul(tin).mul(1.1), 0));
   const n = normalWorld.add(T.mul(push.x)).add(U.mul(push.y)).normalize();
   mat.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
   return mat;
