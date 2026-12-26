@@ -449,6 +449,8 @@ export class Stage {
     this.style();
   }
 
+  private turn = false;
+
   /** Keeps the shadowed area around the player. */
   aimSun(x: number, y: number, z: number, dir: THREE.Vector3): void {
     // Whole steps stop shadow edges from crawling.
@@ -457,6 +459,9 @@ export class Stage {
     const sz = Math.round(z / snap) * snap;
     this.sun.target.position.set(sx, y, sz);
     this.sun.position.set(sx + dir.x * 150, y + dir.y * 150, sz + dir.z * 150);
+    // Every other picture is enough. In between the map keeps the place it was drawn for.
+    this.sun.shadow.autoUpdate = false;
+    if ((this.turn = !this.turn)) this.sun.shadow.needsUpdate = true;
   }
 
   /** Prepares the shaders of everything in the scene, for the targets that it is really drawn to. */
