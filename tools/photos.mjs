@@ -10,7 +10,7 @@ import { chromium } from 'playwright-core';
 const LIST = {
   cobble: 'cobblestone_floor_04', turf: 'leafy_grass', meadow: 'forrest_ground_01', mud: 'brown_mud_03',
   stony: 'dry_ground_rocks', sand: 'sand_01', gravel: 'gravelly_sand', asphalt: 'asphalt_02',
-  concrete: 'concrete_floor_worn_001', brick: 'red_brick_03', plaster: 'painted_plaster_wall', tiles: 'clay_roof_tiles_02',
+  concrete: 'concrete_floor_worn_001', brick: 'red_brick_03', plaster: 'painted_plaster_wall',
   planks: 'weathered_planks', bark: 'bark_brown_02', rock: 'rustic_stone_wall_02', steel: 'green_metal_rust',
 };
 const SIZE = 512;

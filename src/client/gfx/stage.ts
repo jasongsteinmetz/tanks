@@ -214,7 +214,7 @@ export class Stage {
     const { photos: rich } = tierOf(this.quality);
     const [day, bright] = [env.day.value, env.cloud.value < 0.5];
     if (!rich) this.look.value.set(1.12, 0.32, 1);
-    else if (day) this.look.value.set(bright ? 1.24 : 1.18, bright ? 0.68 : 0.58, bright ? 1.1 : 1.1);
+    else if (day) this.look.value.set(bright ? 1.24 : 1.18, bright ? 0.72 : 0.58, bright ? 1.05 : 1.08);
     else this.look.value.set(1.2, 0.46, 1.06);
   }
 

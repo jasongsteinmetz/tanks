@@ -1,12 +1,37 @@
 # Credits
 
-The city, the tanks, all textures and the music are made by the game's own code. The
-repository contains no scanned textures or models from other people.
+The city, the tanks and the music are made by the game's own code. The repository contains
+no models from other people.
 
 | Wanted | What the game uses |
 | --- | --- |
-| Photographed asphalt, brick, metal and mud | Textures computed when the page opens (`src/client/gfx/textures.ts`) |
+| Surfaces on Low graphics, noise and smoke | Textures computed when the page opens (`src/client/gfx/textures.ts`) |
+| Photographed ground, walls, wood and steel, from Medium graphics up | Photos from Poly Haven, listed below (`src/client/gfx/photos.ts`) |
 | Tank models | Shapes built from parts in code (`src/client/gfx/tankmodel.ts`) |
+
+## Photographed surfaces
+
+The pictures in `src/client/photos` are made from surfaces that [Poly Haven](https://polyhaven.com)
+released under [CC0](https://polyhaven.com/license). `tools/photos.mjs` shrinks and packs them.
+Thank you to the people who photographed them:
+
+| Surface | From |
+| --- | --- |
+| Cobbles | [cobblestone_floor_04](https://polyhaven.com/a/cobblestone_floor_04) |
+| Grass, straw | [leafy_grass](https://polyhaven.com/a/leafy_grass) |
+| Meadow | [forrest_ground_01](https://polyhaven.com/a/forrest_ground_01) |
+| Mud, also on tanks | [brown_mud_03](https://polyhaven.com/a/brown_mud_03) |
+| Dry soil | [dry_ground_rocks](https://polyhaven.com/a/dry_ground_rocks) |
+| Sand, clay walls | [sand_01](https://polyhaven.com/a/sand_01) |
+| Gravel and rubble | [gravelly_sand](https://polyhaven.com/a/gravelly_sand) |
+| Streets | [asphalt_02](https://polyhaven.com/a/asphalt_02) |
+| Concrete, cut stone, roofs | [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001) |
+| Brick | [red_brick_03](https://polyhaven.com/a/red_brick_03) |
+| Plaster | [painted_plaster_wall](https://polyhaven.com/a/painted_plaster_wall) |
+| Boards and beams | [weathered_planks](https://polyhaven.com/a/weathered_planks) |
+| Trees | [bark_brown_02](https://polyhaven.com/a/bark_brown_02) |
+| Stone walls | [rustic_stone_wall_02](https://polyhaven.com/a/rustic_stone_wall_02) |
+| Tanks, painted metal | [green_metal_rust](https://polyhaven.com/a/green_metal_rust) |
 
 ## Recorded sounds
 
