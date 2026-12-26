@@ -37,7 +37,9 @@ export abstract class Ground {
   /** Side of this ground, and of its picture in pixels. */
   protected readonly size: number;
   protected readonly pixels: number;
-  private readonly tiles: { mesh: THREE.Mesh; x: number; z: number; far: THREE.Mesh | null }[] = [];
+  /** All tiles in one mesh, which leaves out those outside the view by itself. */
+  private soil!: THREE.BatchedMesh;
+  private readonly tiles: { id: number; x: number; z: number; near: number; far: number }[] = [];
   private thinned = false;
   /** Four bytes for each pixel. The first three say how much is street, paving and rubble. */
   protected cover: Uint8Array;
@@ -53,13 +55,20 @@ export abstract class Ground {
   /** Lays the tiles and decks. */
   protected lay(mat: THREE.Material): void {
     const { world } = this;
-    for (let z = -this.size / 2; z < this.size / 2 - 1; z += TILE) {
-      for (let x = -this.size / 2; x < this.size / 2 - 1; x += TILE) {
-        const mesh = new THREE.Mesh(this.tile(x, z), mat);
-        mesh.receiveShadow = true;
-        this.group.add(mesh);
-        this.tiles.push({ mesh, x, z, far: null });
-      }
+    const shapes: { x: number; z: number; g: THREE.BufferGeometry }[] = [];
+    for (let z = -this.size / 2; z < this.size / 2 - 1; z += TILE) for (let x = -this.size / 2; x < this.size / 2 - 1; x += TILE) shapes.push({ x, z, g: this.tile(x, z) });
+    const sum = (n: (g: THREE.BufferGeometry) => number): number => shapes.reduce((a, s) => a + n(s.g), 0);
+    // Room for the coarse shape of every tile too.
+    this.soil = new THREE.BatchedMesh(shapes.length, sum((g) => g.getAttribute('position').count) + shapes.length * 17 ** 2, sum((g) => g.index!.count) + shapes.length * 16 ** 2 * 6, mat);
+    this.soil.receiveShadow = true;
+    // The mesh asks for each tile, so it is never left out as a whole.
+    this.soil.frustumCulled = false;
+    // Its surface takes the longest to draw, so whatever stands in front of it goes first.
+    this.soil.renderOrder = 0.5;
+    this.group.add(this.soil);
+    for (const { x, z, g } of shapes) {
+      const near = this.soil.addGeometry(g);
+      this.tiles.push({ id: this.soil.addInstance(near), x, z, near, far: -1 });
     }
     for (const d of world.decks) {
       const g = new THREE.PlaneGeometry(d.x1 - d.x0, d.z1 - d.z0, 1, 8);
@@ -78,12 +87,8 @@ export abstract class Ground {
     this.thinned = true;
     for (const t of this.tiles) {
       const coarse = Math.hypot(t.x + TILE / 2 - x, t.z + TILE / 2 - z) * k > 150;
-      if (coarse && !t.far) {
-        t.far = new THREE.Mesh(this.tile(t.x, t.z, 16, 3), t.mesh.material);
-        this.group.add(t.far);
-      }
-      t.mesh.visible = !coarse;
-      if (t.far) t.far.visible = coarse;
+      if (coarse && t.far < 0) t.far = this.soil.addGeometry(this.tile(t.x, t.z, 16, 3));
+      this.soil.setGeometryIdAt(t.id, coarse ? t.far : t.near);
     }
     for (const e of this.small) e.visible = false;
   }
@@ -92,10 +97,7 @@ export abstract class Ground {
   whole(): void {
     if (!this.thinned) return;
     this.thinned = false;
-    for (const t of this.tiles) {
-      t.mesh.visible = true;
-      if (t.far) t.far.visible = false;
-    }
+    for (const t of this.tiles) this.soil.setGeometryIdAt(t.id, t.near);
     for (const e of this.small) e.visible = true;
   }
 
@@ -146,8 +148,8 @@ export abstract class Ground {
   refresh(x: number, z: number, r: number): void {
     for (const t of this.tiles) {
       if (x + r < t.x || x - r > t.x + TILE || z + r < t.z || z - r > t.z + TILE) continue;
-      this.shape(t.mesh.geometry);
-      if (t.far) this.shape(t.far.geometry);
+      this.soil.setGeometryAt(t.near, this.tile(t.x, t.z));
+      if (t.far >= 0) this.soil.setGeometryAt(t.far, this.tile(t.x, t.z, 16, 3));
     }
   }
 
@@ -195,6 +197,7 @@ export abstract class Ground {
 
   dispose(): void {
     for (const t of this.pictures) t.dispose();
+    this.soil.dispose();
   }
 }
 
