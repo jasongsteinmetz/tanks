@@ -64,6 +64,63 @@ function chamferBox(w: number, h: number, d: number, c: number): THREE.BufferGeo
   return g;
 }
 
+/**
+ * Tells every point of a finished model how far it lies from the sharp edges around it, for paint
+ * that is worn off there. Three numbers for the three sides of its triangle, as ten metres minus
+ * the distance, so that a model without them has no edges at all.
+ */
+export function markEdges(g: THREE.BufferGeometry): void {
+  if (g.getAttribute('rim') || g.index) return;
+  const p = g.getAttribute('position').array;
+  const n = p.length / 9;
+  const ids = new Int32Array(n * 3);
+  const seen = new Map<number, number>();
+  const grid = (v: number): number => Math.round((v + 16) * 2000);
+  for (let i = 0; i < n * 3; i++) {
+    const key = (grid(p[i * 3]!) * 131072 + grid(p[i * 3 + 1]!)) * 131072 + grid(p[i * 3 + 2]!);
+    let id = seen.get(key);
+    if (id === undefined) seen.set(key, (id = seen.size));
+    ids[i] = id;
+  }
+  const face = new Float32Array(n * 4);
+  for (let t = 0; t < n; t++) {
+    const o = t * 9;
+    const [ax, ay, az] = [p[o + 3]! - p[o]!, p[o + 4]! - p[o + 1]!, p[o + 5]! - p[o + 2]!];
+    const [bx, by, bz] = [p[o + 6]! - p[o]!, p[o + 7]! - p[o + 1]!, p[o + 8]! - p[o + 2]!];
+    const [x, y, z] = [ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx];
+    const len = Math.hypot(x, y, z);
+    // Twice the area is kept as well: divided by a side it is the height above that side.
+    face.set(len > 1e-9 ? [x / len, y / len, z / len, len] : [0, 0, 0, 0], t * 4);
+  }
+  // Bit k is set where side k of a triangle is sharp. Sides that belong to one triangle only are open ends.
+  const sharp = new Uint8Array(n);
+  const sides = new Map<number, number>();
+  for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
+    if (!face[t * 4 + 3]) continue;
+    const [a, b] = [ids[t * 3 + ((k + 1) % 3)]!, ids[t * 3 + ((k + 2) % 3)]!];
+    const key = Math.min(a, b) * seen.size + Math.max(a, b);
+    const other = sides.get(key);
+    if (other === undefined) {
+      sides.set(key, t * 3 + k);
+      continue;
+    }
+    const u = Math.floor(other / 3);
+    if (face[t * 4]! * face[u * 4]! + face[t * 4 + 1]! * face[u * 4 + 1]! + face[t * 4 + 2]! * face[u * 4 + 2]! > 0.9) continue;
+    sharp[t]! |= 1 << k;
+    sharp[u]! |= 1 << other % 3;
+  }
+  const rim = new Float32Array(n * 9);
+  for (let t = 0; t < n; t++) for (let k = 0; k < 3; k++) {
+    if (!(sharp[t]! & (1 << k))) continue;
+    const [a, b] = [t * 9 + ((k + 1) % 3) * 3, t * 9 + ((k + 2) % 3) * 3];
+    const long = Math.hypot(p[a]! - p[b]!, p[a + 1]! - p[b + 1]!, p[a + 2]! - p[b + 2]!);
+    // Bolts and other small things are left alone.
+    if (long < 0.09) continue;
+    for (let v = 0; v < 3; v++) rim[t * 9 + v * 3 + k] = 10 - (v === k ? face[t * 4 + 3]! / long : 0);
+  }
+  g.setAttribute('rim', new THREE.BufferAttribute(rim, 3));
+}
+
 export class ModelBuilder {
   private parts: THREE.BufferGeometry[] = [];
   /** Style for parts that do not set their own. */

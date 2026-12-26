@@ -23,7 +23,7 @@ import { Effects } from './gfx/effects.ts';
 import { Beams, beacon, markerMaterial, markerShape, Supply, supplyShapes } from './gfx/extras.ts';
 import { Labyrinth } from './gfx/labyrinth.ts';
 import { Rain } from './gfx/rain.ts';
-import { TankMaterials, TankModel } from './gfx/tankmodel.ts';
+import { TankMaterials, TankModel, wearEdges } from './gfx/tankmodel.ts';
 import { makeSurfaces, type Surfaces } from './gfx/textures.ts';
 import { Town } from './gfx/town.ts';
 import { Village } from './gfx/village.ts';
@@ -78,7 +78,10 @@ export class View {
     this.fetches = true;
     if (this.blind || !tierOf(this.stage.quality).photos) return;
     // A slow connection must not hold up the game. The photos then come in later.
-    const done = loadPhotos().then(() => this.stage.usePhotos());
+    const done = loadPhotos().then((there) => {
+      if (there) wearEdges();
+      this.stage.usePhotos();
+    });
     await Promise.race([done, new Promise((r) => setTimeout(r, 12000))]);
   }
 

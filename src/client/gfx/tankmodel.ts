@@ -2,13 +2,14 @@
 
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, cameraPosition, float, floor, Fn, fract, int, ivec2, max, mix, normalLocal, normalMap, normalView, normalWorld, output, positionLocal, positionWorld, pow, saturate, screenUV, sin, smoothstep, step, texture, textureLoad, uniform, varying, vec2, vec3, vec4, viewportSharedTexture,
+  abs, attribute, cameraPosition, float, floor, Fn, fract, int, ivec2, max, mix, normalGeometry, normalLocal, normalMap, normalView, normalWorld, output, positionGeometry, positionLocal, positionWorld, pow, saturate, screenUV, sin, smoothstep, step, texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4, viewportSharedTexture,
 } from 'three/tsl';
 import { SPECS, TankClass, Team } from '../../shared/config.ts';
 import { clamp } from '../../shared/math.ts';
 import { env } from './env.ts';
 import { snowed } from './cover.ts';
-import { ModelBuilder } from './geo.ts';
+import { markEdges, ModelBuilder } from './geo.ts';
+import { either, laid, later } from './photos.ts';
 import { REAL, realTank, type Shapes, stencil } from './realtanks.ts';
 import type { Surfaces } from './textures.ts';
 
@@ -70,11 +71,26 @@ export interface TankParts {
 
 const cache = new Map<string, TankParts>();
 
+/** True once tanks need to know where their edges are, which only photographed steel does. */
+let edged = false;
+
+const trim = (p: TankParts): void => {
+  for (const g of [p.hull, p.turret, p.gun]) markEdges(g);
+};
+
+/** Finds the edges of every tank there is, and of all that come later. */
+export function wearEdges(): void {
+  if (edged) return;
+  edged = true;
+  for (const p of cache.values()) trim(p);
+}
+
 export function tankParts(cls: TankClass, team: Team): TankParts {
   const key = `${cls}/${team}`;
   let p = cache.get(key);
   if (!p) {
     p = build(cls, team);
+    if (edged) trim(p);
     cache.set(key, p);
   }
   return p;
@@ -428,17 +444,60 @@ function armourMaterial(s: Surfaces, cloaked: boolean): THREE.MeshStandardNodeMa
   const stained = mix(painted, vec3(0.05, 0.028, 0.016), runs.mul(surf.y.greaterThan(0.2).select(0.45, 0.1)));
   const chipped = mix(stained, vec3(0.2, 0.19, 0.18), chips.mul(surf.y.greaterThan(0.2).select(0.55, 0.1)));
   const soiled = mix(chipped, mix(vec3(0.055, 0.043, 0.03), vec3(0.4, 0.305, 0.19), env.sand), mud);
-  const char = mix(soiled, vec3(0.012, 0.011, 0.01).add(tone.g.mul(0.02)), burnt);
-  mat.colorNode = char;
-  mat.roughnessNode = mix(mix(surf.x.mul(0.74).add(fine.a.mul(0.18)), 0.32, chips.mul(0.5)), 0.12, wet.mul(0.75)).add(mud.mul(0.18)).clamp(0.05, 1);
-  mat.metalnessNode = mix(surf.y, 0.8, chips.mul(0.4)).mul(float(1).sub(mud.mul(0.9))).mul(float(1).sub(burnt.mul(0.6)));
-  mat.normalNode = normalMap(texture(s.armour, flat.mul(0.9)), vec2(0.5));
+  const charred = vec3(0.012, 0.011, 0.01).add(tone.g.mul(0.02));
+
+  // With photos: painted steel with scratches, worn edges, dust on top and caked mud below.
+  const real = later(() => {
+    const plate = surf.y.greaterThan(0.12).select(float(1), float(0)).mul(float(1).sub(step(0.01, surf.z)));
+    // Fixed to each part, so that it turns along with a wheel.
+    const [own, facing] = [varying(positionGeometry), abs(varying(normalGeometry))];
+    const lies = facing.x.greaterThan(max(facing.y, facing.z)).select(own.zy, facing.y.greaterThan(facing.z).select(own.xz, own.xy));
+    const slow = texture(s.noise, lies.mul(0.83).add(0.4));
+    const up = saturate(normalWorld.y);
+    const high = p.y.add(perTank('lift'));
+    const edges = Fn(({ geometry }: { geometry: THREE.BufferGeometry }) => (geometry.getAttribute('rim') ? attribute<'vec3'>('rim', 'vec3') : vec3(0))) as unknown as () => THREE.Node<'vec3'>;
+    const rim = varying(edges());
+    const edge = float(10).sub(max(rim.x, max(rim.y, rim.z)));
+    // Mud is thrown up from the tracks and thins out towards the deck.
+    const caked = smoothstep(0.1, 0.62, float(1.08).sub(high).add(tone.r.sub(0.5).mul(0.9)).add(slow.g.sub(0.5).mul(0.55)));
+    const dusty = smoothstep(0.35, 0.95, up).mul(smoothstep(0.32, 0.75, tone.g.mul(0.6).add(slow.r.mul(0.5)))).mul(env.wet.oneMinus()).mul(0.42);
+    const dirt = mix(vec3(0.088, 0.068, 0.047), vec3(0.42, 0.325, 0.205), env.sand);
+    // Paint is gone along the edges of plates, in chips of all sizes, and darker primer shows around them.
+    const rubbed = smoothstep(0.46, 0.74, texture(s.noise, lies.mul(0.37).add(0.7)).r.mul(0.6).add(slow.g.mul(0.42)));
+    const chip = fine.g.mul(0.7).add(texture(s.noise, lies.mul(3.9)).g.mul(0.45)).sub(0.5).mul(0.085).mul(rubbed).max(0);
+    const worn = smoothstep(0.003, -0.002, edge.sub(chip)).mul(rubbed).mul(plate);
+    const primer = smoothstep(0.014, -0.003, edge.sub(chip.mul(1.3).add(rubbed.mul(0.006)))).mul(rubbed.mul(0.7).add(0.3)).mul(plate);
+    const faded = base.mul(mix(vec3(0.8, 0.82, 0.84), vec3(1.16, 1.13, 1.05), blotch)).mul(tone.r.mul(0.28).add(0.84));
+    const skin = laid(lies as THREE.Node<'vec2'>, slow.r as THREE.Node<'float'>, [
+      { photo: 'steel', metres: 1.15, share: float(1).sub(caked.mul(0.92)) as THREE.Node<'float'>, colour: faded.mul(mix(1, 0.75, wet)) as THREE.Node<'vec3'>, own: 0.18, bump: plate.mul(1.5).add(0.25) as THREE.Node<'float'>, rough: surf.x.mul(0.62).add(0.16) as THREE.Node<'float'> },
+      { photo: 'mud', metres: 1.2, share: caked.mul(0.92) as THREE.Node<'float'>, colour: dirt as THREE.Node<'vec3'>, bump: 1.2, rough: mix(float(0.93), float(0.6), env.wet) as THREE.Node<'float'> },
+    ]);
+    const streaked = mix(skin.colour, vec3(0.052, 0.03, 0.018), runs.mul(plate).mul(0.5).mul(caked.oneMinus()));
+    const bright = mix(mix(streaked, skin.colour.mul(0.45), primer.mul(0.6).mul(caked.oneMinus())), vec3(0.2, 0.19, 0.178), worn.mul(0.8).mul(caked.oneMinus()));
+    const dusted = mix(bright, dirt.mul(1.15), dusty);
+    // The photo lies on whichever side the surface faces, so its slopes are turned that way too.
+    const across = side.select(vec3(0, 0, 1), vec3(1, 0, 0));
+    const along = side.select(vec3(0, 1, 0), top.select(vec3(0, 0, 1), vec3(0, 1, 0)));
+    const bent = n.normalize().add(across.mul(skin.slope.x)).add(along.mul(skin.slope.y)).normalize();
+    return {
+      normal: transformNormalToView(bent as never) as unknown as THREE.Node<'vec3'>,
+      colour: mix(dusted, charred, burnt),
+      rough: mix(mix(mix(skin.rough, 0.34, worn.mul(0.8)), 0.92, dusty), 0.14, wet.mul(0.75)).clamp(0.05, 1),
+      metal: mix(surf.y.mul(0.8), 0.85, worn).mul(caked.mul(-0.95).add(1)).mul(dusty.oneMinus()).mul(burnt.mul(-0.6).add(1)),
+    };
+  });
+  mat.colorNode = either('vec3', () => real().colour, mix(soiled, charred, burnt));
+  mat.roughnessNode = either('float', () => real().rough, mix(mix(surf.x.mul(0.74).add(fine.a.mul(0.18)), 0.32, chips.mul(0.5)), 0.12, wet.mul(0.75)).add(mud.mul(0.18)).clamp(0.05, 1));
+  mat.metalnessNode = either('float', () => real().metal, mix(surf.y, 0.8, chips.mul(0.4)).mul(float(1).sub(mud.mul(0.9))).mul(float(1).sub(burnt.mul(0.6))));
+  mat.normalNode = either('vec3', () => real().normal, normalMap(texture(s.armour, flat.mul(0.9)), vec2(0.5)));
   snowed(mat, n.y as THREE.Node<'float'>, fine.g as THREE.Node<'float'>, float(0.55).mul(float(1).sub(burnt)));
   // A little heat shows only in a few places, a burning wreck glows all over.
   const ember = smoothstep(float(0.94).sub(heat.mul(0.24)), float(1.02).sub(heat.mul(0.2)), tone.g.mul(0.6).add(fine.g.mul(0.5))).mul(saturate(heat.mul(3)));
   // A faint edge of sky light keeps dark hulls readable against dark streets.
   const rim = pow(float(1).sub(saturate(normalWorld.dot(cameraPosition.sub(positionWorld).normalize()))), 3).mul(normalWorld.y.mul(0.5).add(0.6)).mul(float(1).sub(burnt.mul(0.7)));
-  mat.emissiveNode = base.mul(surf.z).mul(float(1).sub(burnt)).mul(3).add(vec3(1.1, 0.2, 0.025).mul(ember)).add(vec3(0.02, 0.028, 0.04).mul(rim)).add(env.flashColor.mul(env.flash).mul(rim).mul(0.12));
+  // By day the marks of a team need less light of their own to be seen.
+  const marked = either('float', () => env.day.mul(-1.9).add(3), float(3));
+  mat.emissiveNode = base.mul(surf.z).mul(float(1).sub(burnt)).mul(marked).add(vec3(1.1, 0.2, 0.025).mul(ember)).add(vec3(0.02, 0.028, 0.04).mul(rim)).add(env.flashColor.mul(env.flash).mul(rim).mul(0.12));
   return mat;
 }
 
@@ -528,7 +587,10 @@ export class TankModel {
     this.turret.add(mesh(parts.turret), this.gun);
     this.gunZ = 0;
     this.gun.position.y = spec.gunY;
-    this.gun.add(mesh(parts.gun));
+    const barrel = mesh(parts.gun);
+    // Its shape is measured from its own axis, but mud only reaches so high above the ground.
+    barrel.userData.lift = spec.gunY;
+    this.gun.add(barrel);
 
     const count = parts.wheelZ.length;
     // Road wheels plus the two end wheels on each side.
