@@ -113,6 +113,8 @@ export class Debris {
     this.sim = new r.World({ x: 0, y: -9.8, z: 0 });
     this.sim.timestep = STEP;
     this.fallen = map.buildingState.slice();
+    // The first step of all prepares the engine and takes long, so it happens before anything falls.
+    this.sim.step();
   }
 
   /** Most pieces at one time. */

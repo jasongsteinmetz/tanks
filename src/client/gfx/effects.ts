@@ -143,9 +143,17 @@ export class Effects {
     this.particles.clear();
   }
 
-  /** Prepares the shaders of the loose pieces. */
+  private sample: THREE.Mesh | null = null;
+
+  /** Prepares the shaders of the loose pieces and the tracers. */
   reveal(on: boolean): void {
     this.loose.reveal(on);
+    if (on) this.group.add((this.sample = this.spare.pop() ?? this.tracerMesh()));
+    else if (this.sample) {
+      this.sample.visible = false;
+      this.spare.push(this.sample);
+      this.sample = null;
+    }
   }
 
   /** Tells the loose pieces where the tanks and wrecks are. */
@@ -224,7 +232,7 @@ export class Effects {
     const mesh = this.spare.pop() ?? this.tracerMesh();
     const color = team === Team.Machines ? 0xff3a18 : type === Shell.He ? 0xffd070 : 0xffb464;
     const c = this.tint.set(color);
-    (mesh.userData as { color: { value: THREE.Vector3 } }).color.value.set(c.r, c.g, c.b);
+    (mesh.userData as { color: THREE.Vector3 }).color.set(c.r, c.g, c.b);
     mesh.visible = true;
     const s: FlyingShell = { id, own, type, x, y, z, vx, vy, vz, age: 0, done: false, mesh, light: this.lights.add(x, y, z, color, 90, 22) };
     this.shells.push(s);
@@ -233,13 +241,18 @@ export class Effects {
     return s;
   }
 
-  private tracerMesh(): THREE.Mesh {
+  /** One material for all tracers. Each mesh brings its own color. */
+  private readonly streak = (() => {
     const mat = overlay(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-    const color = uniform(new THREE.Vector3());
+    const color = uniform(new THREE.Vector3()).onObjectUpdate(({ object }) => object!.userData.color as THREE.Vector3) as unknown as THREE.Node<'vec3'>;
     mat.colorNode = color.mul(saturate(positionGeometry.z.add(5).div(5)).pow(2).mul(7).add(0.05));
-    const mesh = new THREE.Mesh(this.tracer, mat);
+    return mat;
+  })();
+
+  private tracerMesh(): THREE.Mesh {
+    const mesh = new THREE.Mesh(this.tracer, this.streak);
     mesh.frustumCulled = false;
-    mesh.userData.color = color;
+    mesh.userData.color = new THREE.Vector3();
     mesh.renderOrder = 25;
     return mesh;
   }
