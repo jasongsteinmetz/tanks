@@ -413,7 +413,7 @@ export abstract class Scenery {
   /** `all` shows whatever throws a shadow, however far away, for the one frame that draws the wide shadows. */
   update(camera: THREE.Camera, all = false): void {
     const { x, z } = camera.position;
-    if (lite.on) this.simple(camera);
+    if (lite.far) this.simple(camera);
     else {
       if (this.faraway) this.faraway.group.visible = false;
       this.ground.whole();

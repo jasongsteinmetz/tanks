@@ -180,6 +180,7 @@ export class Stage {
 
   private apply(): void {
     const t = tierOf(this.quality);
+    lite.far = this.quality <= 0;
     const [plain, real] = [this.quality < 0, t.photos && photos.ready];
     if (real) clearness([2, 4, 8][this.quality - 1] ?? 2);
     if (lite.on !== plain || photos.on !== real) {
