@@ -241,10 +241,13 @@ export class Stage {
     old?.dispose();
   }
 
+  /** Draws the scene itself. Its targets decide which shaders are needed. */
+  private scenePass: ReturnType<typeof pass> | null = null;
+
   private compose(t: Tier): THREE.RenderPipeline {
     const pipe = new THREE.RenderPipeline(this.renderer);
     const { camera } = this;
-    const scenePass = pass(this.scene, camera);
+    const scenePass = (this.scenePass = pass(this.scene, camera));
     const rich = t.ao || t.ssr || t.blur;
     setExtraTargets(rich);
     // A mirror-like puddle can reflect a flash with endless brightness. One such pixel would
@@ -453,6 +456,12 @@ export class Stage {
     const sz = Math.round(z / snap) * snap;
     this.sun.target.position.set(sx, y, sz);
     this.sun.position.set(sx + dir.x * 150, y + dir.y * 150, sz + dir.z * 150);
+  }
+
+  /** Prepares the shaders of everything in the scene, for the targets that it is really drawn to. */
+  async compile(): Promise<void> {
+    if (this.resized) this.fit();
+    await this.scenePass?.compileAsync(this.renderer);
   }
 
   render(): void {
