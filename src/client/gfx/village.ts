@@ -476,7 +476,9 @@ export class Village extends Scenery {
           let k = 0;
           while (k < steps.length - 2 && steps[k + 1]! < o) k++;
           const y = world.plan.height(x, z) + lerp(rise[k]!, rise[k + 1]!, (o - steps[k]!) / (steps[k + 1]! - steps[k]!)) * open(x, z);
-          const key = `${side},${Math.floor(along / 75)},${r.int(3)}`;
+          const part = Math.floor(along / 75);
+          // One kind of tree for each stretch makes one draw of it instead of three.
+          const key = `${side},${part},${(part + 99) % 3}`;
           const list = lists.get(key) ?? [];
           lists.set(key, list);
           list.push(x, y - 0.6, z, r.range(0.75, 1.45), r.range(0, 6.28));

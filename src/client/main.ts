@@ -427,7 +427,7 @@ async function start(): Promise<void> {
   let drift = 0;
 
   /** Slow flight around a parked tank. */
-  function idle(dt: number): void {
+  function idle(dt: number, draw = true): void {
     drift += dt;
     const { x, z, yaw } = world.plan.views.menu;
     const y = world.ground(x, z, 2);
@@ -449,10 +449,11 @@ async function start(): Promise<void> {
     view.effects.update(dt, camera, () => false);
     sound.menu(camera, world);
     view.update(dt);
-    view.render();
+    if (draw) view.render();
   }
 
-  idle(0.016);
+  // Only sets the scene. Drawing now would build every shader while the page stands still.
+  idle(0.016, false);
   await view.warm();
   const code = location.hash.slice(1).toUpperCase();
   if (/^[A-Z]{4}$/.test(code)) menu.invited(code);

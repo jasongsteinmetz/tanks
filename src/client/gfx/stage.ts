@@ -155,7 +155,7 @@ export class Stage {
   async restart(canvas: HTMLCanvasElement, quality: Quality, forceWebGL: boolean): Promise<void> {
     const { lighting } = this.renderer;
     // These belong to the old renderer, which can no longer be asked to clean up.
-    this.pipeline = null;
+    this.pipeline = this.scoped = null;
     this.mirror = null;
     this.heaven = null;
     this.scene.environment = null;
@@ -180,11 +180,14 @@ export class Stage {
 
   private apply(): void {
     const t = tierOf(this.quality);
+    lite.far = this.quality <= 0;
     const [plain, real] = [this.quality < 0, t.photos && photos.ready];
-    if (real) clearness([2, 4, 8][this.quality - 1] ?? 2);
-    if (lite.on !== plain || photos.on !== real) {
+    const fine = this.quality > 1;
+    if (real) clearness([1, 4, 8][this.quality - 1] ?? 1);
+    if (lite.on !== plain || photos.on !== real || (real && photos.fine !== fine)) {
       lite.on = plain;
       photos.on = real;
+      photos.fine = fine;
       repaint(this.scene);
       this.repainted();
     }
@@ -203,6 +206,7 @@ export class Stage {
     if (!t.sky) this.reflectSky(null);
     this.hemisphere.intensity = this.fill * (t.sky ? SHADE : 1);
     this.pipeline?.dispose();
+    this.scoped?.dispose();
     this.mirror?.dispose();
     this.mirror = null;
     this.pipeline = this.compose(t);
@@ -241,10 +245,14 @@ export class Stage {
     old?.dispose();
   }
 
+  /** The picture through the gunner's sight, where only the target is sharp. */
+  private scoped: THREE.RenderPipeline | null = null;
+  /** Draws the scene itself. Its targets decide which shaders are needed. */
+  private scenePass: ReturnType<typeof pass> | null = null;
+
   private compose(t: Tier): THREE.RenderPipeline {
-    const pipe = new THREE.RenderPipeline(this.renderer);
     const { camera } = this;
-    const scenePass = pass(this.scene, camera);
+    const scenePass = (this.scenePass = pass(this.scene, camera));
     const rich = t.ao || t.ssr || t.blur;
     setExtraTargets(rich);
     // A mirror-like puddle can reflect a flash with endless brightness. One such pixel would
@@ -295,7 +303,15 @@ export class Stage {
         color = motionBlur(convertToTexture(color), v.mul(min(float(1), float(0.018).div(length(v).max(0.0001)))), int(6));
       }
     }
-    if (this.quality >= 2) color = mix(color, dof(color, scenePass.getViewZNode(), this.focusDistance, float(90), float(1.6)) as unknown as THREE.Node<'vec4'>, this.sight) as THREE.Node<'vec4'>;
+    // Blurring what is out of focus takes many passes, so only the sight pays for them.
+    this.scoped = null;
+    if (this.quality >= 2) this.scoped = this.finish(mix(color, dof(color, scenePass.getViewZNode(), this.focusDistance, float(90), float(1.6)) as unknown as THREE.Node<'vec4'>, this.sight) as THREE.Node<'vec4'>);
+    return this.finish(color);
+  }
+
+  /** Glow, tones and smooth edges on top of the picture. */
+  private finish(color: THREE.Node<'vec4'>): THREE.RenderPipeline {
+    const pipe = new THREE.RenderPipeline(this.renderer);
     if (this.quality < 0) {
       // One pass less for each effect. Plain surfaces send back less light than shiny ones.
       pipe.outputNode = this.grade(renderOutput(vec4(color.rgb.mul(1.3), 1)) as unknown as THREE.Node<'vec4'>);
@@ -445,6 +461,8 @@ export class Stage {
     this.style();
   }
 
+  private turn = false;
+
   /** Keeps the shadowed area around the player. */
   aimSun(x: number, y: number, z: number, dir: THREE.Vector3): void {
     // Whole steps stop shadow edges from crawling.
@@ -453,12 +471,21 @@ export class Stage {
     const sz = Math.round(z / snap) * snap;
     this.sun.target.position.set(sx, y, sz);
     this.sun.position.set(sx + dir.x * 150, y + dir.y * 150, sz + dir.z * 150);
+    // Every other picture is enough. In between the map keeps the place it was drawn for.
+    this.sun.shadow.autoUpdate = false;
+    if ((this.turn = !this.turn)) this.sun.shadow.needsUpdate = true;
+  }
+
+  /** Prepares the shaders of everything in the scene, for the targets that it is really drawn to. */
+  async compile(): Promise<void> {
+    if (this.resized) this.fit();
+    await this.scenePass?.compileAsync(this.renderer);
   }
 
   render(): void {
     if (this.resized) this.fit();
     this.mirror?.update(this.camera, this.renderer.domElement.width, this.renderer.domElement.height);
-    this.pipeline!.render();
+    (this.scoped && this.sight.value > 0.001 ? this.scoped : this.pipeline!).render();
     const { drawCalls, triangles } = this.renderer.info.render;
     if (drawCalls) this.last = [drawCalls, triangles];
   }

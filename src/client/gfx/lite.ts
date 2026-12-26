@@ -3,7 +3,7 @@
 // a player with such a tablet sees the same cover as everybody else.
 
 import * as THREE from 'three/webgpu';
-import { normalWorldGeometry, vec3 } from 'three/tsl';
+import { float, normalWorldGeometry, vec3 } from 'three/tsl';
 import { MapId } from '../../shared/config.ts';
 import { isMaze } from '../../shared/maze.ts';
 import { hashInt } from '../../shared/math.ts';
@@ -11,7 +11,8 @@ import { Kind, type Solid, Style, type World } from '../../shared/world.ts';
 import { snowed } from './cover.ts';
 import { photos } from './photos.ts';
 
-export const lite = { on: false };
+/** `on` is the plain shading. `far` only makes simple what is far away, and is for phones too. */
+export const lite = { on: false, far: false };
 
 /** From here on walls are drawn as simple shapes, in metres as seen without a sight. Narrow streets hide more. */
 const nearOf = (world: World): number => (world.map === MapId.Rothenburg ? 110 : 190);
@@ -29,7 +30,7 @@ own.setupLightingModel = function (b) {
   return lite.on ? new THREE.PhongLightingModel(false) : shiny.call(this, b);
 };
 own.customProgramCacheKey = function () {
-  return `${keyOf.call(this)}${lite.on ? 'plain' : ''}${photos.on ? 'photo' : ''}`;
+  return `${keyOf.call(this)}${lite.on ? 'plain' : ''}${photos.on ? (photos.fine ? 'photo' : 'far') : ''}`;
 };
 
 /** Makes everything in a scene ask again. */
@@ -94,6 +95,7 @@ export class Faraway {
     gable.computeVertexNormals();
     const mat = new THREE.MeshStandardNodeMaterial();
     mat.colorNode = vec3(1);
+    mat.roughnessNode = float(0.9);
     if (snow) snowed(mat, normalWorldGeometry.y as never, vec3(0.5).x as never, 0.5);
     this.walls = new THREE.InstancedMesh(cube, mat, Math.max(1, this.list.reduce((n, o) => n + o.boxes.length, 0)));
     this.roofs = new THREE.InstancedMesh(gable, mat, Math.max(1, this.list.length));

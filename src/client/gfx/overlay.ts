@@ -2,6 +2,7 @@
 // reflection and shading passes know about the surfaces behind them.
 
 import type * as THREE from 'three/webgpu';
+import { AdditiveBlending } from 'three/webgpu';
 import { mrt, vec4 } from 'three/tsl';
 
 /** Held weakly: a map that is thrown away takes its materials along. */
@@ -14,6 +15,8 @@ const apply = (m: THREE.NodeMaterial): void => {
 };
 
 export function overlay<M extends THREE.NodeMaterial>(m: M): M {
+  // Light that only adds up looks the same in any order, so both sides fit into one draw.
+  if (m.blending === AdditiveBlending) m.forceSinglePass = true;
   overlays.add(new WeakRef(m));
   apply(m);
   return m;

@@ -37,6 +37,7 @@ export class Lights {
   /** The player's own headlights, the only lamp that casts shadows. */
   readonly lead = new THREE.SpotLight(0xffe8c8, 0, 95, 0.5, 0.75, 1.5);
   private readonly flashes: Flash[] = [];
+  private turn = true;
   private readonly ranked: { s: LightSource; beam: BeamSource | null; score: number }[] = [];
   private spare: { s: LightSource; beam: BeamSource | null; score: number }[] = [];
 
@@ -54,7 +55,9 @@ export class Lights {
     this.lead.position.set(x, y, z);
     this.lead.target.position.set(x + dx * 10, y + dy * 10, z + dz * 10);
     this.lead.intensity = power;
-    this.lead.shadow.autoUpdate = power > 0;
+    // Takes turns with the shadows of the sun.
+    this.lead.shadow.autoUpdate = false;
+    if (power > 0 && (this.turn = !this.turn)) this.lead.shadow.needsUpdate = true;
   }
 
   add(x: number, y: number, z: number, color: number, power: number, range: number): LightSource {
