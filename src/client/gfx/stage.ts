@@ -17,7 +17,7 @@ import { cloudsOf, lightOf } from './light.ts';
 import { lite, repaint } from './lite.ts';
 import { setExtraTargets } from './overlay.ts';
 import { Motion } from './motion.ts';
-import { photos } from './photos.ts';
+import { clearness, photos } from './photos.ts';
 import { Reflections } from './reflect.ts';
 import { WideShadow } from './shadows.ts';
 import { type Loss, note } from '../rescue.ts';
@@ -181,6 +181,7 @@ export class Stage {
   private apply(): void {
     const t = tierOf(this.quality);
     const [plain, real] = [this.quality < 0, t.photos && photos.ready];
+    if (real) clearness([2, 4, 8][this.quality - 1] ?? 2);
     if (lite.on !== plain || photos.on !== real) {
       lite.on = plain;
       photos.on = real;
@@ -213,7 +214,7 @@ export class Stage {
     const { photos: rich } = tierOf(this.quality);
     const [day, bright] = [env.day.value, env.cloud.value < 0.5];
     if (!rich) this.look.value.set(1.12, 0.32, 1);
-    else if (day) this.look.value.set(bright ? 1.24 : 1.18, bright ? 0.84 : 0.62, bright ? 1.06 : 1.08);
+    else if (day) this.look.value.set(bright ? 1.24 : 1.18, bright ? 0.68 : 0.58, bright ? 1.1 : 1.1);
     else this.look.value.set(1.2, 0.46, 1.06);
   }
 

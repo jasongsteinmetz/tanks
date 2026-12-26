@@ -99,7 +99,7 @@ export class Turf {
     const mat = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide });
     /** Place and height, then turn, dryness and two chances. */
     const root = attribute<'vec4'>('root', 'vec4');
-    const look = attribute<'vec4'>('trait', 'vec4');
+    const look = attribute<'vec4'>('habit', 'vec4');
     const breadth = attribute<'vec2'>('breadth', 'vec2');
     const [c, q] = [cos(look.x), sin(look.x)];
     const turned = (v: Vec2): Vec2 => vec2(v.x.mul(c).add(v.y.mul(q)), v.y.mul(c).sub(v.x.mul(q))) as Vec2;
@@ -167,7 +167,7 @@ export class Turf {
       for (const name of ['position', 'normal', 'breadth']) g.setAttribute(name, shape.getAttribute(name));
       g.setIndex(shape.index);
       g.setAttribute('root', roots);
-      g.setAttribute('trait', traits);
+      g.setAttribute('habit', traits);
       g.instanceCount = n;
       g.boundingSphere = middle;
       const mesh = new THREE.Mesh(g, this.mat);

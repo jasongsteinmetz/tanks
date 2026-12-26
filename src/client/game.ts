@@ -106,6 +106,7 @@ export class Game {
     const { world } = this.net;
     const city = view.load(world);
     for (const id of start.broken) city.breakSolid(id, 0.6, 0.8, 3, 0, true);
+    view.stage.wide?.again(0.2, 1);
     for (const [id, s] of start.buildings) city.building(id, s, 0.6, 0.8, true);
     for (const w of start.wrecks) this.wrecks.set(w.id, new Wreck(view, world, w, null, true));
     for (const c of start.smokes) if (start.tick - c.born < 14 * TICK_RATE) view.effects.smokeScreen(c);
@@ -265,6 +266,8 @@ export class Game {
         const b = world.buildings[e.id]!;
         const a = (hashInt(e.id, 3) % 628) / 100;
         city?.building(e.id, e.state, Math.sin(a), Math.cos(a));
+        // Its shadow on the far ground goes with it.
+        this.view.stage.wide?.again(1, 4.5);
         effects.collapse(b, e.state);
         sound.play(e.state === 3 ? 'collapse' : 'crumble', b.x, b.y + b.h * 0.4, b.z, e.state === 3 ? 1.6 : 0.8);
         if (e.state === 3 && b.style === Style.Steeple) sound.steeple(b.x, b.y + b.h * 0.8, b.z);
@@ -409,6 +412,7 @@ export class Game {
     const y = s.y0 + Math.min(1.5, (s.y1 - s.y0) / 2);
     this.view.effects.breakage(s.kind, s.x, y, s.z, Math.max(s.hx, s.hz) * 0.7, dx, dz, speed);
     this.sound.broke(s.kind, s.x, y, s.z);
+    if (BIG.has(s.kind) || s.kind === Kind.Tree) this.view.stage.wide?.again(1, 4.5);
     if (BIG.has(s.kind)) this.rig.shake(0.35 / (1 + this.dist(s.x, y, s.z) / 12));
   }
 

@@ -16,7 +16,7 @@ const LIST = {
 const SIZE = 512;
 const from = process.argv[2];
 if (!from) throw new Error('Which folder holds the photos?');
-const to = join(import.meta.dirname, '../src/client/gfx/photos');
+const to = join(import.meta.dirname, '../src/client/photos');
 mkdirSync(to, { recursive: true });
 
 const browser = await chromium.launch({ channel: 'chrome' });

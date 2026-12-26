@@ -5,8 +5,8 @@
 // says how the colour varies from place to place, how the surface is shaped, and how rough it is.
 
 import * as THREE from 'three/webgpu';
-import { dFdx, dFdy, exp, float, Fn, If, int, mat3, mix, smoothstep, texture, vec2, vec3 } from 'three/tsl';
-import sheet from './photos/photos.json' with { type: 'json' };
+import { dFdx, dFdy, exp, float, Fn, If, int, mat3, mix, smoothstep, texture, vec2, vec3, vec4 } from 'three/tsl';
+import sheet from '../photos/photos.json' with { type: 'json' };
 
 type Float = THREE.Node<'float'>;
 type Vec2 = THREE.Node<'vec2'>;
@@ -15,7 +15,8 @@ export type Photo = keyof typeof sheet;
 
 const NAMES = Object.keys(sheet) as Photo[];
 const SIZE = 512;
-const files = import.meta.glob('./photos/*.webp', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>;
+/** Only asked for in a browser: the tests load this file without the tool that finds the pictures. */
+const files = () => import.meta.glob('../photos/*.webp', { query: '?url', import: 'default' }) as Record<string, () => Promise<string>>;
 
 export const photos = {
   /** True while surfaces are drawn with photos. */
@@ -32,7 +33,7 @@ const pages = (srgb: boolean): THREE.DataArrayTexture => {
   t.magFilter = THREE.LinearFilter;
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 8;
+  t.anisotropy = 2;
   return t;
 };
 /** Colour, with the height in alpha. */
@@ -40,8 +41,18 @@ const colours = pages(true);
 /** Slope across and down, and roughness. */
 const shapes = pages(false);
 
+/** How clear photos stay on ground seen at a flat angle. Each step costs time, so weaker graphics take less. */
+export function clearness(steps: number): void {
+  for (const t of [colours, shapes]) {
+    if (t.anisotropy === steps) continue;
+    t.anisotropy = steps;
+    // A picture that is in use has to be sent again for this to count.
+    if (photos.ready) t.needsUpdate = true;
+  }
+}
+
 async function read(name: string, size: number): Promise<Uint8ClampedArray> {
-  const response = await fetch(await files[`./photos/${name}.webp`]!());
+  const response = await fetch(await files()[`../photos/${name}.webp`]!());
   if (!response.ok) throw new Error(`${name}: ${response.status}`);
   const img = await createImageBitmap(await response.blob());
   const canvas = document.createElement('canvas');
@@ -155,6 +166,7 @@ export function laid(at: Vec2, patch: Float, layers: readonly Layer[]): Skin {
     const total = float(0).toVar();
     // Far away a photo shimmers and repeats, so the plain colour takes over.
     const size = dx.dot(dx).max(dy.dot(dy)).sqrt().toVar();
+    const turned = smoothstep(0.45, 0.55, patch).toVar();
     // Worked out ahead of the branches: whatever is first worked out inside one is missing outside of it.
     const ready = layers.map((l) => ({ ...l, share: l.share.toVar(), colour: l.colour.toVar(), rough: typeof l.rough === 'object' ? l.rough.toVar() : l.rough, bump: typeof l.bump === 'object' ? l.bump.toVar() : l.bump }));
     for (const l of ready) {
@@ -167,10 +179,17 @@ export function laid(at: Vec2, patch: Float, layers: readonly Layer[]): Skin {
           texture(shapes, uv).depth(layer).grad(x, y) as unknown as THREE.Node<'vec4'>,
         ];
         const k = 1 / l.metres;
-        const [c1, s1] = take(at.mul(k) as Vec2, dx.mul(k) as Vec2, dy.mul(k) as Vec2);
-        const tint = c1.toVar();
-        const shape = vec3(s1.xy.mul(2).sub(1), s1.z).toVar();
-        const other = smoothstep(0.42, 0.58, patch.add(tint.a.sub(0.5).mul(0.12)));
+        // Two copies take turns, turned against each other, and most places need only one of them.
+        const other = l.rows ? float(0) : turned;
+        const tint = vec4(0).toVar();
+        const shape = vec3(0).toVar();
+        const first = (): void => {
+          const [c1, s1] = take(at.mul(k) as Vec2, dx.mul(k) as Vec2, dy.mul(k) as Vec2);
+          tint.assign(c1);
+          shape.assign(vec3(s1.xy.mul(2).sub(1), s1.z));
+        };
+        if (l.rows) first();
+        else If(other.lessThan(0.99), first);
         if (!l.rows) If(other.greaterThan(0.01), () => {
           const j = k * 0.77;
           const turn = (v: Vec2): Vec2 => vec2(v.x.mul(TURN[0]).sub(v.y.mul(TURN[1])), v.x.mul(TURN[1]).add(v.y.mul(TURN[0]))).mul(j) as Vec2;

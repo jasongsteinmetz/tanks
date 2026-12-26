@@ -168,6 +168,7 @@ export class View {
   load(world: World): Scenery {
     if (this.city?.seed === world.seed && this.city.plan === world.plan && this.air && sameSky(this.air, world.sky)) {
       this.city.renew(world);
+      this.stage.wide?.again(0.1);
       this.effects.load(world);
       return this.city;
     }
