@@ -17,6 +17,7 @@ import { cloudsOf, lightOf } from './light.ts';
 import { lite, repaint } from './lite.ts';
 import { setExtraTargets } from './overlay.ts';
 import { Reflections } from './reflect.ts';
+import { WideShadow } from './shadows.ts';
 import { type Loss, note } from '../rescue.ts';
 
 /** -1 is for tablets with small graphics chips. */
@@ -31,15 +32,22 @@ interface Tier {
   ao: boolean;
   ssr: boolean;
   blur: boolean;
+  /** Points along one side of the picture that holds the shadows of a whole map, or 0. */
+  wide: number;
+  /** Metal, glass and water mirror the sky, and shade is lit by it. */
+  sky: boolean;
 }
 
 const TIERS: readonly Tier[] = [
-  { scale: 0.7, shadow: 0, lights: 2, ao: false, ssr: false, blur: false },
-  { scale: 0.75, shadow: 0, lights: 4, ao: false, ssr: false, blur: false },
-  { scale: 1, shadow: 1024, lights: 6, ao: false, ssr: false, blur: false },
-  { scale: 1, shadow: 2048, lights: 8, ao: true, ssr: true, blur: true },
-  { scale: 1.5, shadow: 4096, lights: 12, ao: true, ssr: true, blur: true },
+  { scale: 0.7, shadow: 0, lights: 2, ao: false, ssr: false, blur: false, wide: 0, sky: false },
+  { scale: 0.75, shadow: 0, lights: 4, ao: false, ssr: false, blur: false, wide: 0, sky: false },
+  { scale: 1, shadow: 1024, lights: 6, ao: false, ssr: false, blur: false, wide: 0, sky: false },
+  { scale: 1, shadow: 2048, lights: 8, ao: true, ssr: true, blur: true, wide: 4096, sky: true },
+  { scale: 1.5, shadow: 4096, lights: 12, ao: true, ssr: true, blur: true, wide: 4096, sky: true },
 ];
+
+/** Share of the plain light from above that is left where the sky itself gives light. */
+const SHADE = 0.15;
 
 export const tierOf = (q: Quality): Tier => TIERS[q + 1]!;
 
@@ -68,6 +76,13 @@ export class Stage {
   readonly hurt = uniform(0);
   readonly grain = uniform(1);
   private pipeline: THREE.RenderPipeline | null = null;
+  /** Shadows beyond the ones around the camera. */
+  wide: WideShadow | null = null;
+  /** The sky, blurred for every roughness. */
+  private heaven: THREE.RenderTarget | null = null;
+  /** Half the width of the ground that the wide shadows cover. */
+  private reach = 460;
+  private fill = 0.42;
   private mirror: Reflections | null = null;
   private frameAvg = 16;
   private hold = 0;
@@ -132,6 +147,8 @@ export class Stage {
     // These belong to the old renderer, which can no longer be asked to clean up.
     this.pipeline = null;
     this.mirror = null;
+    this.heaven = null;
+    this.scene.environment = null;
     this.scene.traverse((o) => {
       const { shadow } = o as THREE.DirectionalLight;
       if (shadow?.map) shadow.map = null;
@@ -158,16 +175,41 @@ export class Stage {
       repaint(this.scene);
     }
     this.sun.castShadow = t.shadow > 0;
-    if (t.shadow > 0 && this.sun.shadow.mapSize.x !== t.shadow) {
-      this.sun.shadow.mapSize.set(t.shadow, t.shadow);
-      this.sun.shadow.map?.dispose();
-      this.sun.shadow.map = null;
+    const { shadow } = this.sun;
+    if (t.shadow > 0 && (shadow.mapSize.x !== t.shadow || !!t.wide !== !!this.wide)) {
+      shadow.mapSize.set(t.shadow, t.shadow);
+      // Tells the materials that they have to look for their shadows again.
+      this.sun.dispose();
+      shadow.map = null;
+      this.wide = t.wide ? new WideShadow(this.sun, this.scene, t.wide) : null;
+      (shadow as { shadowNode: THREE.Node | null }).shadowNode = this.wide;
+      this.wide?.cover(this.reach, env.sunDir.value);
     }
+    if (!t.sky) this.reflectSky(null);
+    this.hemisphere.intensity = this.fill * (t.sky ? SHADE : 1);
     this.pipeline?.dispose();
     this.mirror?.dispose();
     this.mirror = null;
     this.pipeline = this.compose(t);
     this.resize(this.width, this.height);
+  }
+
+  get mirrorsSky(): boolean {
+    return tierOf(this.quality).sky;
+  }
+
+  /** Lights everything with a scene that holds nothing but the sky, or with none. */
+  reflectSky(sky: THREE.Scene | null): void {
+    const old = this.heaven;
+    this.heaven = null;
+    if (sky) {
+      const maker = new THREE.PMREMGenerator(this.renderer);
+      this.heaven = maker.fromScene(sky, 0, 0.1, 100, { size: 128 });
+      maker.dispose();
+    }
+    this.scene.environment = this.heaven?.texture ?? null;
+    this.scene.environmentIntensity = 0.7;
+    old?.dispose();
   }
 
   private compose(t: Tier): THREE.RenderPipeline {
@@ -213,7 +255,10 @@ export class Stage {
         const wet = smoothstep(0.55, 0.05, info.r);
         // The air between the eye and the surface swallows reflections like everything else.
         const clear = scenePass.getViewZNode().mul(env.fogDensity).exp();
-        color = vec4(color.rgb.add(sane(this.mirror.node().rgb).mul(fresnel).mul(wet).mul(clear).mul(1.5)), 1);
+        const image = this.mirror.node();
+        const share = fresnel.mul(wet).mul(clear);
+        // What the picture itself shows takes the place of the sky that the surface already mirrors.
+        color = vec4(color.rgb.mul(float(1).sub(saturate(share.mul(image.a)))).add(sane(image.rgb).mul(share).mul(1.15)), 1);
       }
       if (t.blur) {
         // Kept short, so that nothing smears when the picture is slow.
@@ -336,7 +381,8 @@ export class Stage {
   }
 
   /** Sets the light for the time of day and the weather of a map. */
-  setSky({ sky, plan, map }: World): void {
+  setSky(world: World): void {
+    const { sky, plan, map } = world;
     const { time, weather } = sky;
     const l = lightOf(sky, !!plan.dry);
     const rain = rainIn(sky);
@@ -360,7 +406,10 @@ export class Stage {
     this.sun.intensity = l.power;
     this.hemisphere.color.set(l.above);
     this.hemisphere.groundColor.set(l.below);
-    this.hemisphere.intensity = l.fill;
+    this.fill = l.fill;
+    this.hemisphere.intensity = l.fill * (this.mirrorsSky ? SHADE : 1);
+    this.reach = Math.min(world.half + 60, 760);
+    this.wide?.cover(this.reach, env.sunDir.value);
     this.renderer.toneMappingExposure = l.exposure;
   }
 

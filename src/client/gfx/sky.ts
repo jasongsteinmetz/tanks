@@ -2,7 +2,7 @@
 
 import * as THREE from 'three/webgpu';
 import {
-  abs, attribute, cameraPosition, dot, exp, float, floor, fog, fract, Fn, length, max, mix, normalize, positionLocal, positionWorld, pow, saturate, sin, smoothstep, step, texture, varying, vec2, vec3,
+  abs, attribute, cameraPosition, dot, exp, float, floor, fog, fract, Fn, length, max, mix, normalize, positionLocal, positionWorld, pow, saturate, sin, smoothstep, step, texture, uniform, varying, vec2, vec3,
 } from 'three/tsl';
 import { MapId } from '../../shared/config.ts';
 import { Rng } from '../../shared/math.ts';
@@ -37,6 +37,11 @@ export class Sky {
   private readonly dome: THREE.Mesh;
   private readonly made = new Map<Plan, THREE.Mesh>();
   private horizon: THREE.Mesh | null = null;
+  /** The sky alone, above the colour of the ground, for whatever mirrors it. */
+  private readonly alone = new THREE.Scene();
+  /** Colour of the ground as light from below, and how high the things around reach up into the sky. */
+  private readonly soil = uniform(new THREE.Color(0.2, 0.18, 0.15));
+  private readonly rim = uniform(0.3);
 
   constructor(scene: THREE.Scene, s: Surfaces) {
     const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
@@ -66,10 +71,21 @@ export class Sky {
     const blue = mix(vec3(0.94, 1.02, 1.16).mul(env.fogColor), vec3(0.15, 0.29, 0.52), rising.pow(0.7));
     const reek = smoothstep(0.42, 0.78, texture(s.noise, plane.mul(vec2(0.05, 0.11)).add(drift.mul(4))).r).mul(smoothstep(0.03, 0.2, dir.y)).mul(smoothstep(-0.35, 0.75, dir.x.mul(0.75).add(dir.z.mul(0.5)))).mul(0.72);
     const disc = pow(saturate(dir.dot(env.sunDir)), 1400).mul(9).add(pow(saturate(dir.dot(env.sunDir)), 24).mul(0.35));
-    const clear = mix(mix(blue, vec3(0.72, 0.7, 0.66), thin.mul(0.35)).add(vec3(1, 0.9, 0.7).mul(disc)), vec3(0.075, 0.068, 0.062), reek);
+    const plainBlue = mix(blue, vec3(0.72, 0.7, 0.66), thin.mul(0.35));
+    const clear = mix(plainBlue.add(vec3(1, 0.9, 0.7).mul(disc)), vec3(0.075, 0.068, 0.062), reek);
     const grey = mix(vec3(0.68, 0.7, 0.74), vec3(1.16, 1.15, 1.13), cloud).mul(env.fogColor).add(lit);
-    const above = mix(mix(air, cover.add(lit), up), mix(air, mix(clear, grey, env.cloud), smoothstep(-0.02, 0.2, dir.y)), env.day);
-    mat.colorNode = mix(above, air, env.thick.mul(smoothstep(1, 0.5, dir.y).mul(0.4).add(0.6)));
+    const whole = (open: Vec3): Vec3 => {
+      const above = mix(mix(air, cover.add(lit), up), mix(air, mix(open, grey, env.cloud), smoothstep(-0.02, 0.2, dir.y)), env.day);
+      return mix(above, air, env.thick.mul(smoothstep(1, 0.5, dir.y).mul(0.4).add(0.6))) as Vec3;
+    };
+    mat.colorNode = whole(clear as Vec3);
+    // The sun gives its own light and highlights, so the mirrored sky does without its disc. Houses, trees and
+    // hills stand in front of the horizon.
+    const mirrored = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false });
+    const soil = vec3(1).mul(this.soil as never).mul(env.ambient as never) as Vec3;
+    const veiled = mix(whole(mix(plainBlue, vec3(0.075, 0.068, 0.062), reek) as Vec3), soil.mul(1.1), smoothstep(this.rim, 0, dir.y).mul(0.75).mul(env.thick.oneMinus()));
+    mirrored.colorNode = mix(soil, veiled, smoothstep(-0.03, 0.03, dir.y));
+    this.alone.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), mirrored));
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1400, 48, 24), mat);
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -10;
@@ -83,6 +99,16 @@ export class Sky {
     const patch = texture(s.noise, positionWorld.xz.mul(0.006).add(drift.mul(3))).r;
     const amount = float(1).sub(exp(dist.mul(env.fogDensity).mul(height.mul(0.8).add(0.2)).mul(patch.mul(0.7).add(0.65)).negate()));
     scene.fogNode = fog(airLight(normalize(toEye) as Vec3), amount);
+  }
+
+  /** What shiny things mirror on a map. */
+  around(plan: Plan): THREE.Scene {
+    const open = plan.id === MapId.Desert;
+    if (env.snow.value) this.soil.value.setRGB(0.8, 0.84, 0.9);
+    else if (open) this.soil.value.setRGB(0.62, 0.48, 0.31);
+    else this.soil.value.setRGB(0.24, 0.22, 0.18);
+    this.rim.value = open ? 0.08 : plan.id === MapId.Village ? 0.24 : 0.42;
+    return this.alone;
   }
 
   /** Shows what lies beyond the edge of a map. */

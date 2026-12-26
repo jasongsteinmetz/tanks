@@ -19,6 +19,7 @@ import type { Lights, LightSource } from './lights.ts';
 import { overlay } from './overlay.ts';
 import type { Broken, Panes } from './panes.ts';
 import { movingPieces, Move, StateStore, type Template, unpackColour } from './pieces.ts';
+import { STILL } from './shadows.ts';
 import type { Surfaces } from './textures.ts';
 
 type Vec3 = THREE.Node<'vec3'>;
@@ -85,6 +86,7 @@ export abstract class Scenery {
     for (const mesh of list) {
       const c = mesh.geometry.boundingSphere!;
       this.group.add(mesh);
+      if (mesh.castShadow) mesh.layers.enable(STILL);
       this.tiles.push({ mesh, x: c.center.x, z: c.center.z, r: c.radius, far });
     }
   }
@@ -383,13 +385,14 @@ export abstract class Scenery {
     for (const t of this.tiles) t.mesh.visible = (Math.hypot(t.x - x, t.z - z) - t.r) * k < reach(this.world, t.far, Math.max(Math.abs(t.x), Math.abs(t.z)) > edge);
   }
 
-  update(camera: THREE.Camera): void {
+  /** `all` shows whatever throws a shadow, however far away, for the one frame that draws the wide shadows. */
+  update(camera: THREE.Camera, all = false): void {
     const { x, z } = camera.position;
     if (lite.on) this.simple(camera);
     else {
       if (this.faraway) this.faraway.group.visible = false;
       this.ground.whole();
-      for (const t of this.tiles) t.mesh.visible = Math.hypot(t.x - x, t.z - z) - t.r < t.far;
+      for (const t of this.tiles) t.mesh.visible = (all && t.mesh.castShadow) || Math.hypot(t.x - x, t.z - z) - t.r < t.far;
     }
     for (const l of this.lamps) l.source.power = l.out || (l.building >= 0 ? this.world.buildingState[l.building]! > 2 : this.world.state[l.solid]) ? 0 : l.power * blinkValue(l.code, l.rnd);
     this.state.flush();

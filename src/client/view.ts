@@ -82,6 +82,7 @@ export class View {
     await this.stage.restart(canvas, quality, forceWebGL);
     this.setQuality(quality);
     if (this.blind) return;
+    this.shine();
     this.effects.reveal(true);
     try {
       await this.stage.renderer.compileAsync(this.stage.scene, this.stage.camera);
@@ -91,8 +92,15 @@ export class View {
     this.effects.reveal(false);
   }
 
+  /** Lets everything mirror the sky of the map on screen, where the quality allows it. */
+  private shine(): void {
+    if (this.stage.mirrorsSky && this.city && !this.blind) this.stage.reflectSky(this.sky.around(this.city.plan));
+  }
+
   setQuality(q: Quality): void {
+    const before = this.stage.mirrorsSky;
     this.stage.setQuality(q);
+    if (!before) this.shine();
     this.lights.grid.perCell = tierOf(q).lights;
     this.lights.lead.castShadow = q > 0;
     this.effects.amount = [0.25, 0.4, 0.7, 1, 1.25][q + 1]!;
@@ -154,6 +162,7 @@ export class View {
     this.rain.show(world.sky);
     this.city = new SCENES[world.map](world, this.surfaces, this.lights);
     this.sky.surround(world.plan);
+    this.shine();
     this.stage.scene.add(this.city.group);
     this.survivors = new Survivors(world, this.mats.armour, this.beams, this.lights);
     this.city.group.add(this.survivors.group);
@@ -218,7 +227,7 @@ export class View {
     const zoom = Math.tan((camera.fov * Math.PI) / 360) / 0.6;
     for (const t of this.tanks) t.detail(t.root.position.distanceTo(camera.position) * zoom);
     this.sky.update(camera);
-    this.city?.update(camera);
+    this.city?.update(camera, this.stage.wide?.ready());
     this.survivors?.update(dt, camera);
     this.effects.shimmer(camera, this.stage.heat);
     this.lights.update(camera, dt);
