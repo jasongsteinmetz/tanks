@@ -155,7 +155,7 @@ export class Stage {
   async restart(canvas: HTMLCanvasElement, quality: Quality, forceWebGL: boolean): Promise<void> {
     const { lighting } = this.renderer;
     // These belong to the old renderer, which can no longer be asked to clean up.
-    this.pipeline = null;
+    this.pipeline = this.scoped = null;
     this.mirror = null;
     this.heaven = null;
     this.scene.environment = null;
@@ -204,6 +204,7 @@ export class Stage {
     if (!t.sky) this.reflectSky(null);
     this.hemisphere.intensity = this.fill * (t.sky ? SHADE : 1);
     this.pipeline?.dispose();
+    this.scoped?.dispose();
     this.mirror?.dispose();
     this.mirror = null;
     this.pipeline = this.compose(t);
@@ -242,11 +243,12 @@ export class Stage {
     old?.dispose();
   }
 
+  /** The picture through the gunner's sight, where only the target is sharp. */
+  private scoped: THREE.RenderPipeline | null = null;
   /** Draws the scene itself. Its targets decide which shaders are needed. */
   private scenePass: ReturnType<typeof pass> | null = null;
 
   private compose(t: Tier): THREE.RenderPipeline {
-    const pipe = new THREE.RenderPipeline(this.renderer);
     const { camera } = this;
     const scenePass = (this.scenePass = pass(this.scene, camera));
     const rich = t.ao || t.ssr || t.blur;
@@ -299,7 +301,15 @@ export class Stage {
         color = motionBlur(convertToTexture(color), v.mul(min(float(1), float(0.018).div(length(v).max(0.0001)))), int(6));
       }
     }
-    if (this.quality >= 2) color = mix(color, dof(color, scenePass.getViewZNode(), this.focusDistance, float(90), float(1.6)) as unknown as THREE.Node<'vec4'>, this.sight) as THREE.Node<'vec4'>;
+    // Blurring what is out of focus takes many passes, so only the sight pays for them.
+    this.scoped = null;
+    if (this.quality >= 2) this.scoped = this.finish(mix(color, dof(color, scenePass.getViewZNode(), this.focusDistance, float(90), float(1.6)) as unknown as THREE.Node<'vec4'>, this.sight) as THREE.Node<'vec4'>);
+    return this.finish(color);
+  }
+
+  /** Glow, tones and smooth edges on top of the picture. */
+  private finish(color: THREE.Node<'vec4'>): THREE.RenderPipeline {
+    const pipe = new THREE.RenderPipeline(this.renderer);
     if (this.quality < 0) {
       // One pass less for each effect. Plain surfaces send back less light than shiny ones.
       pipe.outputNode = this.grade(renderOutput(vec4(color.rgb.mul(1.3), 1)) as unknown as THREE.Node<'vec4'>);
@@ -473,7 +483,7 @@ export class Stage {
   render(): void {
     if (this.resized) this.fit();
     this.mirror?.update(this.camera, this.renderer.domElement.width, this.renderer.domElement.height);
-    this.pipeline!.render();
+    (this.scoped && this.sight.value > 0.001 ? this.scoped : this.pipeline!).render();
     const { drawCalls, triangles } = this.renderer.info.render;
     if (drawCalls) this.last = [drawCalls, triangles];
   }

@@ -155,6 +155,10 @@ export class View {
       console.warn('shaders could not be prepared', err);
     }
     this.render();
+    // Once through the sight too, which has passes of its own.
+    this.stage.sight.value = 1;
+    this.render();
+    this.stage.sight.value = 0;
     this.spectacle.reveal(false);
     this.effects.reveal(false);
     for (const t of shown) this.park(t);
