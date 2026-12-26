@@ -30,7 +30,7 @@ own.setupLightingModel = function (b) {
   return lite.on ? new THREE.PhongLightingModel(false) : shiny.call(this, b);
 };
 own.customProgramCacheKey = function () {
-  return `${keyOf.call(this)}${lite.on ? 'plain' : ''}${photos.on ? 'photo' : ''}`;
+  return `${keyOf.call(this)}${lite.on ? 'plain' : ''}${photos.on ? (photos.fine ? 'photo' : 'far') : ''}`;
 };
 
 /** Makes everything in a scene ask again. */

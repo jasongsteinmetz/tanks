@@ -21,6 +21,8 @@ const files = () => import.meta.glob('../photos/*.webp', { query: '?url', import
 export const photos = {
   /** True while surfaces are drawn with photos. */
   on: false,
+  /** False leaves them out where they are too far away to make out, which Medium graphics do. */
+  fine: true,
   /** True once they are here. */
   ready: false,
 };
@@ -181,16 +183,18 @@ export function laid(at: Vec2, patch: Float, layers: readonly Layer[]): Skin {
         const k = 1 / l.metres;
         // Two copies take turns, turned against each other, and most places need only one of them.
         const other = l.rows ? float(0) : turned;
-        const tint = vec4(0).toVar();
-        const shape = vec3(0).toVar();
+        // What a photo comes down to when seen from far away.
+        const tint = vec4(mean[0]!, mean[1]!, mean[2]!, 0.5).toVar();
+        const shape = vec3(0, 0, usual).toVar();
+        const there = photos.fine ? null : smoothstep(l.metres * 0.06, l.metres * 0.035, size).toVar();
+        const wanted = (share: THREE.Node<'bool'>): THREE.Node<'bool'> => there ? share.and(there.greaterThan(0)) as THREE.Node<'bool'> : share;
         const first = (): void => {
           const [c1, s1] = take(at.mul(k) as Vec2, dx.mul(k) as Vec2, dy.mul(k) as Vec2);
           tint.assign(c1);
           shape.assign(vec3(s1.xy.mul(2).sub(1), s1.z));
         };
-        if (l.rows) first();
-        else If(other.lessThan(0.99), first);
-        if (!l.rows) If(other.greaterThan(0.01), () => {
+        If(wanted(other.lessThan(0.99)), first);
+        if (!l.rows) If(wanted(other.greaterThan(0.01)), () => {
           const j = k * 0.77;
           const turn = (v: Vec2): Vec2 => vec2(v.x.mul(TURN[0]).sub(v.y.mul(TURN[1])), v.x.mul(TURN[1]).add(v.y.mul(TURN[0]))).mul(j) as Vec2;
           const [c2, s2] = take(turn(at).add(vec2(0.37, 0.71)) as Vec2, turn(dx as Vec2), turn(dy as Vec2));
@@ -199,6 +203,10 @@ export function laid(at: Vec2, patch: Float, layers: readonly Layer[]): Skin {
           tint.assign(mix(tint, c2, other));
           shape.assign(mix(shape, vec3(back, s2.z), other));
         });
+        if (there) {
+          tint.assign(mix(vec4(mean[0]!, mean[1]!, mean[2]!, 0.5), tint, there));
+          shape.assign(mix(vec3(0, 0, usual), shape, there));
+        }
         const w = share.mul(exp(share.mul(2).add(tint.a).mul(5))).toVar();
         const grey = 0.3 * mean[0]! + 0.5 * mean[1]! + 0.2 * mean[2]!;
         const near = smoothstep(l.metres * 0.12, l.metres * 0.012, size);

@@ -182,10 +182,12 @@ export class Stage {
     const t = tierOf(this.quality);
     lite.far = this.quality <= 0;
     const [plain, real] = [this.quality < 0, t.photos && photos.ready];
-    if (real) clearness([2, 4, 8][this.quality - 1] ?? 2);
-    if (lite.on !== plain || photos.on !== real) {
+    const fine = this.quality > 1;
+    if (real) clearness([1, 4, 8][this.quality - 1] ?? 1);
+    if (lite.on !== plain || photos.on !== real || (real && photos.fine !== fine)) {
       lite.on = plain;
       photos.on = real;
+      photos.fine = fine;
       repaint(this.scene);
       this.repainted();
     }
