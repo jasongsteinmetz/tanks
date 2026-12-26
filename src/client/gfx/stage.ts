@@ -7,7 +7,7 @@ import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { motionBlur } from 'three/addons/tsl/display/MotionBlur.js';
 import {
-  convertToTexture, dot, float, floor, Fn, fract, If, int, length, metalness, min, mix, mrt, normalView, output, pass, renderOutput, packNormalToRGB, roughness, sample, saturate, select, screenUV, sin, smoothstep, step, uniform, unpackRGBToNormal, vec2, vec3, vec4, velocity,
+  convertToTexture, dot, float, floor, Fn, fract, If, int, length, max, metalness, min, mix, mrt, normalView, output, pass, renderOutput, packNormalToRGB, roughness, sample, saturate, select, screenUV, sin, smoothstep, step, uniform, unpackRGBToNormal, vec2, vec3, vec4,
 } from 'three/tsl';
 import { MapId } from '../../shared/config.ts';
 import { rainIn, Time, Weather } from '../../shared/sky.ts';
@@ -16,6 +16,8 @@ import { env } from './env.ts';
 import { cloudsOf, lightOf } from './light.ts';
 import { lite, repaint } from './lite.ts';
 import { setExtraTargets } from './overlay.ts';
+import { Motion } from './motion.ts';
+import { photos } from './photos.ts';
 import { Reflections } from './reflect.ts';
 import { WideShadow } from './shadows.ts';
 import { type Loss, note } from '../rescue.ts';
@@ -36,14 +38,18 @@ interface Tier {
   wide: number;
   /** Metal, glass and water mirror the sky, and shade is lit by it. */
   sky: boolean;
+  /** Surfaces are drawn with photos. */
+  photos: boolean;
+  /** Metres around the camera with thick grass, or 0. */
+  grass: number;
 }
 
 const TIERS: readonly Tier[] = [
-  { scale: 0.7, shadow: 0, lights: 2, ao: false, ssr: false, blur: false, wide: 0, sky: false },
-  { scale: 0.75, shadow: 0, lights: 4, ao: false, ssr: false, blur: false, wide: 0, sky: false },
-  { scale: 1, shadow: 1024, lights: 6, ao: false, ssr: false, blur: false, wide: 0, sky: false },
-  { scale: 1, shadow: 2048, lights: 8, ao: true, ssr: true, blur: true, wide: 4096, sky: true },
-  { scale: 1.5, shadow: 4096, lights: 12, ao: true, ssr: true, blur: true, wide: 4096, sky: true },
+  { scale: 0.7, shadow: 0, lights: 2, ao: false, ssr: false, blur: false, wide: 0, sky: false, photos: false, grass: 0 },
+  { scale: 0.75, shadow: 0, lights: 4, ao: false, ssr: false, blur: false, wide: 0, sky: false, photos: false, grass: 0 },
+  { scale: 1, shadow: 1024, lights: 6, ao: false, ssr: false, blur: false, wide: 0, sky: false, photos: true, grass: 0 },
+  { scale: 1, shadow: 2048, lights: 8, ao: true, ssr: true, blur: true, wide: 4096, sky: true, photos: true, grass: 34 },
+  { scale: 1.5, shadow: 4096, lights: 12, ao: true, ssr: true, blur: true, wide: 4096, sky: true, photos: true, grass: 52 },
 ];
 
 /** Share of the plain light from above that is left where the sky itself gives light. */
@@ -55,6 +61,8 @@ export class Stage {
   renderer: THREE.WebGPURenderer;
   /** The graphics chip dropped the picture. Nothing is drawn until `restart`. */
   onLost: (loss: Loss) => void = () => {};
+  /** Every surface has to be built again, also those that are not in the scene now. */
+  repainted: () => void = () => {};
   /** Name of the graphics chip, as far as the browser tells. */
   chip = '';
   /** Draws and triangles of the last frame. */
@@ -73,6 +81,8 @@ export class Stage {
   readonly heat = Array.from({ length: 4 }, () => uniform(new THREE.Vector4(0, 0, 1, 0)));
   private readonly aspect = uniform(1.78);
   readonly focusDistance = uniform(60);
+  /** Colour, contrast and brightness of the finished picture on high graphics. */
+  readonly look = uniform(new THREE.Vector3(1.12, 0.32, 1));
   readonly hurt = uniform(0);
   readonly grain = uniform(1);
   private pipeline: THREE.RenderPipeline | null = null;
@@ -170,9 +180,12 @@ export class Stage {
 
   private apply(): void {
     const t = tierOf(this.quality);
-    if (lite.on !== this.quality < 0) {
-      lite.on = this.quality < 0;
+    const [plain, real] = [this.quality < 0, t.photos && photos.ready];
+    if (lite.on !== plain || photos.on !== real) {
+      lite.on = plain;
+      photos.on = real;
       repaint(this.scene);
+      this.repainted();
     }
     this.sun.castShadow = t.shadow > 0;
     const { shadow } = this.sun;
@@ -185,6 +198,7 @@ export class Stage {
       (shadow as { shadowNode: THREE.Node | null }).shadowNode = this.wide;
       this.wide?.cover(this.reach, env.sunDir.value);
     }
+    this.style();
     if (!t.sky) this.reflectSky(null);
     this.hemisphere.intensity = this.fill * (t.sky ? SHADE : 1);
     this.pipeline?.dispose();
@@ -192,6 +206,20 @@ export class Stage {
     this.mirror = null;
     this.pipeline = this.compose(t);
     this.resize(this.width, this.height);
+  }
+
+  /** Sunny days are strong in colour and contrast, and nights soft. Low graphics keep their plainer picture. */
+  private style(): void {
+    const { photos: rich } = tierOf(this.quality);
+    const [day, bright] = [env.day.value, env.cloud.value < 0.5];
+    if (!rich) this.look.value.set(1.12, 0.32, 1);
+    else if (day) this.look.value.set(bright ? 1.36 : 1.26, bright ? 0.84 : 0.62, bright ? 1.06 : 1.08);
+    else this.look.value.set(1.2, 0.46, 1.06);
+  }
+
+  /** Shows the photos that have arrived since the quality was chosen. */
+  usePhotos(): void {
+    if (this.pipeline && tierOf(this.quality).photos && photos.ready && !photos.on) this.apply();
   }
 
   get mirrorsSky(): boolean {
@@ -228,7 +256,7 @@ export class Stage {
     const limited = vec4(sane(output.rgb), saturate(output.a));
     if (!rich) scenePass.setMRT(mrt({ output: limited }));
     else {
-      const targets = mrt({ output: limited, normal: packNormalToRGB(normalView), info: vec4(roughness, metalness, 0, 1), velocity });
+      const targets = mrt({ output: limited, normal: packNormalToRGB(normalView), info: vec4(roughness, metalness, 0, 1), velocity: new Motion() as unknown as THREE.Node });
       // Smoke and rain must leave the values of the surface behind them alone.
       for (const name of ['normal', 'info', 'velocity']) targets.setBlendMode(name, new THREE.BlendMode(THREE.NormalBlending));
       scenePass.setMRT(targets);
@@ -320,13 +348,13 @@ export class Stage {
 
   /** Cold shadows, warm highlights, grain and a soft dark frame. */
   private grade(input: THREE.Node<'vec4'>): THREE.Node<'vec4'> {
-    const { hurt, grain, sight } = this;
+    const { hurt, grain, sight, look } = this;
     return Fn(() => {
       const c = input.rgb.toVar();
       const l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c.assign(mix(vec3(l), c, 1.12));
+      c.assign(max(mix(vec3(l), c, look.x), 0).mul(look.z));
       c.mulAssign(mix(mix(vec3(0.9, 1.0, 1.1), vec3(1.07, 1.0, 0.91), smoothstep(0.05, 0.6, l)), mix(vec3(1.02, 1.0, 0.96), vec3(0.98, 1.0, 1.03), env.dusk), env.day.max(env.dusk)));
-      c.assign(mix(c, c.mul(c).mul(float(3).sub(c.mul(2))), 0.32));
+      c.assign(mix(c, c.mul(c).mul(float(3).sub(c.mul(2))), look.y));
       const p = screenUV.sub(0.5);
       const edge = dot(p, p);
       c.mulAssign(smoothstep(0.86, 0.12, edge.mul(mix(env.day.mul(-0.5).add(1.05), float(1.5), sight))));
@@ -411,6 +439,7 @@ export class Stage {
     this.reach = Math.min(world.half + 60, 760);
     this.wide?.cover(this.reach, env.sunDir.value);
     this.renderer.toneMappingExposure = l.exposure;
+    this.style();
   }
 
   /** Keeps the shadowed area around the player. */

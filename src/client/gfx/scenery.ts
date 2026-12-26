@@ -21,6 +21,7 @@ import type { Broken, Panes } from './panes.ts';
 import { movingPieces, Move, StateStore, type Template, unpackColour } from './pieces.ts';
 import { STILL } from './shadows.ts';
 import type { Surfaces } from './textures.ts';
+import { Turf } from './turf.ts';
 
 type Vec3 = THREE.Node<'vec3'>;
 type Float = THREE.Node<'float'>;
@@ -66,6 +67,9 @@ export abstract class Scenery {
   protected readonly lights: Lights;
   protected readonly tiles: { mesh: THREE.Object3D; x: number; z: number; r: number; far: number }[] = [];
   private faraway: Faraway | null = null;
+  private turf: Turf | null = null;
+  /** How far around the camera thick grass grows. */
+  private thick = 0;
   protected readonly lamps: Lamp[] = [];
   protected readonly halos: Halo[] = [];
   /** State entry shared by loose things that never move. */
@@ -264,6 +268,8 @@ export abstract class Scenery {
     const tone = varying(texture(s.noise, root.xz.mul(0.07), int(0) as never).g);
     mat.colorNode = mix(mix(vec3(0.012, 0.018, 0.007), vec3(0.042, 0.036, 0.016), tone), mix(vec3(0.3, 0.25, 0.12), vec3(0.46, 0.36, 0.19), tone), env.sand).mul(varying(positionLocal.y).mul(0.9).add(0.35));
     mat.roughnessNode = float(0.55);
+    // Lit like the ground it stands on, from whichever side one looks at it.
+    mat.normalNode = cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz;
     snowed(mat, varying(positionLocal.y) as Float, tone as Float, 0.75);
 
     const tiles = new Map<string, number[]>();
@@ -297,6 +303,7 @@ export abstract class Scenery {
     const old = this.world;
     this.world = world;
     this.ground.renew(world);
+    if (this.turf) this.turf.world = world;
     this.faraway?.dispose();
     this.faraway = null;
     for (const s of world.solids) this.state.mend(s.id);
@@ -312,7 +319,22 @@ export abstract class Scenery {
   private settle(id: number): void {
     const { mound } = this.world.buildings[id]!;
     const m = this.world.mounds[mound];
-    if (m) this.ground.refresh(m.x, m.z, Math.max(m.hx, m.hz) + 1.5);
+    if (!m) return;
+    const r = Math.max(m.hx, m.hz) + 1.5;
+    this.ground.refresh(m.x, m.z, r);
+    this.turf?.renew(m.x, m.z, r);
+  }
+
+  /** Lets thick grass grow up to `far` metres around the camera, or none. */
+  grassy(far: number): void {
+    if (far === this.thick) return;
+    this.thick = far;
+    this.turf?.dispose();
+    this.turf = null;
+    const { ground } = this;
+    if (!far || ground.lawn === null) return;
+    this.turf = new Turf(this.world, this.surfaces, ground.lawn, far, (x, z) => ground.grows(x, z));
+    this.group.add(this.turf.group);
   }
 
   /** Frees the graphics memory. */
@@ -326,6 +348,7 @@ export abstract class Scenery {
       m.geometry.dispose();
     });
     this.faraway?.dispose();
+    this.turf?.dispose();
     this.ground.dispose();
     this.state.tex.dispose();
     this.panes.tex.dispose();
@@ -392,6 +415,7 @@ export abstract class Scenery {
     else {
       if (this.faraway) this.faraway.group.visible = false;
       this.ground.whole();
+      this.turf?.update(camera);
       for (const t of this.tiles) t.mesh.visible = (all && t.mesh.castShadow) || Math.hypot(t.x - x, t.z - z) - t.r < t.far;
     }
     for (const l of this.lamps) l.source.power = l.out || (l.building >= 0 ? this.world.buildingState[l.building]! > 2 : this.world.state[l.solid]) ? 0 : l.power * blinkValue(l.code, l.rnd);

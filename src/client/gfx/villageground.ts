@@ -11,13 +11,18 @@ import { vergeAt } from '../../shared/rothenburg.ts';
 import { STREAM, STREAM_LINE } from '../../shared/village.ts';
 import { env } from './env.ts';
 import { snowed } from './cover.ts';
+import { either, later, laid } from './photos.ts';
 import { Ground, rainRipples, triSample, type Vec2 } from './ground.ts';
 import type { Surfaces } from './textures.ts';
+import { type Growth, meadowColour } from './turf.ts';
 
 type Float = THREE.Node<'float'>;
 type Vec3 = THREE.Node<'vec3'>;
 
 export class VillageGround extends Ground {
+  /** Ploughed land and stubble. */
+  private field = new Uint8Array(0);
+
   private pixel(v: number): number {
     return Math.round((v + this.size / 2) * (this.pixels / this.size));
   }
@@ -44,6 +49,30 @@ export class VillageGround extends Ground {
 
   override softness(x: number, z: number): number {
     return 1 - Math.min(1, this.at(x, z, 0) + this.at(x, z, 1) * 0.35 + this.at(x, z, 2) * 0.6);
+  }
+
+  override get lawn(): number {
+    return 0;
+  }
+
+  override grows(x: number, z: number): Growth | null {
+    if (this.at(x, z, 0) > 0.4 || this.at(x, z, 2) > 0.4) return null;
+    const y = this.world.plan.height(x, z);
+    if (this.world.plan.wet(x, y - 0.15, z)) return null;
+    const worn = this.at(x, z, 1);
+    const o = this.spot(x, z);
+    if (this.field[o]! > 128) return null;
+    // Thin on the crown of a lane and at its edges, none in the ruts.
+    if (worn > 0.3) {
+      const across = Math.abs((this.cover[o + 3]! / 255 - 0.502) * 12);
+      return across < 0.5 && noise2(x / 1.4, z / 1.4, 82) > 0.45 ? [0.07, 0] : null;
+    }
+    return this.field[o + 1]! > 128 ? [0.17, 1] : [0.27, 0];
+  }
+
+  private spot(x: number, z: number): number {
+    const clip = (v: number): number => Math.min(this.pixels - 1, Math.max(0, this.pixel(v)));
+    return (clip(z) * this.pixels + clip(x)) * 4;
   }
 
   /** Calls back for every pixel near a place. */
@@ -121,7 +150,7 @@ export class VillageGround extends Ground {
 
   /** Ploughed land and stubble, with the direction in which they were worked. */
   private fields(): THREE.DataTexture {
-    const data = new Uint8Array(this.pixels * this.pixels * 4);
+    const data = (this.field = new Uint8Array(this.pixels * this.pixels * 4));
     for (let i = 0; i < data.length; i += 4) {
       data[i + 2] = 255;
       data[i + 3] = 128;
@@ -246,11 +275,42 @@ export class VillageGround extends Ground {
     // Far away a wet street is as smooth as a mirror that has gone blind.
     const calm = mix(float(1), smoothstep(60, 14, dist).mul(0.6).add(0.4), film);
     const n = normalWorldGeometry.add(vec3(slope.x, 0, slope.y).mul(calm)).normalize();
-    mat.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
-    mat.colorNode = color.mul(mix(vec3(1), mix(vec3(0.25, 0.28, 0.32), vec3(0.46, 0.47, 0.48), slab), film)).mul(mix(float(1), float(0.6), damp)).mul(mix(float(1), float(0.42), puddle)).mul(lumps.w.mul(0.45).add(0.66));
+    const wetStone = mix(vec3(1), mix(vec3(0.25, 0.28, 0.32), vec3(0.46, 0.47, 0.48), slab), film);
     const dryish = mix(mix(float(0.95), float(0.68), lane), float(0.5), stone).add(rubble.mul(0.3));
     const worn = dryish.sub(damp.mul(0.24)).add(fine.a.sub(0.5).mul(0.16));
-    mat.roughnessNode = tslClamp(mix(mix(worn, mix(float(0.27), mix(float(0.2), float(0.34), sett), sharp).add(gap.mul(sharp).mul(0.3)).add(slab.mul(0.06)), film), float(0.035), puddle), 0.03, 1);
+    const glossy = mix(float(0.27), mix(float(0.2), float(0.34), sett), sharp).add(gap.mul(sharp).mul(0.3)).add(slab.mul(0.06));
+
+    // With photos: the same places and colours, but every surface has the grain of a real one.
+    const real = later(() => {
+      const open = float(1).sub(stone).mul(float(1).sub(rubble));
+      const field = open.mul(float(1).sub(lane));
+      const soil = mix(vec3(0.078, 0.057, 0.038), vec3(0.05, 0.038, 0.027), mid.r).mul(fine.g.mul(0.3).add(0.82));
+      const turf = meadowColour(s, wp as Vec2, 0);
+      const turned = vec3(0.07, 0.049, 0.032).mul(furrow.mul(0.36).mul(clear).add(0.86)).mul(mid.g.mul(0.4).add(0.8));
+      const cut = mix(vec3(0.075, 0.058, 0.034), vec3(0.2, 0.158, 0.076), straw.mul(0.8).add(close.g.mul(0.2)));
+      const grassy = crown.mul(0.85).mul(lane);
+      const skin = laid(wp as Vec2, mid.g as Float, [
+        { photo: 'meadow', metres: 2.7, share: field.mul(float(1).sub(plough)).mul(float(1).sub(stubble)).add(grassy.mul(open)) as Float, colour: turf as Vec3, own: 0.5, bump: 1.2 },
+        { photo: 'mud', metres: 2.3, share: open.mul(lane.sub(grassy).max(plough)) as Float, colour: mix(soil.mul(mix(float(1), float(0.72), ruts)), turned, plough) as Vec3, bump: 1.25, rough: mix(float(0.78), float(0.93), plough) as Float },
+        { photo: 'stony', metres: 3.1, share: field.mul(stubble) as Float, colour: cut as Vec3, bump: 0.9, rough: 0.95 },
+        { photo: town ? 'concrete' : 'cobble', metres: town ? 1.7 : 2.1, share: stone.mul(float(1).sub(rubble)) as Float, colour: (town ? cobble.mul(1.12) : mix(vec3(0.118, 0.112, 0.102), vec3(0.098, 0.08, 0.06), muddied).mul(broad.g.mul(0.4).add(0.8))) as Vec3, own: town ? 0 : 0.35, bump: town ? 1.5 : 1.35, rough: 0.62, rows: !town },
+        { photo: 'gravel', metres: 1.9, share: rubble as Float, colour: debris as Vec3, bump: 1.6, rough: 0.9 },
+      ]);
+      // Water fills the gaps first, and less of it stands about on dry days.
+      const deep = town ? dips : dips.add(skin.height.sub(0.5).mul(0.09)).add(env.wet.oneMinus().mul(mix(float(0.09), float(0.045), stone)));
+      const pool = smoothstep(0.425, 0.39, deep).mul(flat).mul(env.snow.oneMinus()).mul(town ? env.film.mul(stone).mul(-0.94).add(1) : 1);
+      const moist = smoothstep(0.62, 0.42, deep);
+      const lean = skin.slope.mul(rubble.mul(0.5).add(1)).add(town ? dome : dome.mul(0)).add(sides).add(clods.xy.mul(2).sub(1).mul(0.35).mul(open)).mul(float(1).sub(pool)).mul(env.snow.mul(-0.6).add(1)).add(rain.mul(pool.mul(0.55).add(0.04)).mul(near));
+      const bent = normalWorldGeometry.add(vec3(lean.x, 0, lean.y).mul(calm)).normalize();
+      return {
+        normal: cameraViewMatrix.mul(vec4(bent, 0)).xyz.normalize(),
+        colour: skin.colour.mul(wetStone).mul(mix(float(1), float(0.62), moist)).mul(mix(float(1), float(0.42), pool)).mul(skin.height.mul(0.5).add(0.72)),
+        rough: tslClamp(mix(mix(skin.rough.sub(moist.mul(0.2)), glossy, film), float(0.035), pool), 0.03, 1),
+      };
+    });
+    mat.normalNode = either('vec3', () => real().normal, cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize());
+    mat.colorNode = either('vec3', () => real().colour, color.mul(wetStone).mul(mix(float(1), float(0.6), damp)).mul(mix(float(1), float(0.42), puddle)).mul(lumps.w.mul(0.45).add(0.66)));
+    mat.roughnessNode = either('float', () => real().rough, tslClamp(mix(mix(worn, glossy, film), float(0.035), puddle), 0.03, 1));
     mat.metalnessNode = float(0);
     snowed(mat, normalWorldGeometry.y, fine.g, mix(float(1), smoothstep(0.3, 0.62, mid.r.mul(0.75).add(fine.g.mul(0.25))).mul(0.5).add(0.4), max(stone, ruts)));
     return mat;

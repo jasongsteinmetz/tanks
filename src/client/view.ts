@@ -8,6 +8,8 @@ import { type Sky as Air, sameSky } from '../shared/sky.ts';
 import type { World } from '../shared/world.ts';
 import { Desert } from './gfx/desert.ts';
 import { env } from './gfx/env.ts';
+import { repaint } from './gfx/lite.ts';
+import { loadPhotos } from './gfx/photos.ts';
 import { GridLighting } from './gfx/lightgrid.ts';
 import { Lights } from './gfx/lights.ts';
 import { Sky } from './gfx/sky.ts';
@@ -63,7 +65,21 @@ export class View {
     this.spectacle = new Spectacle(this.surfaces);
     this.effects = new Effects(this.surfaces, this.lights);
     this.stage.scene.add(this.effects.group, this.rain.group, this.spectacle.group);
+    this.stage.repainted = () => {
+      for (const list of this.parked.values()) for (const t of list) repaint(t.root);
+    };
     this.setQuality(quality);
+  }
+
+  private fetches = false;
+
+  /** Fetches what the chosen quality needs before the first map is shown. */
+  async prepare(): Promise<void> {
+    this.fetches = true;
+    if (this.blind || !tierOf(this.stage.quality).photos) return;
+    // A slow connection must not hold up the game. The photos then come in later.
+    const done = loadPhotos().then(() => this.stage.usePhotos());
+    await Promise.race([done, new Promise((r) => setTimeout(r, 12000))]);
   }
 
   /** Time of day and weather of the map on screen. */
@@ -100,6 +116,7 @@ export class View {
   setQuality(q: Quality): void {
     const before = this.stage.mirrorsSky;
     this.stage.setQuality(q);
+    if (this.fetches) void this.prepare();
     if (!before) this.shine();
     this.lights.grid.perCell = tierOf(q).lights;
     this.lights.lead.castShadow = q > 0;
@@ -227,6 +244,7 @@ export class View {
     const zoom = Math.tan((camera.fov * Math.PI) / 360) / 0.6;
     for (const t of this.tanks) t.detail(t.root.position.distanceTo(camera.position) * zoom);
     this.sky.update(camera);
+    this.city?.grassy(this.blind ? 0 : tierOf(this.stage.quality).grass);
     this.city?.update(camera, this.stage.wide?.ready());
     this.survivors?.update(dt, camera);
     this.effects.shimmer(camera, this.stage.heat);

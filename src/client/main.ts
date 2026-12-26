@@ -78,7 +78,7 @@ async function start(): Promise<void> {
   const view = new View(canvas, settings.quality, query.has('gl') || settings.gl);
   view.blind = still;
   try {
-    await view.init();
+    await Promise.all([view.init(), view.prepare()]);
   } catch (err) {
     console.error(err);
     loading.innerHTML = '<span>This browser cannot draw the game. It needs WebGPU or WebGL 2.</span>';

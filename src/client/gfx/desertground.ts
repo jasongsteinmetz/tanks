@@ -7,7 +7,8 @@ import {
 import { noise2, saturate } from '../../shared/math.ts';
 import type { Patch, World } from '../../shared/world.ts';
 import { env } from './env.ts';
-import { Ground, MASK, SIZE } from './ground.ts';
+import { Ground, MASK, SIZE, type Vec2 } from './ground.ts';
+import { either, laid, later } from './photos.ts';
 import type { Surfaces } from './textures.ts';
 
 type Float = THREE.Node<'float'>;
@@ -184,9 +185,29 @@ export class DesertGround extends Ground {
     const pebble = fract(wp.div(0.34)).sub(gh.xy.mul(0.6).add(0.2)).mul(stone).mul(3.4);
     const swell = vec2(texture(s.noise, wp.mul(0.05).add(env.time.mul(0.004))).r, texture(s.noise, wp.mul(0.05).sub(env.time.mul(0.003))).g).sub(0.5).mul(0.05).mul(oil);
     const slope = soft.add(shove).add(pebble).add(swell);
-    mat.normalNode = cameraViewMatrix.mul(vec4(N.add(vec3(slope.x, 0, slope.y)).normalize(), 0)).xyz.normalize();
-    mat.colorNode = color.mul(env.wet.mul(-0.42).add(1));
-    mat.roughnessNode = tslClamp(mix(mix(float(0.96), float(0.8), hard).sub(seep.mul(0.35)).sub(env.wet.mul(hard.mul(0.25).add(0.2))), float(0.05), oil), 0.04, 1);
+    const smooth = mix(mix(float(0.96), float(0.8), hard).sub(seep.mul(0.35)).sub(env.wet.mul(hard.mul(0.25).add(0.2))), float(0.05), oil);
+    // With photos: the colours stay, and sand, gravel, asphalt and concrete get the grain of real ones.
+    const real = later(() => {
+      const free = float(1).sub(rubble).mul(loose);
+      const bare = free.mul(smoothstep(0.62, 0.3, windward.add(track.mul(0.4))));
+      const own = color.mul(1.04) as Vec3;
+      const skin = laid(wp as Vec2, mid.g as Float, [
+        { photo: 'sand', metres: 3.4, share: free.sub(bare).max(0) as Float, colour: own, bump: mix(float(0.55), float(0.9), track) as Float, rough: 0.95 },
+        { photo: 'stony', metres: 3, share: bare as Float, colour: own, own: 0.12, bump: 1.15, rough: 0.92 },
+        { photo: 'asphalt', metres: 4.2, share: road.mul(float(1).sub(rubble)) as Float, colour: own, bump: 0.8, rough: 0.86 },
+        { photo: 'concrete', metres: 2.6, share: slab.mul(float(1).sub(road)).mul(float(1).sub(rubble)) as Float, colour: own, bump: 1.2, rough: 0.8 },
+        { photo: 'gravel', metres: 1.8, share: rubble as Float, colour: own, bump: 1.6, rough: 0.93 },
+      ]);
+      const lean = skin.slope.mul(float(1).sub(oil)).add(shove.mul(1.15)).add(swell);
+      return {
+        normal: cameraViewMatrix.mul(vec4(N.add(vec3(lean.x, 0, lean.y)).normalize(), 0)).xyz.normalize(),
+        colour: mix(skin.colour.mul(skin.height.mul(0.3).add(0.85)), color, oil).mul(env.wet.mul(-0.42).add(1)),
+        rough: tslClamp(mix(skin.rough.sub(seep.mul(0.35)).sub(env.wet.mul(hard.mul(0.25).add(0.2))), float(0.05), oil), 0.04, 1),
+      };
+    });
+    mat.normalNode = either('vec3', () => real().normal, cameraViewMatrix.mul(vec4(N.add(vec3(slope.x, 0, slope.y)).normalize(), 0)).xyz.normalize());
+    mat.colorNode = either('vec3', () => real().colour, color.mul(env.wet.mul(-0.42).add(1)));
+    mat.roughnessNode = either('float', () => real().rough, tslClamp(smooth, 0.04, 1));
     mat.metalnessNode = float(0);
     return mat;
   }

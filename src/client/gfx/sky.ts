@@ -10,6 +10,7 @@ import type { Plan } from '../../shared/layout.ts';
 import { isPlace } from '../../shared/place.ts';
 import { HALF } from '../../shared/world.ts';
 import { env } from './env.ts';
+import { either } from './photos.ts';
 import type { Surfaces } from './textures.ts';
 
 type Vec3 = THREE.Node<'vec3'>;
@@ -74,11 +75,25 @@ export class Sky {
     const plainBlue = mix(blue, vec3(0.72, 0.7, 0.66), thin.mul(0.35));
     const clear = mix(plainBlue.add(vec3(1, 0.9, 0.7).mul(disc)), vec3(0.075, 0.068, 0.062), reek);
     const grey = mix(vec3(0.68, 0.7, 0.74), vec3(1.16, 1.15, 1.13), cloud).mul(env.fogColor).add(lit);
+    // On better graphics clouds have a bright side towards the sun and a grey one below.
+    const heaped = (): Vec3 => {
+      const flow = dir.xz.div(max(dir.y, 0).add(0.2)).add(drift.mul(6));
+      const puff = (at: typeof flow) => texture(s.noise, at.mul(0.036)).r.mul(0.5).add(texture(s.noise, at.mul(0.095).add(0.31)).r.mul(0.28)).add(texture(s.noise, at.mul(0.29)).g.mul(0.14)).add(texture(s.noise, at.mul(0.87)).g.mul(0.08));
+      const here = puff(flow);
+      const beside = puff(flow.add(normalize(env.sunDir.xz).mul(0.55)) as typeof flow);
+      const thick = smoothstep(0.5, 0.7, here);
+      const sunny = saturate(here.sub(beside).mul(3.4).add(0.62)).mul(thick.mul(-0.3).add(1));
+      const edge = pow(toMoon, 12).mul(thick.oneMinus()).mul(0.9);
+      const white = mix(vec3(0.44, 0.5, 0.6), vec3(1.12, 1.08, 1.0), sunny).add(vec3(1, 0.9, 0.7).mul(edge));
+      const deep = mix(blue, vec3(0.1, 0.235, 0.5), rising.mul(0.6));
+      const veil = mix(deep, vec3(0.72, 0.74, 0.76), thin.mul(0.16)).add(vec3(1, 0.9, 0.7).mul(disc.mul(thick.mul(-0.85).add(1))));
+      return mix(mix(veil, white, thick.mul(smoothstep(0, 0.12, dir.y)).mul(0.94)), vec3(0.075, 0.068, 0.062), reek.mul(0.8)) as Vec3;
+    };
     const whole = (open: Vec3): Vec3 => {
       const above = mix(mix(air, cover.add(lit), up), mix(air, mix(open, grey, env.cloud), smoothstep(-0.02, 0.2, dir.y)), env.day);
       return mix(above, air, env.thick.mul(smoothstep(1, 0.5, dir.y).mul(0.4).add(0.6))) as Vec3;
     };
-    mat.colorNode = whole(clear as Vec3);
+    mat.colorNode = whole(either('vec3', heaped, clear));
     // The sun gives its own light and highlights, so the mirrored sky does without its disc. Houses, trees and
     // hills stand in front of the horizon.
     const mirrored = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, fog: false });

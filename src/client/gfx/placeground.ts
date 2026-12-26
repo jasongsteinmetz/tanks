@@ -9,6 +9,7 @@ import { snowed } from './cover.ts';
 import { Ground } from './ground.ts';
 import { overlay } from './overlay.ts';
 import type { Surfaces } from './textures.ts';
+import type { Growth } from './turf.ts';
 
 const WHITE = [0.34, 0.33, 0.3] as const;
 const YELLOW = [0.42, 0.27, 0.05] as const;
@@ -50,6 +51,16 @@ export class PlaceGround extends Ground {
     const { plan } = this.world;
     const open = (plan as PlacePlan).land().under(x, z);
     return plan.height(x, z) > open + 0.05 ? open : this.world.terrain(x, z);
+  }
+
+  override get lawn(): number | null {
+    const { data } = this.land;
+    return data.dry ? null : data.snow ? 0.6 : 1;
+  }
+
+  override grows(x: number, z: number): Growth | null {
+    if (this.at(x, z, 0) > 0.25 || this.at(x, z, 1) > 0.25 || this.at(x, z, 2) > 0.3 || this.land.afloat(x, z) || this.land.railGap(x, z) < 1.4) return null;
+    return [this.land.data.snow ? 0.2 : 0.13, 0];
   }
 
   /** Street in the first channel, paving in the second and rubble in the third. */

@@ -9,6 +9,7 @@ import { isMaze } from '../../shared/maze.ts';
 import { hashInt } from '../../shared/math.ts';
 import { Kind, type Solid, Style, type World } from '../../shared/world.ts';
 import { snowed } from './cover.ts';
+import { photos } from './photos.ts';
 
 export const lite = { on: false };
 
@@ -28,7 +29,7 @@ own.setupLightingModel = function (b) {
   return lite.on ? new THREE.PhongLightingModel(false) : shiny.call(this, b);
 };
 own.customProgramCacheKey = function () {
-  return `${keyOf.call(this)}${lite.on ? 'plain' : ''}`;
+  return `${keyOf.call(this)}${lite.on ? 'plain' : ''}${photos.on ? 'photo' : ''}`;
 };
 
 /** Makes everything in a scene ask again. */

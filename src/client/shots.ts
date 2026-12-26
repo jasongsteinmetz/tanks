@@ -9,7 +9,7 @@ const q = new URLSearchParams(location.search);
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
 const t0 = performance.now();
 const view = new View(canvas, Number(q.get('q') ?? 2) as Quality, q.has('gl'));
-await view.init();
+await Promise.all([view.init(), view.prepare()]);
 const t1 = performance.now();
 const world = new World(Number(q.get('seed') ?? 7), mapOf(q.get('map')), skyIn(q));
 view.load(world);

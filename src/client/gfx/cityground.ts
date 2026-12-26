@@ -7,7 +7,12 @@ import {
 import { env } from './env.ts';
 import { snowed } from './cover.ts';
 import { rainRipples, triSample, type Vec2 } from './ground.ts';
+import { either, laid, later } from './photos.ts';
 import type { Surfaces } from './textures.ts';
+import { meadowColour } from './turf.ts';
+
+type Float = THREE.Node<'float'>;
+type Vec3 = THREE.Node<'vec3'>;
 
 /** Streets, paving and earth, as a picture of `size` metres says. `lush` is grass that somebody looks after, and `dry` a desert. */
 export function streetMaterial(maskTex: THREE.DataTexture, size: number, s: Surfaces, lush = 0, dry = false): THREE.MeshStandardNodeMaterial {
@@ -47,10 +52,32 @@ export function streetMaterial(maskTex: THREE.DataTexture, size: number, s: Surf
   const near = smoothstep(75, 12, length(positionWorld.sub(cameraPosition)));
   const slope = bump.mul(mix(float(0.75), float(1.3), rubble)).mul(float(1).sub(puddle)).mul(env.snow.mul(-0.6).add(1)).add(rain.mul(puddle.mul(0.55).add(0.05)).mul(near));
   const n = normalWorldGeometry.add(vec3(slope.x, 0, slope.y)).normalize();
-  mat.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
-  mat.colorNode = color.mul(mix(float(1), float(0.55), damp)).mul(mix(float(1), float(0.4), puddle)).mul(cavity.mul(0.5).add(0.6));
+  // With photos the same places are covered with real asphalt, slabs, grass and rubble.
+  const real = later(() => {
+    const clear = float(1).sub(rubble);
+    const open = float(1).sub(road).mul(float(1).sub(paved)).mul(clear);
+    const earth = dry ? mix(vec3(0.24, 0.185, 0.125), vec3(0.19, 0.15, 0.104), broad.g) : meadowColour(s, wp as Vec2, lush);
+    const seamed = seam.mul(0.55).add(0.45);
+    const skin = laid(wp as Vec2, mid.g as Float, [
+      { photo: 'asphalt', metres: 4.2, share: road.mul(clear) as Float, colour: vec3(0.052, 0.052, 0.054).mul(broad.g.mul(0.55).add(0.7)) as Vec3, bump: 0.75, rough: 0.8 },
+      { photo: 'concrete', metres: 2.6, share: paved.mul(clear) as Float, colour: vec3(0.13, 0.125, 0.116).mul(broad.r.mul(0.35).add(0.72)).mul(tone.mul(0.22).add(0.86)).mul(seamed) as Vec3, bump: 1.3, rough: 0.74 },
+      { photo: dry ? 'stony' : 'turf', metres: 2.8, share: open as Float, colour: earth as Vec3, own: dry ? 0.3 : 0.45, bump: 1.1, rough: 0.92 },
+      { photo: 'gravel', metres: 1.9, share: rubble as Float, colour: debris.mul(1.1) as Vec3, bump: 1.6, rough: 0.9 },
+    ]);
+    const deep = low.add(float(1).sub(road).mul(0.05)).add(rubble.mul(0.3)).add(skin.height.sub(0.5).mul(0.05));
+    const pool = smoothstep(0.5, 0.45, deep).mul(flat).mul(env.wet);
+    const moist = smoothstep(0.66, 0.42, deep).mul(env.wet.mul(0.8).add(0.12));
+    const lean = skin.slope.mul(float(1).sub(pool)).mul(env.snow.mul(-0.6).add(1)).add(rain.mul(pool.mul(0.55).add(0.05)).mul(near));
+    return {
+      normal: cameraViewMatrix.mul(vec4(normalWorldGeometry.add(vec3(lean.x, 0, lean.y)).normalize(), 0)).xyz.normalize(),
+      colour: skin.colour.mul(mix(float(1), float(0.6), moist)).mul(mix(float(1), float(0.42), pool)).mul(skin.height.mul(0.4).add(0.78)),
+      rough: tslClamp(mix(skin.rough.sub(moist.mul(0.24)), float(0.035), pool), 0.03, 1),
+    };
+  });
+  mat.normalNode = either('vec3', () => real().normal, cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize());
+  mat.colorNode = either('vec3', () => real().colour, color.mul(mix(float(1), float(0.55), damp)).mul(mix(float(1), float(0.4), puddle)).mul(cavity.mul(0.5).add(0.6)));
   const dryish = mix(mix(float(0.86), float(0.6), paved), float(0.5), road).add(rubble.mul(0.25));
-  mat.roughnessNode = tslClamp(mix(dryish.sub(damp.mul(0.24)).add(fine.a.sub(0.5).mul(0.16)), float(0.035), puddle), 0.03, 1);
+  mat.roughnessNode = either('float', () => real().rough, tslClamp(mix(dryish.sub(damp.mul(0.24)).add(fine.a.sub(0.5).mul(0.16)), float(0.035), puddle), 0.03, 1));
   mat.metalnessNode = float(0);
   snowed(mat, normalWorldGeometry.y, fine.g, mix(float(1), smoothstep(0.3, 0.62, mid.r.mul(0.75).add(fine.g.mul(0.25))).mul(0.5).add(0.4), road));
   return mat;

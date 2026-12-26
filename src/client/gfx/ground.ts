@@ -5,6 +5,7 @@ import * as THREE from 'three/webgpu';
 import { float, floor, Fn, fract, length, sin, smoothstep, vec2, vec3 } from 'three/tsl';
 import { HALF, type World } from '../../shared/world.ts';
 import { env } from './env.ts';
+import type { Growth } from './turf.ts';
 
 /** Side of the ground of a map of the usual size, and of its picture in pixels. */
 export const SIZE = HALF * 2 + 8;
@@ -170,6 +171,16 @@ export abstract class Ground {
   /** 1 on loose rubble. */
   rubble(x: number, z: number): number {
     return this.at(x, z, 2);
+  }
+
+  /** Grass that grows here on high graphics, if any does. */
+  grows(_x: number, _z: number): Growth | null {
+    return null;
+  }
+
+  /** 1 where the grass is mown now and then, 0 on wild meadows, and nothing where no grass grows. */
+  get lawn(): number | null {
+    return null;
   }
 
   protected picture(data: Uint8Array): THREE.DataTexture {
